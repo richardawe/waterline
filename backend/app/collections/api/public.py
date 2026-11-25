@@ -1,6 +1,7 @@
 """Unauthenticated Collections endpoints: public config (including which
 segments are live), upload templates, the waitlist, client sign-up, email
-verification, login and password reset."""
+verification, login and password reset, and a prospect's unlisted document
+pack (/collections/info/<token> on the site reads it from here)."""
 
 import json
 from datetime import timedelta
@@ -15,6 +16,7 @@ from app.collections import (
     crypto,
     emailer,
     fees,
+    sales_docs,
     segments,
     service,
     settings_store,
@@ -380,3 +382,35 @@ def ops_login(body: OpsLoginIn, request: Request, db: Session = Depends(get_db))
     audit.record(db, Actor(type="ops", id=user.id, ip=client_ip(request)), "ops.logged_in", "OpsUser", user.id)
     db.commit()
     return {"token": token, "name": user.name, "role": user.role}
+
+
+# ---------------------------------------------------------------- a prospect's document pack (unlisted link)
+
+_PACK_HEADERS = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer"}
+
+
+def _pack_prospect(db: Session, token: str):
+    p = sales_docs.by_token(db, token)
+    if p is None:
+        raise HTTPException(404, "This link isn't valid any more.")
+    return p
+
+
+@router.get("/info/{token}.pdf", dependencies=[Depends(rate_limit("pack", 120, 3600))])
+def pack_pdf(token: str, db: Session = Depends(get_db)):
+    p = _pack_prospect(db, token)
+    name, data = sales_docs.prospect_pdf(db, p)
+    return Response(data, media_type="application/pdf",
+                    headers={**_PACK_HEADERS, "Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/info/{token}", dependencies=[Depends(rate_limit("pack", 120, 3600))])
+def pack_page(token: str, db: Session = Depends(get_db)):
+    """The pack as HTML, for the static page to show. Opening it notes the
+    time on the prospect, so ops can see the link was used."""
+    p = _pack_prospect(db, token)
+    page = sales_docs.render_html(db, p.segment, p.org_name, toolbar=True, pdf_url=sales_docs.pdf_url(token))
+    p.doc_viewed_at = utcnow()
+    db.commit()
+    return Response(json.dumps({"title": sales_docs.title(p.org_name), "html": page}), media_type="application/json",
+                    headers=_PACK_HEADERS)

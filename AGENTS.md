@@ -155,6 +155,14 @@ backend.
     Two Save-and-check diagnostics commits (`95645cd`, `4610b16`, clearer
     errors / auto-find the Page from the token) are on the dev branch, not
     deployed: the owner got connected without them.
+  - **Sales documents (branch `collections-sales-docs`, PR only, not deployed):**
+    designed school/estate document packs (intro, how it works, pricing at
+    the segment fee, anonymised sample report) in
+    `backend/app/collections/sales_docs/`, a stdlib PDF writer, an unlisted
+    per-prospect link `/collections/info/<token>`, and attach/link options in
+    prospect email and WhatsApp (new MARKETING template
+    `wl_prospect_<segment>_pack_v1` with a PDF header; needs the Meta app ID
+    in Channels to submit). Migration `c8e5a2f7d1b4` adds two nullable columns.
   - Config boxes accept phone "smart quotes"; the recipients box takes
     plain numbers.
   - Facebook page images (profile, cover, intro post) were made for the

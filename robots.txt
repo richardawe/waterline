@@ -6,6 +6,7 @@ Disallow: /admin.html
 Disallow: /collections/app/
 Disallow: /collections/ops/
 Disallow: /collections/p/
+Disallow: /collections/info/
 
 User-agent: GPTBot
 Allow: /

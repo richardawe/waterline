@@ -1,0 +1,77 @@
+{
+  "segment": "estate",
+  "label": "Estates",
+  "payers": "residents",
+  "intro": {
+    "kicker": "Waterline Collections for estates",
+    "headline": "Recover unpaid service charges and levies, without the awkward conversations",
+    "lede": "Unpaid service charges leave the estate short for security, power and upkeep, and chasing neighbours is uncomfortable for managers and committees. Waterline Collections follows up those balances for $org_name: polite reminders in the estate's name, instalment plans you approve, and payments straight into the estate's account.",
+    "points": [
+      {"title": "Nothing upfront", "text": "No setup or monthly fee. We charge $fee_text, so balances that aren't recovered cost you nothing."},
+      {"title": "In your name, on your terms", "text": "You check the list before anything goes out, and you set the limits for any instalment plan."},
+      {"title": "Money goes straight to you", "text": "Residents pay into the estate's own account. We never hold your money."},
+      {"title": "Respectful, always", "text": "No threats, no shaming and no talk of cutting services or gate access. We only contact the resident who owes, and anyone who asks us to stop is left alone."}
+    ],
+    "cta": "A good place to start: the oldest arrears, including from residents who have moved out."
+  },
+  "how": {
+    "kicker": "How it works",
+    "headline": "From your arrears list to money in the estate's account",
+    "lede": "You stay in control at every step, and nothing is sent until you've approved it.",
+    "steps": [
+      {"title": "Share who owes", "text": "Upload a spreadsheet or add residents one at a time: name, unit, phone or email, what's owed and for which period."},
+      {"title": "Check and approve", "text": "Review the list and the wording before anything is sent. Remove anyone you'd rather we didn't contact."},
+      {"title": "Polite reminders go out", "text": "Friendly WhatsApp and email reminders in the estate's name, at sensible hours and within strict limits on how often."},
+      {"title": "Residents pay or agree a plan", "text": "Each resident gets a private payment page showing only their own balance, the estate's bank details and any instalment plan you allow."},
+      {"title": "You confirm, we report", "text": "You confirm the payments you receive. Our fee applies only to those, and every message, plan and payment is in your client portal."}
+    ],
+    "promises_title": "How we behave",
+    "promises": [
+      "We never threaten or embarrass anyone, and never threaten to cut services or access.",
+      "We contact only the resident who owes: never relatives, guarantors, neighbours or employers.",
+      "Anyone who asks us to stop is not contacted again.",
+      "Personal details are used only to recover what's owed to the estate, and handled in line with Nigeria's data protection rules."
+    ]
+  },
+  "pricing": {
+    "kicker": "Pricing",
+    "headline": "One success fee. Nothing to pay upfront.",
+    "lede": "You pay only when residents pay. There is no setup fee, no monthly subscription and no charge on balances that aren't recovered.",
+    "included_title": "Included in the fee",
+    "included": [
+      "Checking and loading your arrears list",
+      "WhatsApp and email reminders in the estate's name",
+      "A private payment page for each resident",
+      "Instalment plans within limits you set",
+      "Your client portal: every message, plan and payment",
+      "A monthly statement with the invoice"
+    ],
+    "example_amount": 1000000,
+    "example_title": "A worked example",
+    "example_recovered": "Arrears paid by residents",
+    "example_keep": "The estate keeps",
+    "faq": [
+      {"q": "When do we pay?", "a": "We invoice monthly for the payments you confirmed that month, due within 14 days. Residents pay you directly, so our fee comes out of money you've already received."},
+      {"q": "What if nothing is recovered?", "a": "Then you owe us nothing."},
+      {"q": "Which balances can we send?", "a": "Any genuine service charge, levy or dues balance the estate is owed, including from past periods and residents who have moved out."}
+    ]
+  },
+  "report": {
+    "kicker": "Sample report",
+    "headline": "What you see every month",
+    "lede": "An example of the monthly report an estate receives. All references and figures are illustrative: no real resident or unit is shown.",
+    "period": "Sample month",
+    "columns": ["Resident ref.", "Balance for", "Owed", "Paid", "Status"],
+    "rows": [
+      ["R-0217", "Block C flat · 2025 Q2 service charge", 270000, 270000, "Paid in full"],
+      ["R-0224", "Terrace house · 2025 Q1-Q2", 540000, 180000, "On a plan (1 of 3)"],
+      ["R-0231", "Block A flat · 2025 security levy", 90000, 0, "Promised to pay"],
+      ["R-0238", "Duplex · 2024 Q4 service charge", 310000, 310000, "Paid in full"],
+      ["R-0246", "Block B flat · 2025 Q2 service charge", 270000, 135000, "On a plan (1 of 2)"],
+      ["R-0252", "Terrace house · 2025 power levy", 120000, 0, "Disputed: with the estate"],
+      ["R-0259", "Block D flat · 2025 Q1 service charge", 250000, 0, "No reply yet"],
+      ["R-0263", "Duplex · 2024 Q3 service charge", 310000, 0, "Asked us to stop"]
+    ],
+    "footnote": "Payments go straight into the estate's account, and the fee is invoiced only on payments the estate confirms. Disputes are passed to the estate to resolve, and anyone who asks us to stop is no longer contacted."
+  }
+}

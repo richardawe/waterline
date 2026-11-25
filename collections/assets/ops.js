@@ -6,7 +6,7 @@
   // (the page and its API check the role as well).
   var AREAS = [
     { label: 'Home', pages: [['overview', 'Today']] },
-    { label: 'Leads', pages: [['leads', 'Pipeline']] },
+    { label: 'Leads', pages: [['leads', 'Pipeline'], ['salesdocs', 'Sales documents']] },
     { label: 'Inbox', pages: [['inbox', 'Conversations']] },
     { label: 'Collection', pages: [['queue', 'Outreach queue'], ['clients', 'Clients'], ['proofs', 'Payment proofs & disputes']] },
     { label: 'Money', pages: [['invoices', 'Invoices'], ['fees', 'Fee proposals'], ['expenses', 'Expenses']] },
@@ -15,7 +15,7 @@
       ['team', 'Team', true], ['audit', 'Audit'], ['account', 'My account']] }
   ];
   // Pages opened from inside another page (a prospect, its letter), and the menu page they sit under.
-  var PARENT = { prospects: 'leads' };
+  var PARENT = { prospects: 'leads' };  // a prospect's document pack is #prospects/<id>/pack
   // Old menu addresses (bookmarks, links in emails) and where they live now: [page, query, inbox view].
   var MOVED = {
     approvals: ['clients', 'f=Pending'], followups: ['proofs'], waitlist: ['leads', 'plist=waitlist'],
@@ -502,6 +502,7 @@
     var id = (location.hash.split('/')[1] || '');
     if (id === 'new') return prospectForm(null);
     if (id && location.hash.split('/')[2] === 'letter') return proposalLetter(id);
+    if (id && location.hash.split('/')[2] === 'pack') return documentPack(id);
     if (id) return prospectDetail(id);
     history.replaceState(null, '', location.pathname + location.search + '#leads');  // the old list address
     return R.leads();
@@ -599,6 +600,85 @@
     });
   }
 
+  // ---------------------------------------------------------------- sales documents
+  // Designed document packs (introduction, how it works, pricing, anonymised sample report), one per
+  // segment, stored in the repo and filled with the organisation's name and the segment's fee.
+  function packFrame() {
+    return '<iframe class="pack-frame" id="pk-frame" title="Document pack preview" style="width:100%;height:78vh;border:1px solid var(--border);border-radius:12px;background:#dfe6e3"></iframe>';
+  }
+  function printFrame(title) {
+    var f = CL.$('#pk-frame'), old = document.title;
+    if (!f || !f.contentWindow) return;
+    document.title = title; f.contentWindow.focus(); f.contentWindow.print();
+    setTimeout(function () { document.title = old; }, 1000);
+  }
+
+  R.salesdocs = function () {
+    return get('/sales-docs').then(function (d) {
+      view.innerHTML = '<h1>Sales documents</h1><p class="muted small">Designed packs we send to prospects: a one-page introduction, how it works, pricing at the segment\'s success fee, and an anonymised sample report (made-up references and figures, no real debtors). ' +
+        'The wording and design live in the repo; each organisation\'s copy is filled with its name and the current fee from Segments. To send one, open a prospect: <b>Document pack</b> previews theirs and gives you a private link, and the email and WhatsApp boxes can attach it.</p>' +
+        d.packs.map(function (k) {
+          var st = TPL_STATUS[k.wa_template.status] || [k.wa_template.status, ''];
+          return '<div class="card"><div class="row-btns" style="align-items:center;justify-content:space-between"><h2 style="margin:0">' + esc(k.name) + ' pack</h2>' +
+            '<div class="row-btns"><button class="btn sm ghost" data-pv="' + esc(k.segment) + '">Preview</button><button class="btn sm ghost" data-pdf="' + esc(k.segment) + '">Sample PDF</button></div></div>' +
+            '<p class="small">' + k.pages.map(esc).join(' · ') + '</p><p class="small muted">Fee shown: ' + esc(k.fee_text) + ' · segment ' + esc(k.segment_status) +
+            ' · WhatsApp template <span class="mono tiny">' + esc(k.wa_template.name) + '</span> <span class="pill ' + st[1] + '">' + esc(st[0]) + '</span></p>' +
+            '<div data-pvbox="' + esc(k.segment) + '"></div></div>';
+        }).join('');
+      CL.$$('[data-pv]').forEach(function (b) {
+        b.onclick = function () {
+          var seg = b.dataset.pv, box = CL.$('[data-pvbox="' + seg + '"]');
+          CL.$$('[data-pvbox]').forEach(function (x) { if (x !== box) x.innerHTML = ''; });
+          if (box.innerHTML) { box.innerHTML = ''; return; }
+          get('/sales-docs/' + seg + '/preview').then(function (r) {
+            box.innerHTML = '<p class="tiny muted">Shown with a placeholder name. <button class="btn sm ghost" id="pk-print">Print / Save as PDF</button></p>' + packFrame();
+            CL.$('#pk-frame').srcdoc = r.html;
+            CL.$('#pk-print').onclick = function () { printFrame(r.title); };
+          }).catch(fail);
+        };
+      });
+      CL.$$('[data-pdf]').forEach(function (b) {
+        b.onclick = function () { CL.download('/collections/ops/sales-docs/' + b.dataset.pdf + '/pack.pdf', 'ops', 'Waterline-Collections-sample-' + b.dataset.pdf + '.pdf').catch(fail); };
+      });
+    });
+  };
+
+  function documentPack(id) {
+    return get('/prospects/' + id + '/pack').then(function (d) {
+      var p = d.prospect;
+      view.innerHTML = '<p><a href="#prospects/' + esc(id) + '">← ' + esc(p.org_name) + '</a></p>' +
+        '<div class="bar-in" style="min-height:0;margin-bottom:8px"><h1 style="margin:0">Document pack</h1><div class="row-btns">' +
+        '<button class="btn sm" id="pk-print">Print / Save as PDF</button><button class="btn sm ghost" id="pk-pdf">Download PDF</button></div></div>' +
+        '<p class="muted small">Filled in for ' + esc(p.org_name) + ' with the ' + esc(d.fee_text) + ' fee: ' + d.pages.map(esc).join(' · ') + '. ' +
+        'Print / Save as PDF uses your browser, like the proposal letter. Download PDF is the file that\'s attached to emails and WhatsApp. Both are noted in History.</p>' +
+        '<div class="card" id="pk-link"></div>' + packFrame();
+      CL.$('#pk-frame').srcdoc = d.html;
+      function linkCard(url) {
+        CL.$('#pk-link').innerHTML = '<h2>Private link</h2>' + (url
+          ? '<p class="small muted">Anyone with this link can see ' + esc(p.org_name) + '\'s pack (it isn\'t listed or searchable). ' + (p.pack_viewed_at ? 'Last opened ' + CL.datetime(p.pack_viewed_at) + '.' : 'Not opened yet.') + '</p>' +
+            '<div class="copy-row"><span class="mono small" id="pk-url" style="word-break:break-all">' + esc(url) + '</span><span class="row-btns"><button class="btn sm ghost" id="pk-copy">Copy</button><a class="btn sm ghost" href="' + esc(url) + '" target="_blank" rel="noopener">Open</a><button class="btn sm ghost" id="pk-off">Turn off</button></span></div>'
+          : '<p class="small muted">No link yet. Make one to share by hand, or tick “Add the pack link” when you email or WhatsApp them.</p><button class="btn sm" id="pk-make">Make the link</button>');
+        if (CL.$('#pk-make')) CL.$('#pk-make').onclick = function () { post('/prospects/' + id + '/pack/link').then(function (r) { linkCard(r.url); }).catch(fail); };
+        if (CL.$('#pk-copy')) CL.$('#pk-copy').onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { CL.toast('Copied'); }).catch(function () { CL.toast('Select the link and copy it'); }); };
+        if (CL.$('#pk-off')) CL.$('#pk-off').onclick = function () {
+          if (!confirm('Turn this link off? It stops working straight away. A new link (a different address) can be made later.')) return;
+          del('/prospects/' + id + '/pack/link').then(function () { p.pack_viewed_at = null; linkCard(null); CL.toast('Link turned off'); }).catch(fail);
+        };
+      }
+      linkCard(p.pack_url);
+      CL.$('#pk-print').onclick = function () {
+        post('/prospects/' + id + '/pack/printed').catch(function () { /* printing still works */ });
+        printFrame(d.title);
+      };
+      CL.$('#pk-pdf').onclick = function () {
+        var b = this; CL.busy(b, true, 'Preparing…');
+        CL.download('/collections/ops/prospects/' + id + '/pack.pdf', 'ops', d.filename)
+          .then(function () { CL.busy(b, false); CL.toast('Downloaded. Noted in the prospect\'s history.'); })
+          .catch(function (e) { CL.busy(b, false); fail(e); });
+      };
+    });
+  }
+
   var P_FIELDS = [['org_name', 'Organisation', 'text', true], ['org_type', 'What they are', 'text'], ['city', 'City', 'text'], ['address', 'Address', 'text'],
     ['contact_name', 'Contact name (as published)', 'text'], ['contact_role', 'Their role', 'text'], ['email', 'Official email', 'email'],
     ['phone', 'Phone (mobile, for WhatsApp)', 'tel'], ['phone_note', 'Phone note', 'text'], ['fit_note', 'Why they fit', 'text'], ['source', 'Source', 'text'],
@@ -645,8 +725,8 @@
   function prospectDetail(id) {
     return Promise.all([get('/prospects/' + id), get('/prospects?status=__none__')]).then(function (res) {
       var d = res[0], p = d.prospect, dr = d.drafts, statuses = res[1].statuses;
-      var tpl = 'intro', channel = p.email ? 'Email' : 'WhatsApp';
-      view.innerHTML = '<div class="bar-in" style="min-height:0"><a href="#leads">← Leads</a><a class="btn sm ghost" href="#prospects/' + esc(id) + '/letter">Proposal letter</a></div>' +
+      var tpl = 'intro', channel = p.email ? 'Email' : 'WhatsApp', attach = false, withLink = false;
+      view.innerHTML = '<div class="bar-in" style="min-height:0"><a href="#leads">← Leads</a><span class="row-btns">' + (p.pack_available ? '<a class="btn sm ghost" href="#prospects/' + esc(id) + '/pack">Document pack</a>' : '') + '<a class="btn sm ghost" href="#prospects/' + esc(id) + '/letter">Proposal letter</a></span></div>' +
         '<h1 style="margin-bottom:4px">' + esc(p.org_name) + '</h1><p class="muted" style="margin-top:0">' + esc(p.org_type || SEG_NAMES[p.segment] || '') + (p.city ? ' · ' + esc(p.city) : '') + ' · ' + ppill(p.status) +
         (p.fit ? ' <span class="pill ' + FIT_CLASS[p.fit] + '">' + esc(p.fit) + ' fit</span>' : '') + '</p>' +
         '<div class="card"><h2>Reach them</h2>' +
@@ -669,7 +749,13 @@
       function waMode() {
         var w = d.whatsapp || {};
         if (!w.connected) return { stop: 'WhatsApp isn\'t connected yet. ' + (ME.role === 'Admin' ? 'Connect it under Channels.' : 'An Admin connects it under Channels.') };
-        if (w.window_until) return { free: true, note: 'They messaged us on WhatsApp in the last 24 hours, so you can edit the text (until ' + CL.datetime(w.window_until) + ').' };
+        if (w.window_until) return { free: true, note: 'They messaged us on WhatsApp in the last 24 hours, so you can edit the text (until ' + CL.datetime(w.window_until) + ').' + (attach ? ' The pack goes as a PDF with your text as its caption (1,024 characters at most).' : '') };
+        if (attach) {
+          var pk = w.pack;
+          if (!pk) return { stop: 'There\'s no WhatsApp template for this kind of organisation yet.' };
+          if (pk.status !== 'APPROVED') return { stop: 'WhatsApp hasn\'t approved the document pack template (' + pk.name + ') yet: ' + pk.status.toLowerCase().replace(/_/g, ' ') + '. ' + (ME.role === 'Admin' ? 'Submit it under Channels (it needs the app ID), then Refresh status.' : 'An Admin submits it under Channels.') };
+          return { pack: true, note: 'Goes out as the approved template ' + pk.name + ', with ' + p.org_name + '\'s pack as the PDF at the top. Its wording is fixed.' };
+        }
         if (tpl === 'custom') return { stop: 'A typed message can only be sent within 24 hours of their last WhatsApp message. Use First message or Follow-up, which are approved templates.' };
         var status = (w.templates || {})[tpl], name = (w.names || {})[tpl];
         if (!status) return { stop: 'There\'s no WhatsApp template for this kind of organisation yet. Email them, or wait until they message us on WhatsApp.' };
@@ -678,6 +764,8 @@
       }
       function compose() {
         var blocked = d.blocked[channel], text = tpl === 'custom' ? { subject: '', email: '', whatsapp: '' } : dr[tpl];
+        var winOpen = !!(d.whatsapp || {}).window_until;
+        if (channel === 'WhatsApp' && withLink && !winOpen) withLink = false;
         var foot = channel === 'Email' ? dr.footer.email : dr.footer.whatsapp;
         var html = blocked ? '<div class="banner warn">' + esc(blocked) + '</div>' : '';
         var wm = channel === 'WhatsApp' ? waMode() : {};
@@ -687,26 +775,36 @@
         } else {
           if (!blocked && wm.stop) html += '<div class="banner warn">' + esc(wm.stop) + '</div>';
           if (wm.note) html += '<p class="small muted">' + esc(wm.note) + '</p>';
-          html += '<div class="field"><label for="c-body">Message</label><textarea id="c-body" style="min-height:150px"' + (wm.free ? '' : ' readonly') + '>' + esc(text.whatsapp) + '</textarea></div>';
+          var waText = attach && !winOpen && dr.pack ? dr.pack.whatsapp : text.whatsapp;  // outside the window the pack template's own wording
+          html += '<div class="field"><label for="c-body">Message</label><textarea id="c-body" style="min-height:150px"' + (wm.free ? '' : ' readonly') + '>' + esc(waText) + '</textarea></div>';
+        }
+        if (p.pack_available) {
+          var linkOff = channel === 'WhatsApp' && !winOpen;
+          html += '<div class="pack-opts" style="margin:4px 0 8px"><label class="check"><input type="checkbox" id="c-attach"' + (attach ? ' checked' : '') + '> Attach the document pack (PDF)</label>' +
+            '<label class="check"><input type="checkbox" id="c-link"' + (withLink ? ' checked' : '') + (linkOff ? ' disabled' : '') + '> Add the pack link' + (linkOff ? ' <span class="tiny muted">(only in typed WhatsApp text, within 24 hours of their last message)</span>' : '') + '</label>' +
+            (withLink ? '<p class="tiny muted" style="margin:2px 0 0">Added after your text: “A short guide for ' + esc(p.org_name) + ' (how it works, pricing and a sample report): ' + esc(p.pack_url || 'their private link, made when you send') + '”</p>' : '') +
+            ' <a class="tiny" href="#prospects/' + esc(id) + '/pack">Preview the pack</a></div>';
         }
         html += '<p class="tiny muted" style="margin:-4px 0 4px">Added automatically at the end:</p><div class="msg tiny">' + esc(foot.trim()) + '</div>' +
           '<div class="row-btns" style="margin-top:12px">' + (channel === 'Email'
             ? '<button class="btn" id="c-send"' + (blocked ? ' disabled' : '') + '>Send email</button>'
             : '<button class="btn wa" id="c-wa"' + (blocked || wm.stop ? ' disabled' : '') + '>Send on WhatsApp</button>') + '</div>';
         CL.$('#compose').innerHTML = html;
+        if (CL.$('#c-attach')) CL.$('#c-attach').onchange = function () { attach = this.checked; compose(); };
+        if (CL.$('#c-link')) CL.$('#c-link').onchange = function () { withLink = this.checked; compose(); };
         var body = CL.$('#c-body');
         if (channel === 'Email') {
           CL.$('#c-send').onclick = function () {
-            var b = this; if (!confirm('Send this email to ' + p.email + '?')) return;
+            var b = this; if (!confirm('Send this email to ' + p.email + (attach ? ' with the document pack attached' : '') + '?')) return;
             CL.busy(b, true, 'Sending…');
-            post('/prospects/' + id + '/email', { subject: CL.$('#c-subj').value, body: body.value, template_key: tpl })
+            post('/prospects/' + id + '/email', { subject: CL.$('#c-subj').value, body: body.value, template_key: tpl, attach_pack: attach, include_link: withLink })
               .then(function () { CL.toast('Email sent'); prospectDetail(id); }).catch(function (e) { CL.busy(b, false); fail(e); prospectDetail(id); });
           };
         } else {
           CL.$('#c-wa').onclick = function () {
-            var b = this; if (!confirm('Send this on WhatsApp to ' + p.whatsapp + '?')) return;
+            var b = this; if (!confirm('Send this on WhatsApp to ' + p.whatsapp + (attach ? ' with the document pack' : '') + '?')) return;
             CL.busy(b, true, 'Sending…');
-            post('/prospects/' + id + '/whatsapp', { body: body.value, template_key: tpl })
+            post('/prospects/' + id + '/whatsapp', { body: body.value, template_key: tpl, attach_pack: attach, include_link: withLink })
               .then(function () { CL.toast('Sent on WhatsApp'); prospectDetail(id); }).catch(function (e) { CL.busy(b, false); fail(e); prospectDetail(id); });
           };
         }
@@ -1165,6 +1263,7 @@
       (w.verified_name ? '<p class="small">Meta name: ' + esc(w.verified_name) + (w.quality_rating ? ' · quality ' + esc(w.quality_rating) : '') + '</p>' : '') +
       '<form id="waf"><div class="field"><label for="wpn">Phone number ID</label><input id="wpn" name="phone_number_id" type="text" inputmode="numeric" value="' + esc(w.phone_number_id) + '" required></div>' +
       '<div class="field"><label for="wwb">WhatsApp Business account ID</label><input id="wwb" name="waba_id" type="text" inputmode="numeric" value="' + esc(w.waba_id) + '" required></div>' +
+      '<div class="field"><label for="wai">App ID</label><input id="wai" name="app_id" type="text" inputmode="numeric" value="' + esc(w.app_id || '') + '"><p class="hint">App settings → Basic → App ID. Needed only to submit the document-pack templates: WhatsApp wants a sample PDF with them, uploaded under the app.</p></div>' +
       '<div class="field"><label for="wtk">Permanent access token</label><input id="wtk" name="access_token" type="password" autocomplete="off" placeholder="' + (w.has_token ? 'Saved. Leave blank to keep it.' : 'From a system user in Meta Business settings') + '"' + (w.has_token ? '' : ' required') + '></div>' +
       '<div class="field"><label for="was">App secret</label><input id="was" name="app_secret" type="password" autocomplete="off" placeholder="' + (w.has_app_secret ? 'Saved. Leave blank to keep it.' : 'App settings → Basic → App secret') + '"' + (w.has_app_secret ? '' : ' required') + '><p class="hint">Used to check that incoming messages really come from Meta.</p></div>' +
       '<details><summary class="small">Advanced</summary><div class="field" style="margin-top:10px"><label for="wav">Graph API version</label><input id="wav" name="api_version" type="text" value="' + esc(w.api_version) + '"></div></details>' +
@@ -1176,7 +1275,7 @@
       (w.connected ? '<div class="card"><h2>Send a test</h2><p class="small muted">Sends WhatsApp\'s built-in “hello world” message. While you\'re on Meta\'s test number, only numbers on its allowed list (API Setup → To) can receive it.</p>' +
         '<div class="row-btns"><input id="wtt" type="tel" placeholder="0803 123 4567" aria-label="Send the test to" style="max-width:220px"><button class="btn ghost" id="wtb">Send test</button></div><div id="wtr" style="margin-top:10px"></div></div>' +
         '<div class="card"><div class="row-btns" style="align-items:center;justify-content:space-between"><h2 style="margin:0">Message templates</h2><span class="small muted">' + approved + ' of ' + w.templates.length + ' approved</span></div>' +
-        '<p class="small muted">WhatsApp only delivers messages we start if Meta has approved the wording. Submit sends every live segment\'s current template, plus the prospect first message and follow-up (marketing), for review (usually minutes to a day). An edited template needs submitting again.</p>' +
+        '<p class="small muted">WhatsApp only delivers messages we start if Meta has approved the wording. Submit sends every live segment\'s current template, plus the prospect first message, follow-up and document pack (marketing; the pack has the PDF as its header), for review (usually minutes to a day). An edited template needs submitting again.</p>' +
         '<div class="row-btns" style="margin-bottom:10px"><button class="btn" id="wts">Submit templates</button><button class="btn ghost" id="wtr2">Refresh status</button></div>' +
         '<div class="table-wrap"><table><thead><tr><th>Segment</th><th>Message</th><th>Status</th></tr></thead><tbody>' + w.templates.map(function (t) {
           var st = TPL_STATUS[t.status] || [t.status, ''];
