@@ -122,7 +122,7 @@ def test_templates_submitted_with_named_params_and_no_discount_variant(cl_api, c
     assert {e["param_name"] for e in nd["components"][0]["example"]["body_text_named_params"]} >= {"client_name", "link"}
     categories = {p["name"]: p["category"] for p in posts}
     assert categories["wl_school_plan_offer_v2"] == categories["wl_estate_plan_offer_v2"] == "MARKETING"
-    assert {c for n, c in categories.items() if "plan_offer" not in n} == {"UTILITY"}
+    assert {c for n, c in categories.items() if "plan_offer" not in n and not n.startswith("wl_prospect_")} == {"UTILITY"}
     # a second submit doesn't resubmit pending ones
     n = len(fake.calls)
     cl_api.post("/collections/ops/channels/whatsapp/templates/submit", headers=admin_h)
@@ -172,14 +172,19 @@ def test_queue_item_sends_as_approved_template_and_counts_as_sent(cl_api, cl_db,
     item = _queued(cl_db, account, client)
 
     q = cl_api.get("/collections/ops/queue", headers=h).json()
-    assert q["whatsapp_connected"] and next(i for i in q["items"] if i["id"] == item.id)["wa_ready"] is False
+    row = next(i for i in q["items"] if i["id"] == item.id)
+    assert q["whatsapp_connected"] and row["wa_ready"] is False
+    # no wa.me fallback: the card says the template isn't approved yet
+    assert "whatsapp" not in row["links"]
+    assert row["wa_blocked"] == f"WhatsApp hasn't approved this message's template (wl_school_intro_v{item.template_version}) yet."
     r = cl_api.post(f"/collections/ops/queue/{item.id}/whatsapp", headers=h)
-    assert r.status_code == 409 and "approved" in r.json()["detail"]
+    assert r.status_code == 409 and "approved" in r.json()["detail"] and "Open WhatsApp" not in r.json()["detail"]
 
     cl_db.add(WaTemplate(segment="school", key="INTRO", version=item.template_version, variant="",
                          meta_name=f"wl_school_intro_v{item.template_version}", status="APPROVED"))
     cl_db.flush()
-    assert next(i for i in cl_api.get("/collections/ops/queue", headers=h).json()["items"] if i["id"] == item.id)["wa_ready"]
+    row = next(i for i in cl_api.get("/collections/ops/queue", headers=h).json()["items"] if i["id"] == item.id)
+    assert row["wa_ready"] and row["wa_blocked"] is None
     r = cl_api.post(f"/collections/ops/queue/{item.id}/whatsapp", headers=h)
     assert r.status_code == 200, r.text
     method, path, payload = fake.calls[-1]

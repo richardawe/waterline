@@ -10,8 +10,10 @@ Sending:
   approval (category UTILITY, or MARKETING for PLAN_OFFER; named parameters
   that match our {{placeholders}}). A name that already exists on Meta (for
   example created by hand in WhatsApp Manager) is linked, not submitted
-  again. Only APPROVED templates are used; until then the queue's
-  "Open WhatsApp" link still works.
+  again. Only APPROVED templates are used; until one is approved the queue
+  says so and that message can go by SMS or be skipped.
+- Prospects (our own sales outreach) have MARKETING templates of their own,
+  wl_prospect_<school|estate>_<intro|follow_up>_v1, defined in prospects.py.
 - Free text is only allowed inside WhatsApp's 24-hour window after the
   person last messaged us (Inbox replies).
 
@@ -304,7 +306,19 @@ def _wanted_specs(db: Session) -> list[dict]:
     specs = [{"segment": t.segment, "key": t.key, "version": t.version, "variant": variant,
               "body": _body_for(t.body, variant)} for t, variant in wanted_templates(db)]
     specs += [dict(t) for t in INTERNAL_TEMPLATES]
+    specs += _prospect_specs()
     return specs
+
+
+def _prospect_specs() -> list[dict]:
+    from app.collections import prospects  # prospects imports this module
+
+    return prospects.wa_template_specs()
+
+
+def fill(body: str, values: dict) -> str:
+    """A template's text with its {{named}} variables filled in (as the person sees it)."""
+    return re.sub(r"{{\s*(\w+)\s*}}", lambda m: str(values.get(m.group(1)) or "").strip() or "-", body)
 
 
 def template_rows(db: Session) -> list[dict]:
@@ -315,14 +329,17 @@ def template_rows(db: Session) -> list[dict]:
         out.append({"segment": t["segment"], "key": t["key"], "version": t["version"], "variant": t["variant"],
                     "name": _meta_name(t["segment"], t["key"], t["version"], t["variant"]),
                     "status": r.status if r else "NOT_SUBMITTED", "reason": r.reason if r else None})
-    return sorted(out, key=lambda x: (x["segment"] == INTERNAL, x["segment"], x["key"], x["variant"]))
+    return sorted(out, key=lambda x: (x["segment"] == INTERNAL, x["segment"].startswith("prospect_"), x["segment"],
+                                      x["key"], x["variant"]))
 
 
 MARKETING_KEYS = {"PLAN_OFFER"}  # everything else is UTILITY
 
 
-def _category(key: str) -> str:
-    return "MARKETING" if key in MARKETING_KEYS else "UTILITY"
+def _category(spec: dict) -> str:
+    if spec.get("category"):
+        return spec["category"]
+    return "MARKETING" if spec["key"] in MARKETING_KEYS else "UTILITY"
 
 
 def _meta_templates(cfg: dict) -> dict[str, dict]:
@@ -363,14 +380,15 @@ def submit_templates(db: Session) -> dict:
         body = re.sub(r"{{\s*(\w+)\s*}}", r"{{\1}}", body)
         component = {"type": "BODY", "text": body}
         if params:
-            component["example"] = {"body_text_named_params": [{"param_name": p, "example": EXAMPLES.get(p, "example")}
+            examples = {**EXAMPLES, **(t.get("examples") or {})}
+            component["example"] = {"body_text_named_params": [{"param_name": p, "example": examples.get(p, "example")}
                                                                 for p in params]}
         if row is None:
             row = WaTemplate(segment=segment, key=key, version=version, variant=variant, meta_name=name)
             db.add(row)
         try:
             res = _call(cfg, "POST", f"/{cfg['waba_id']}/message_templates", {
-                "name": name, "language": cfg["language"], "category": _category(key), "parameter_format": "NAMED",
+                "name": name, "language": cfg["language"], "category": _category(t), "parameter_format": "NAMED",
                 "components": [component]})
             row.meta_id, row.status, row.reason = res.get("id"), (res.get("status") or "PENDING").upper(), None
             row.submitted_at = utcnow()
@@ -436,8 +454,8 @@ def _send(db: Session, cfg: dict, to: str, payload: dict, *, kind: str, body: st
     try:
         res = _call(cfg, "POST", f"/{cfg['phone_number_id']}/messages", payload)
     except WhatsAppError as exc:
-        _record(db, to=to, kind=kind, body=body, template_name=template_name, wamid=None, status="failed",
-                error=str(exc)[:500], **links)
+        exc.wa_message = _record(db, to=to, kind=kind, body=body, template_name=template_name, wamid=None,
+                                 status="failed", error=str(exc)[:500], **links)
         raise
     wamid = ((res.get("messages") or [{}])[0]).get("id")
     return _record(db, to=to, kind=kind, body=body, template_name=template_name, wamid=wamid, status="sent", **links)
@@ -472,6 +490,10 @@ def send_template(db: Session, to: str, tpl: WaTemplate, values: dict, *, body: 
 
 
 def _template_text(db: Session, tpl: WaTemplate) -> str:
+    if tpl.segment.startswith("prospect_"):
+        spec = next((t for t in _prospect_specs() if (t["segment"], t["key"], t["version"], t["variant"])
+                     == (tpl.segment, tpl.key, tpl.version, tpl.variant)), None)
+        return spec["body"] if spec else ""
     if tpl.segment == INTERNAL:
         spec = next((t for t in INTERNAL_TEMPLATES if (t["key"], t["version"], t["variant"])
                      == (tpl.key, tpl.version, tpl.variant)), None)

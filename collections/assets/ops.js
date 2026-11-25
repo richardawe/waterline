@@ -36,6 +36,18 @@
         return '<a href="#' + t[0] + '"' + (t[0] === on ? ' class="on"' : '') + '>' + t[1] + '</a>';
       }).join('') + '<a href="#" id="out">Sign out (' + esc(ME.name.split(' ')[0]) + ')</a></nav></div></header>';
     CL.$('.menu-btn').onclick = function () { CL.$('.menu').classList.toggle('open'); };
+    // A list filter left in the URL (?plist=) would hide prospects on other lists, including new
+    // leads; opening Prospects from the menu always starts from all lists.
+    var pm = CL.$('.menu a[href="#prospects"]');
+    if (pm) pm.onclick = function (e) {
+      var u = new URLSearchParams(location.search);
+      if (!u.has('plist')) return;
+      e.preventDefault();
+      u.delete('plist');
+      var qs = u.toString();
+      history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+      if (location.hash === '#prospects') route(); else location.hash = '#prospects';
+    };
     CL.$('#out').onclick = function (e) {
       e.preventDefault();
       post('/logout').finally(function () { CL.setToken('ops', null); location.reload(); });
@@ -52,7 +64,8 @@
         s(o.pending_approvals, 'Pending approvals', '#approvals') + s(o.queue_remaining, 'Messages left to send today', '#queue') +
         s(o.overdue_confirmations, 'Confirmations overdue (5+ working days)', '#followups') + s(o.stale_disputes, 'Disputes open 10+ working days', '#followups') +
         s(o.flagged_clients, 'Flagged clients', '#clients') + s(o.draft_invoices, 'Draft invoices', '#invoices') +
-        s(o.pending_fee_proposals, 'Fee proposals to review', '#fees') + s(o.new_waitlist, 'New waitlist sign-ups', '#waitlist') + '</div>' +
+        s(o.pending_fee_proposals, 'Fee proposals to review', '#fees') + s(o.new_waitlist, 'New waitlist sign-ups', '#waitlist') +
+        s(o.new_prospects_today, 'New prospects added today', '?pst=New#prospects') + '</div>' +
         (ME.role === 'Admin' ? '<button class="btn ghost" id="daily">Run daily jobs now</button>' : '');
       var d = CL.$('#daily');
       if (d) d.onclick = function () { post('/jobs/daily').then(function (r) { CL.toast('Done: ' + r.queue.created + ' queued'); R.overview(); }).catch(fail); };
@@ -184,7 +197,7 @@
       var done = q.items.filter(function (i) { return i.status !== 'Queued'; });
       var ready = queued.filter(function (i) { return i.wa_ready; });
       view.innerHTML = '<h1>Outreach queue — ' + CL.date(q.date) + '</h1>' +
-        (q.whatsapp_connected ? '<p class="small muted">WhatsApp is connected: “Send on WhatsApp” sends straight from the portal. Messages whose template WhatsApp hasn\'t approved yet still use Open WhatsApp.</p>' : '') +
+        (q.whatsapp_connected ? '<p class="small muted">WhatsApp is connected: “Send on WhatsApp” sends straight from the portal. A message whose template WhatsApp hasn\'t approved yet can\'t go on WhatsApp: send it by SMS or skip it.</p>' : '<p class="small muted">WhatsApp isn\'t connected yet, so messages can only go by SMS for now.</p>') +
         (q.contact_window_enforced ? '<div class="banner ' + (q.in_contact_window ? 'ok' : 'warn') + '">' + (q.in_contact_window ? 'Inside the contact window. Send from the Waterline phone, then mark each one.' : 'Outside 8am–7pm WAT Mon–Sat (or a public holiday). Sending is blocked.') + '</div>' : '<p class="muted small">Send each message from the Waterline phone, then mark it sent.</p>') +
         '<div class="row-btns" style="margin-bottom:14px"><button class="btn ghost" id="build">Build / refresh today\'s queue</button>' +
         (ready.length ? '<button class="btn wa" id="sendall">Send all ' + ready.length + ' on WhatsApp</button>' : '') + '<span class="small muted" style="align-self:center">' + queued.length + ' to send · ' + done.length + ' done</span></div>' +
@@ -194,8 +207,9 @@
             '<div class="msg">' + esc(i.rendered_text) + '</div>' +
             (i.wa_ready ? '<div class="row-btns" style="margin-top:10px"><button class="btn wa" data-wa-send>Send on WhatsApp</button>' + (i.links ? '<a class="btn ghost" href="' + esc(i.links.sms) + '">Open SMS</a>' : '') + '</div>' +
               '<div class="row-btns" style="margin-top:8px"><button class="btn sm" data-sent="SMS">Mark sent (SMS)</button>'
-            : (i.links ? '<div class="row-btns" style="margin-top:10px"><a class="btn wa" href="' + esc(i.links.whatsapp) + '" target="_blank" rel="noopener">Open WhatsApp</a><a class="btn ghost" href="' + esc(i.links.sms) + '">Open SMS</a></div>' : '') +
-              '<div class="row-btns" style="margin-top:8px"><button class="btn sm" data-sent="WhatsApp">Mark sent (WhatsApp)</button><button class="btn sm" data-sent="SMS">Mark sent (SMS)</button>') +
+            : '<div class="banner warn small" style="margin-top:10px">' + esc(i.wa_blocked || 'This message can\'t go on WhatsApp yet.') + '</div>' +
+              (i.links ? '<div class="row-btns" style="margin-top:10px"><a class="btn ghost" href="' + esc(i.links.sms) + '">Open SMS</a></div>' : '') +
+              '<div class="row-btns" style="margin-top:8px"><button class="btn sm" data-sent="SMS">Mark sent (SMS)</button>') +
             '<select data-skip-reason style="max-width:170px;min-height:34px" aria-label="Skip reason">' + q.skip_reasons.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join('') + '</select><button class="btn sm ghost" data-skip>Skip' + (i.has_email ? ' (email instead)' : '') + '</button></div></div>';
         }).join('') : '<div class="card"><p class="muted">Nothing left to send.</p></div>') +
         (done.length ? '<div class="card"><h2>Done today</h2>' + done.map(function (i) {
@@ -417,21 +431,23 @@
     if (id === 'new') return prospectForm(null);
     if (id && location.hash.split('/')[2] === 'letter') return proposalLetter(id);
     if (id) return prospectDetail(id);
-    var st = CL.param('pst') || '', list = CL.param('plist') || '';
-    return get('/prospects?' + (st ? 'status=' + encodeURIComponent(st) + '&' : '') + (list ? 'list_id=' + encodeURIComponent(list) : '')).then(function (d) {
+    var st = CL.param('pst') || '', list = CL.param('plist') || '', sort = CL.param('psort') || '';
+    var qs = [st ? 'status=' + encodeURIComponent(st) : '', list ? 'list_id=' + encodeURIComponent(list) : '', sort ? 'sort=' + encodeURIComponent(sort) : ''].filter(Boolean).join('&');
+    return get('/prospects?' + qs).then(function (d) {
       var counts = {}; d.prospects.forEach(function (p) { counts[p.status] = (counts[p.status] || 0) + 1; });
       var cur = d.lists.filter(function (l) { return l.id === list; })[0];
       view.innerHTML = '<div class="bar-in" style="min-height:0;margin-bottom:12px"><h1 style="margin:0">Prospects</h1><div class="row-btns"><button class="btn sm ghost" id="pdig">Send today\'s digest</button><a class="btn sm" href="#prospects/new">Add prospect</a></div></div><div id="pdigm"></div>' +
-        '<p class="muted small">Schools, estates and other organisations we\'d like as clients. Email goes out from the app with replies to the Collections inbox; WhatsApp opens on this computer with the message filled in, then you mark it sent. Every message carries our company details and a way to opt out.</p>' +
-        '<div class="row-btns" style="margin-bottom:10px"><select id="plist" aria-label="List" style="max-width:360px;min-height:36px"><option value="">All lists</option>' +
-        d.lists.map(function (l) { return '<option value="' + esc(l.id) + '"' + (l.id === list ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('') + '</select></div>' +
+        '<p class="muted small">Schools, estates and other organisations we\'d like as clients. Email and WhatsApp both go out from the portal: email with replies to the Collections inbox, WhatsApp as an approved template (or typed text within 24 hours of their last WhatsApp message). Every message carries our company details and a way to opt out.</p>' +
+        '<div class="row-btns" style="margin-bottom:10px"><select id="plist" aria-label="List" style="max-width:360px;min-height:36px"><option value="">All lists</option><option value="none"' + (list === 'none' ? ' selected' : '') + '>No list (added by hand)</option>' +
+        d.lists.map(function (l) { return '<option value="' + esc(l.id) + '"' + (l.id === list ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('') + '</select>' +
+        '<select id="psort" aria-label="Sort" style="max-width:220px;min-height:36px"><option value="">Newest first</option><option value="fit"' + (sort === 'fit' ? ' selected' : '') + '>Best fit first</option></select></div>' +
         (cur && cur.description ? '<details class="card" style="padding:12px 16px"><summary class="small"><b>About this list</b></summary><p class="small" style="margin:8px 0 0">' + esc(cur.description) + '</p></details>' : '') +
         '<div class="tabs">' + [''].concat(d.statuses).map(function (x) {
           return '<button data-pst="' + esc(x) + '"' + (x === st ? ' class="on"' : '') + '>' + esc(x || 'All') + (x && !st && counts[x] ? ' (' + counts[x] + ')' : '') + '</button>';
         }).join('') + '</div>' +
         '<div class="card table-wrap"><table><thead><tr><th>Organisation</th><th>Fit</th><th>Contact</th><th>Reach</th><th>Status</th><th>Last contact</th></tr></thead><tbody>' +
         (d.prospects.length ? d.prospects.map(function (p) {
-          return '<tr><td><a href="#prospects/' + p.id + '"><b>' + esc(p.org_name) + '</b></a><div class="tiny muted">' + esc(SEG_NAMES[p.segment] || p.segment) + (p.city ? ' · ' + esc(p.city) : '') + '</div></td>' +
+          return '<tr><td><a href="#prospects/' + p.id + '"><b>' + esc(p.org_name) + '</b></a><div class="tiny muted">' + esc(SEG_NAMES[p.segment] || p.segment) + (p.city ? ' · ' + esc(p.city) : '') + ' · added ' + CL.date(p.created_at) + '</div></td>' +
             '<td>' + (p.fit ? '<span class="pill ' + FIT_CLASS[p.fit] + '">' + esc(p.fit) + '</span>' : '') + '</td>' +
             '<td class="small">' + (p.contact_name ? esc(p.contact_name) + (p.contact_role ? '<div class="tiny muted">' + esc(p.contact_role) + '</div>' : '') + (p.contact_confirmed ? '' : '<div class="tiny muted">not confirmed</div>') : '<span class="muted">—</span>') + '</td>' +
             '<td class="small">' + [p.email ? 'Email' : '', p.whatsapp ? 'WhatsApp' : ''].filter(Boolean).join(' · ') + (!p.email && !p.whatsapp ? '<span class="muted">' + (p.address ? 'Visit / post' : 'Find a contact') + '</span>' : '') + '</td>' +
@@ -441,6 +457,7 @@
       var go = function (k, v) { var u = new URLSearchParams(location.search); v ? u.set(k, v) : u.delete(k); history.replaceState(null, '', '?' + u.toString() + location.hash); R.prospects(); };
       CL.$('#pdig').onclick = sendDigest;
       CL.$('#plist').onchange = function () { go('plist', this.value); };
+      CL.$('#psort').onchange = function () { go('psort', this.value); };
       CL.$$('[data-pst]').forEach(function (b) { b.onclick = function () { go('pst', b.dataset.pst); }; });
     });
   };
@@ -596,26 +613,41 @@
         '<div class="card"><h2>Log a call, reply or note</h2><form id="lg"><div class="row-btns"><select name="channel" style="max-width:150px;min-height:38px" aria-label="Type"><option value="Call">Call</option><option value="Reply">They replied</option><option value="Note">Note</option></select></div>' +
         '<textarea name="body" required style="min-height:60px;margin-top:8px" placeholder="What was said?" aria-label="Details"></textarea><button class="btn sm" style="margin-top:8px">Save</button></form></div>' +
         '<div class="card"><h2>History</h2>' + (d.touches.length ? d.touches.map(function (t) {
-          return '<div class="list-item"><div class="small"><b>' + esc(t.channel) + '</b> ' + (t.status === 'Failed' ? '<span class="pill red">Failed</span> ' : '') + '<span class="muted">' + CL.datetime(t.created_at) + (t.by ? ' · ' + esc(t.by) : '') + '</span></div>' +
-            (t.subject ? '<div class="small"><b>' + esc(t.subject) + '</b></div>' : '') + (t.body ? '<details><summary class="tiny muted">Show message</summary><div class="msg small">' + esc(t.body) + '</div></details>' : '') + (t.error ? '<div class="tiny" style="color:var(--red)">' + esc(t.error) + '</div>' : '') + '</div>';
+          return '<div class="list-item"><div class="small"><b>' + esc(t.channel) + '</b> ' + (t.wa_status ? waPill(t.wa_status) + ' ' : t.status === 'Failed' ? '<span class="pill red">Failed</span> ' : '') + '<span class="muted">' + CL.datetime(t.created_at) + (t.by ? ' · ' + esc(t.by) : '') + '</span></div>' +
+            (t.subject ? '<div class="small"><b>' + esc(t.subject) + '</b></div>' : '') + (t.body ? '<details><summary class="tiny muted">Show message</summary><div class="msg small">' + esc(t.body) + '</div></details>' : '') + ((t.wa_error || t.error) ? '<div class="tiny" style="color:var(--red)">' + esc(t.wa_error || t.error) + '</div>' : '') + '</div>';
         }).join('') : '<p class="muted">Nothing yet.</p>') + '</div>' +
         '<details class="card"><summary><b>Edit details</b></summary><form id="pe" style="margin-top:12px">' + prospectFields(p, statuses) +
         '<div class="row-btns"><button class="btn">Save</button>' + (ME.role === 'Admin' ? '<button type="button" class="btn ghost" id="pdel">Delete for good</button>' : '') + '</div></form></details>';
 
+      // WhatsApp from the portal: inside their 24-hour window the typed text goes out; otherwise only
+      // the approved template for First message / Follow-up, with its fixed wording.
+      function waMode() {
+        var w = d.whatsapp || {};
+        if (!w.connected) return { stop: 'WhatsApp isn\'t connected yet. ' + (ME.role === 'Admin' ? 'Connect it under Channels.' : 'An Admin connects it under Channels.') };
+        if (w.window_until) return { free: true, note: 'They messaged us on WhatsApp in the last 24 hours, so you can edit the text (until ' + CL.datetime(w.window_until) + ').' };
+        if (tpl === 'custom') return { stop: 'A typed message can only be sent within 24 hours of their last WhatsApp message. Use First message or Follow-up, which are approved templates.' };
+        var status = (w.templates || {})[tpl], name = (w.names || {})[tpl];
+        if (!status) return { stop: 'There\'s no WhatsApp template for this kind of organisation yet. Email them, or wait until they message us on WhatsApp.' };
+        if (status !== 'APPROVED') return { stop: 'WhatsApp hasn\'t approved the ' + (tpl === 'intro' ? 'first message' : 'follow-up') + ' template (' + name + ') yet: ' + status.toLowerCase().replace(/_/g, ' ') + '. ' + (ME.role === 'Admin' ? 'Submit it under Channels, then Refresh status.' : 'An Admin submits it under Channels.') };
+        return { note: 'Goes out as the approved template ' + name + '. Its wording is fixed; to change it, wait until they reply on WhatsApp.' };
+      }
       function compose() {
         var blocked = d.blocked[channel], text = tpl === 'custom' ? { subject: '', email: '', whatsapp: '' } : dr[tpl];
         var foot = channel === 'Email' ? dr.footer.email : dr.footer.whatsapp;
         var html = blocked ? '<div class="banner warn">' + esc(blocked) + '</div>' : '';
+        var wm = channel === 'WhatsApp' ? waMode() : {};
         if (channel === 'Email') {
           html += '<div class="field"><label for="c-subj">Subject</label><input id="c-subj" type="text" value="' + esc(text.subject) + '"></div>' +
             '<div class="field"><label for="c-body">Message</label><textarea id="c-body" style="min-height:300px">' + esc(text.email) + '</textarea></div>';
         } else {
-          html += '<div class="field"><label for="c-body">Message</label><textarea id="c-body" style="min-height:150px">' + esc(text.whatsapp) + '</textarea></div>';
+          if (!blocked && wm.stop) html += '<div class="banner warn">' + esc(wm.stop) + '</div>';
+          if (wm.note) html += '<p class="small muted">' + esc(wm.note) + '</p>';
+          html += '<div class="field"><label for="c-body">Message</label><textarea id="c-body" style="min-height:150px"' + (wm.free ? '' : ' readonly') + '>' + esc(text.whatsapp) + '</textarea></div>';
         }
         html += '<p class="tiny muted" style="margin:-4px 0 4px">Added automatically at the end:</p><div class="msg tiny">' + esc(foot.trim()) + '</div>' +
           '<div class="row-btns" style="margin-top:12px">' + (channel === 'Email'
             ? '<button class="btn" id="c-send"' + (blocked ? ' disabled' : '') + '>Send email</button>'
-            : '<a class="btn wa' + (blocked ? ' disabled' : '') + '" id="c-wa" target="_blank" rel="noopener"' + (blocked ? ' aria-disabled="true"' : '') + '>Open WhatsApp</a><button class="btn ghost" id="c-sent"' + (blocked ? ' disabled' : '') + '>Mark sent</button>') + '</div>';
+            : '<button class="btn wa" id="c-wa"' + (blocked || wm.stop ? ' disabled' : '') + '>Send on WhatsApp</button>') + '</div>';
         CL.$('#compose').innerHTML = html;
         var body = CL.$('#c-body');
         if (channel === 'Email') {
@@ -626,12 +658,11 @@
               .then(function () { CL.toast('Email sent'); prospectDetail(id); }).catch(function (e) { CL.busy(b, false); fail(e); prospectDetail(id); });
           };
         } else {
-          var wa = CL.$('#c-wa'), link = function () { wa.href = 'https://wa.me/' + (p.whatsapp || '').replace('+', '') + '?text=' + encodeURIComponent(body.value.trim() + foot); };
-          link(); body.oninput = link;
-          if (blocked) wa.onclick = function (e) { e.preventDefault(); };
-          CL.$('#c-sent').onclick = function () {
-            post('/prospects/' + id + '/whatsapp-sent', { body: body.value, template_key: tpl })
-              .then(function () { CL.toast('Marked sent'); prospectDetail(id); }).catch(fail);
+          CL.$('#c-wa').onclick = function () {
+            var b = this; if (!confirm('Send this on WhatsApp to ' + p.whatsapp + '?')) return;
+            CL.busy(b, true, 'Sending…');
+            post('/prospects/' + id + '/whatsapp', { body: body.value, template_key: tpl })
+              .then(function () { CL.toast('Sent on WhatsApp'); prospectDetail(id); }).catch(function (e) { CL.busy(b, false); fail(e); prospectDetail(id); });
           };
         }
       }
@@ -1071,11 +1102,11 @@
       (w.connected ? '<div class="card"><h2>Send a test</h2><p class="small muted">Sends WhatsApp\'s built-in “hello world” message. While you\'re on Meta\'s test number, only numbers on its allowed list (API Setup → To) can receive it.</p>' +
         '<div class="row-btns"><input id="wtt" type="tel" placeholder="0803 123 4567" aria-label="Send the test to" style="max-width:220px"><button class="btn ghost" id="wtb">Send test</button></div><div id="wtr" style="margin-top:10px"></div></div>' +
         '<div class="card"><div class="row-btns" style="align-items:center;justify-content:space-between"><h2 style="margin:0">Message templates</h2><span class="small muted">' + approved + ' of ' + w.templates.length + ' approved</span></div>' +
-        '<p class="small muted">WhatsApp only delivers messages we start if Meta has approved the wording. Submit sends every live segment\'s current template for review (usually minutes to a day). An edited template needs submitting again.</p>' +
+        '<p class="small muted">WhatsApp only delivers messages we start if Meta has approved the wording. Submit sends every live segment\'s current template, plus the prospect first message and follow-up (marketing), for review (usually minutes to a day). An edited template needs submitting again.</p>' +
         '<div class="row-btns" style="margin-bottom:10px"><button class="btn" id="wts">Submit templates</button><button class="btn ghost" id="wtr2">Refresh status</button></div>' +
         '<div class="table-wrap"><table><thead><tr><th>Segment</th><th>Message</th><th>Status</th></tr></thead><tbody>' + w.templates.map(function (t) {
           var st = TPL_STATUS[t.status] || [t.status, ''];
-          return '<tr><td class="small">' + esc(t.segment === 'internal' ? 'Internal (team)' : (SEG_NAMES[t.segment] || t.segment)) + '</td><td class="small">' + esc(t.key.replace(/_/g, ' ').toLowerCase()) + (t.variant === 'nd' ? ' (no discount line)' : '') + ' <span class="tiny muted mono">' + esc(t.name) + '</span></td>' +
+          return '<tr><td class="small">' + esc(t.segment === 'internal' ? 'Internal (team)' : t.segment.indexOf('prospect_') === 0 ? 'Prospects: ' + (SEG_NAMES[t.segment.slice(9)] || t.segment.slice(9)) + ' (marketing)' : (SEG_NAMES[t.segment] || t.segment)) + '</td><td class="small">' + esc(t.key.replace(/_/g, ' ').toLowerCase()) + (t.variant === 'nd' ? ' (no discount line)' : '') + ' <span class="tiny muted mono">' + esc(t.name) + '</span></td>' +
             '<td><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span>' + (t.reason ? '<div class="tiny muted" style="max-width:280px">' + esc(t.reason) + '</div>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div></div>' : '');
 

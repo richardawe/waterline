@@ -7,7 +7,6 @@ import csv
 import io
 import json
 from datetime import date, time, timedelta
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
@@ -20,6 +19,7 @@ from app.collections import (
     billing,
     crypto,
     fees,
+    leads_digest,
     outreach,
     proposal_letter,
     prospects,
@@ -202,6 +202,7 @@ def overview(ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_d
             select(func.count()).select_from(FeeProposal).where(FeeProposal.status == "Pending")).scalar_one(),
         "new_waitlist": db.execute(
             select(func.count()).select_from(WaitlistEntry).where(WaitlistEntry.status == "New")).scalar_one(),
+        "new_prospects_today": len(leads_digest.todays_leads(db, now)),
     }
 
 
@@ -366,7 +367,8 @@ def _queue_row(db: Session, item: OutreachItem, account: DebtorAccount, client: 
         "reference_code": account.reference_code, "client_name": client.business_name, "account_status": account.status,
     })
     if account.phone and item.status == "Queued":
-        row["links"] = outreach.links(account.phone, item.rendered_text)
+        # SMS only: WhatsApp goes out from the portal (Send on WhatsApp), never a wa.me link
+        row["links"] = {"sms": outreach.links(account.phone, item.rendered_text)["sms"]}
     return row
 
 
@@ -401,6 +403,7 @@ def queue(day: date | None = None, status: str | None = None, ctx: OpsContext = 
         values = json.loads(i.render_values) if i.render_values else None
         row["wa_ready"] = bool(wa_on and values is not None and a.phone and (
             c.segment, i.template_key, i.template_version, whatsapp.variant_for(values)) in approved)
+        row["wa_blocked"] = None if row["wa_ready"] else _wa_blocked(wa_on, values, a, c, i)
         w = wa_status.get(i.id)
         row["wa_status"] = w.status if w else None
         row["wa_error"] = w.error if w else None
@@ -414,6 +417,18 @@ def queue(day: date | None = None, status: str | None = None, ctx: OpsContext = 
         "skip_reasons": outreach.SKIP_REASONS,
         "reply_categories": outreach.REPLY_CATEGORIES,
     }
+
+
+def _wa_blocked(wa_on: bool, values, account: DebtorAccount, client: Client, item: OutreachItem) -> str:
+    """Why a queued message can't go on WhatsApp from the portal yet."""
+    if not wa_on:
+        return "WhatsApp isn't connected yet."
+    if not account.phone:
+        return "There's no phone number for this person."
+    if values is None:
+        return "This message was queued before WhatsApp sending existed, so it can't go on WhatsApp."
+    name = whatsapp._meta_name(client.segment, item.template_key, item.template_version, whatsapp.variant_for(values))
+    return f"WhatsApp hasn't approved this message's template ({name}) yet."
 
 
 class SentIn(BaseModel):
@@ -777,9 +792,11 @@ def _prospect_row(db: Session, p: Prospect) -> dict:
     }
 
 
-def _touch_row(t: ProspectTouch, names: dict) -> dict:
+def _touch_row(t: ProspectTouch, names: dict, wa: dict | None = None) -> dict:
+    w = (wa or {}).get(t.wa_message_id) if t.wa_message_id else None
     return {"id": t.id, "channel": t.channel, "template_key": t.template_key, "subject": t.subject, "body": t.body,
-            "status": t.status, "error": t.error, "by": names.get(t.ops_user_id), "created_at": t.created_at}
+            "status": t.status, "error": t.error, "by": names.get(t.ops_user_id), "created_at": t.created_at,
+            "wa_status": w.status if w else None, "wa_error": w.error if w else None}
 
 
 def _prospect_act(db: Session, fn, *args, **kwargs):
@@ -791,19 +808,29 @@ def _prospect_act(db: Session, fn, *args, **kwargs):
     return result
 
 
+NO_LIST = "none"  # list_id filter value for prospects on no list (e.g. added by hand)
+
+
 @router.get("/prospects")
 def list_prospects(list_id: str | None = None, status: str | None = None, segment: str | None = None,
-                   ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_db)):
+                   sort: str = "newest", ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_db)):
+    """Newest first by default (date added), so new leads are on top;
+    sort=fit orders by fit, then name. list_id=none: prospects on no list."""
     lists = db.execute(select(ProspectList).order_by(ProspectList.created_at)).scalars().all()
     stmt = select(Prospect)
-    if list_id:
+    if list_id == NO_LIST:
+        stmt = stmt.where(Prospect.list_id.is_(None))
+    elif list_id:
         stmt = stmt.where(Prospect.list_id == list_id)
     if status:
         stmt = stmt.where(Prospect.status == status)
     if segment:
         stmt = stmt.where(Prospect.segment == segment)
-    fit_order = {"High": 0, "Medium": 1, "Low": 2}
-    rows = sorted(db.execute(stmt).scalars(), key=lambda p: (fit_order.get(p.fit or "", 3), p.org_name.lower()))
+    if sort == "fit":
+        fit_order = {"High": 0, "Medium": 1, "Low": 2}
+        rows = sorted(db.execute(stmt).scalars(), key=lambda p: (fit_order.get(p.fit or "", 3), p.org_name.lower()))
+    else:
+        rows = db.execute(stmt.order_by(Prospect.created_at.desc(), Prospect.org_name)).scalars().all()
     return {
         "lists": [{"id": pl.id, "name": pl.name, "description": pl.description} for pl in lists],
         "statuses": list(prospects.STATUSES),
@@ -905,8 +932,11 @@ def get_prospect(prospect_id: str, ctx: OpsContext = Depends(require_ops), db: S
             prospects.check_can_message(db, p, channel)
         except prospects.ProspectRefused as exc:
             blocked[channel] = str(exc)
-    return {"prospect": _prospect_row(db, p), "touches": [_touch_row(t, names) for t in touches],
-            "drafts": prospects.drafts(db, p, ctx.user.name), "blocked": blocked}
+    wa_ids = [t.wa_message_id for t in touches if t.wa_message_id]
+    wa = {w.id: w for w in db.execute(select(WaMessage).where(WaMessage.id.in_(wa_ids))).scalars()} if wa_ids else {}
+    return {"prospect": _prospect_row(db, p), "touches": [_touch_row(t, names, wa) for t in touches],
+            "drafts": prospects.drafts(db, p, ctx.user.name), "blocked": blocked,
+            "whatsapp": prospects.wa_status(db, p)}
 
 
 @router.get("/prospects/{prospect_id}/letter")
@@ -979,23 +1009,16 @@ class ProspectWhatsAppIn(BaseModel):
     template_key: str = "custom"
 
 
-@router.post("/prospects/{prospect_id}/whatsapp-link")
-def prospect_whatsapp_link(prospect_id: str, body: ProspectWhatsAppIn, ctx: OpsContext = Depends(require_ops),
-                           db: Session = Depends(get_db)):
-    """The click-to-chat link with the exact text (footer included). Nothing is recorded until marked sent."""
+@router.post("/prospects/{prospect_id}/whatsapp")
+def prospect_whatsapp(prospect_id: str, body: ProspectWhatsAppIn, ctx: OpsContext = Depends(require_ops),
+                      db: Session = Depends(get_db)):
+    """Send on WhatsApp from the portal: the approved intro/follow-up template,
+    or typed text while their 24-hour window is open. Kept in History."""
     p = _get(db, Prospect, prospect_id)
-    _prospect_act(db, prospects.check_can_message, db, p, "WhatsApp")
-    text = _prospect_act(db, prospects.whatsapp_text, db, body.body)
-    return {"url": f"https://wa.me/{prospects.whatsapp_number(p).lstrip('+')}?text={quote(text)}", "text": text}
-
-
-@router.post("/prospects/{prospect_id}/whatsapp-sent")
-def prospect_whatsapp_sent(prospect_id: str, body: ProspectWhatsAppIn, ctx: OpsContext = Depends(require_ops),
-                           db: Session = Depends(get_db)):
-    p = _get(db, Prospect, prospect_id)
-    touch = _prospect_act(db, prospects.mark_whatsapp_sent, db, p, body=body.body, key=body.template_key[:20],
-                          ops_user_id=ctx.user.id)
-    audit.record(db, ctx.actor, "prospect.whatsapp_sent", "Prospect", p.id, after={"touch": touch.id})
+    touch = _prospect_act(db, prospects.send_whatsapp, db, p, body=body.body, key=body.template_key[:20],
+                          sender_name=ctx.user.name, ops_user_id=ctx.user.id)
+    audit.record(db, ctx.actor, "prospect.whatsapp_sent", "Prospect", p.id,
+                 after={"touch": touch.id, "wa_message": touch.wa_message_id, "template": touch.template_key})
     db.commit()
     return {"touch_id": touch.id, "status": p.status}
 

@@ -206,7 +206,7 @@ def test_ops_approve_reject_suspend(cl_api, cl_db):
     assert r.status_code == 200 and r.json()["status"] == "Rejected"
 
 
-def test_ops_queue_api_marks_sent_and_returns_wa_link(cl_api, cl_db, monkeypatch):
+def test_ops_queue_api_marks_sent_with_sms_link_only(cl_api, cl_db, monkeypatch):
     _, ops_h = make_ops(cl_db)
     client, _ = make_client(cl_db)
     account = make_account(cl_db, client)
@@ -218,8 +218,8 @@ def test_ops_queue_api_marks_sent_and_returns_wa_link(cl_api, cl_db, monkeypatch
     monkeypatch.setattr(ops_api, "utcnow", lambda: now)
     assert cl_api.post("/collections/ops/queue/build", headers=ops_h).json()["created"] >= 1
     [item] = [i for i in cl_api.get("/collections/ops/queue", headers=ops_h).json()["items"] if i["account_id"] == account.id]
-    assert item["links"]["whatsapp"].startswith("https://wa.me/2348031234567?text=Hello%20Adaeze")
-    assert "%20via%20Waterline" in item["links"]["whatsapp"]
+    assert "whatsapp" not in item["links"] and "Hello" in item["links"]["sms"]  # WhatsApp only from the portal
+    assert not item["wa_ready"] and "isn't connected" in item["wa_blocked"]
     r = cl_api.post(f"/collections/ops/queue/{item['id']}/sent", json={"channel": "WhatsApp"}, headers=ops_h)
     assert r.status_code == 200 and r.json()["status"] == "Sent"
     again = cl_api.post(f"/collections/ops/queue/{item['id']}/sent", json={"channel": "WhatsApp"}, headers=ops_h)

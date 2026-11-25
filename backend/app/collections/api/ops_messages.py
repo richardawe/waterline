@@ -302,7 +302,8 @@ def _reply_whatsapp(db: Session, ctx: OpsContext, body: ReplyIn, text: str, **li
     _mark_handled(db, body.type, body.id, ctx.user.id)
     if links.get("prospect_id"):
         p = db.get(Prospect, links["prospect_id"])
-        prospects._record(db, p, "WhatsApp", key="inbox_reply", subject=None, body=text, status="Sent", ops_user_id=ctx.user.id)
+        prospects._record(db, p, "WhatsApp", key="inbox_reply", subject=None, body=text, status="Sent", ops_user_id=ctx.user.id,
+                          wa_message_id=msg.id)
     db.commit()
     return {"ok": True}
 
@@ -517,7 +518,7 @@ def queue_send_whatsapp(item_id: str, ctx: OpsContext = Depends(require_ops), db
     if item is None:
         raise HTTPException(404, "Not found.")
     if not whatsapp.connected(db):
-        raise HTTPException(409, "WhatsApp isn't connected yet. Use Open WhatsApp instead.")
+        raise HTTPException(409, "WhatsApp isn't connected yet. An Admin connects it under Channels.")
     now = utcnow()
     try:
         account, client = outreach._check_sendable(db, item, now)
@@ -528,10 +529,10 @@ def queue_send_whatsapp(item_id: str, ctx: OpsContext = Depends(require_ops), db
         raise HTTPException(409, "There's no phone number for this person.")
     values = json.loads(item.render_values) if item.render_values else None
     if values is None:
-        raise HTTPException(409, "This item was queued before WhatsApp sending existed. Use Open WhatsApp for it.")
+        raise HTTPException(409, "This message was queued before WhatsApp sending existed, so it can't go on WhatsApp. Send it by SMS or skip it.")
     tpl = whatsapp.approved_template(db, client.segment, item.template_key, item.template_version, whatsapp.variant_for(values))
     if tpl is None:
-        raise HTTPException(409, "WhatsApp hasn't approved this message template yet. Use Open WhatsApp for now.")
+        raise HTTPException(409, "WhatsApp hasn't approved this message's template yet, so it can't be sent on WhatsApp. An Admin submits templates under Channels.")
     try:
         whatsapp.send_template(db, account.phone, tpl, values, body=item.rendered_text, account_id=account.id,
                                client_id=client.id, outreach_item_id=item.id, sent_by=ctx.user.id)

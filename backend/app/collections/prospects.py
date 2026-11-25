@@ -2,9 +2,11 @@
 
 Ops write to an organisation's published business address or line, never a
 personal one. Emails go out through the normal SMTP sender with Reply-To set
-to the Collections inbox; WhatsApp is sent by hand from the Waterline phone
-(a click-to-chat link with the text filled in) and then marked sent, the
-same way the debtor queue works.
+to the Collections inbox. WhatsApp goes out from the portal through the Cloud
+API: the first message (and any message outside WhatsApp's 24-hour reply
+window) must be one of our approved MARKETING templates,
+wl_prospect_<school|estate>_<intro|follow_up>_v1, built from TEMPLATES below
+plus the footer. Typed (custom) text is only allowed while the window is open.
 
 Conduct rules, enforced here rather than left to habit:
 - Every message ends with who we are (company name and RC number) and how
@@ -19,8 +21,8 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.collections import emailer, settings_store
-from app.collections.models import Prospect, ProspectTouch
+from app.collections import emailer, settings_store, whatsapp
+from app.collections.models import Prospect, ProspectTouch, WaTemplate
 from app.collections.phone import normalise_phone
 from app.collections.timeutil import lagos_date, utcnow
 
@@ -117,6 +119,9 @@ def _fields(db: Session, p: Prospect, sender_name: str) -> dict:
     }
 
 
+_WA_FOOTER = f"\n\n— Waterline Collections, {COMPANY}. Reply \"no thanks\" and we won't message again."
+
+
 def footer(db: Session, channel: str) -> str:
     phone = settings_store.get(db, "contact_whatsapp")
     if channel == "Email":
@@ -124,7 +129,7 @@ def footer(db: Session, channel: str) -> str:
                 f"Call or WhatsApp {phone}.\n"
                 "We found your details on your organisation's public website or listing. If you'd rather not hear "
                 "from us, reply \"no thanks\" and we won't contact you again.")
-    return f"\n\n— Waterline Collections, {COMPANY}. Reply \"no thanks\" and we won't message again."
+    return _WA_FOOTER
 
 
 def drafts(db: Session, p: Prospect, sender_name: str) -> dict:
@@ -182,9 +187,9 @@ def check_can_message(db: Session, p: Prospect, channel: str) -> None:
 
 
 def _record(db: Session, p: Prospect, channel: str, *, key: str, subject: str | None, body: str, status: str,
-            ops_user_id: str, error: str | None = None) -> ProspectTouch:
-    touch = ProspectTouch(prospect_id=p.id, channel=channel, template_key=key, subject=subject, body=body,
-                          status=status, error=error, ops_user_id=ops_user_id)
+            ops_user_id: str, error: str | None = None, wa_message_id: str | None = None) -> ProspectTouch:
+    touch = ProspectTouch(prospect_id=p.id, channel=channel, template_key=key[:20], subject=subject, body=body,
+                          status=status, error=error, ops_user_id=ops_user_id, wa_message_id=wa_message_id)
     db.add(touch)
     if status == "Sent":
         p.last_contacted_at = utcnow()
@@ -220,10 +225,117 @@ def whatsapp_text(db: Session, body: str) -> str:
     return _clean(body, 1500) + footer(db, "WhatsApp")
 
 
-def mark_whatsapp_sent(db: Session, p: Prospect, *, body: str, key: str, ops_user_id: str) -> ProspectTouch:
+# ---------------------------------------------------------------- WhatsApp (Cloud API)
+
+# Segments with WhatsApp templates of their own, and the template keys.
+WA_SEGMENTS = ("school", "estate")
+WA_KEYS = ("intro", "follow_up")
+WA_VERSION = 1
+# The template's variables: everything else (what's owed, who pays, the page
+# link) is fixed per segment and written into the approved text.
+WA_PARAMS = ("recipient", "sender_first", "org_name")
+WA_EXAMPLES = {"recipient": "Head of School", "sender_first": "Tosin", "org_name": "Greenfield Academy"}
+
+
+def wa_segment(segment: str) -> str:
+    return f"prospect_{segment}"
+
+
+def wa_template_specs() -> list[dict]:
+    """The prospect templates as whatsapp.submit_templates expects them.
+    The body is our WhatsApp draft plus the footer, with {{named}} variables.
+    It can't start with a variable (Meta refuses that), so the greeting is
+    "Dear {{recipient}}" rather than a variable holding "Dear …"."""
+    footer_text = _WA_FOOTER.strip()
+    specs = []
+    for segment in WA_SEGMENTS:
+        fields = {**{k: "{{" + k + "}}" for k in ("sender_first", "org_name")}, **_fixed(segment)}
+        fields["greeting"] = "Dear {{recipient}}"
+        for key in WA_KEYS:
+            body = TEMPLATES[key]["whatsapp"].format(**fields) + "\n\n" + footer_text
+            specs.append({"segment": wa_segment(segment), "key": key, "version": WA_VERSION, "variant": "",
+                          "body": body, "category": "MARKETING", "examples": WA_EXAMPLES})
+    return specs
+
+
+def _fixed(segment: str) -> dict:
+    a = _AUDIENCE.get(segment, _OTHER)
+    return {"owed": a["owed"], "payers": a["payers"], "account": a["account"], "page_url": emailer.site_url(a["page"])}
+
+
+def wa_values(p: Prospect, sender_name: str) -> dict:
+    return {"recipient": greeting(p).removeprefix("Dear ").strip(), "sender_first": sender_name.split(" ")[0],
+            "org_name": p.org_name}
+
+
+def wa_template(db: Session, p: Prospect, key: str):
+    """The approved WaTemplate for this prospect and key, or None."""
+    if p.segment not in WA_SEGMENTS or key not in WA_KEYS:
+        return None
+    return whatsapp.approved_template(db, wa_segment(p.segment), key, WA_VERSION, "")
+
+
+def wa_template_name(segment: str, key: str) -> str:
+    return f"wl_{wa_segment(segment)}_{key}_v{WA_VERSION}"
+
+
+def wa_status(db: Session, p: Prospect) -> dict:
+    """What "Send on WhatsApp" can do right now, for the compose box."""
+    number = whatsapp_number(p)
+    until = whatsapp.window_until(db, number) if number else None
+    rows = {}
+    if p.segment in WA_SEGMENTS:
+        have = {r.key: r.status for r in db.execute(select(WaTemplate).where(
+            WaTemplate.segment == wa_segment(p.segment), WaTemplate.version == WA_VERSION)).scalars()}
+        rows = {k: have.get(k, "NOT_SUBMITTED") for k in WA_KEYS}
+    return {"connected": whatsapp.connected(db), "window_until": until, "templates": rows,
+            "names": {k: wa_template_name(p.segment, k) for k in WA_KEYS} if p.segment in WA_SEGMENTS else {}}
+
+
+def _template_label(key: str) -> str:
+    return {"intro": "first message", "follow_up": "follow-up"}.get(key, key)
+
+
+def send_whatsapp(db: Session, p: Prospect, *, body: str, key: str, sender_name: str,
+                  ops_user_id: str) -> ProspectTouch:
+    """Send from the portal. Inside the 24-hour window (they messaged us on
+    WhatsApp in the last day) the text as typed goes out, footer added.
+    Otherwise only an approved template can be sent: the intro or follow-up,
+    with the organisation and greeting filled in. Every attempt is kept in
+    History, linked to the WhatsApp message so its delivery status shows."""
     check_can_message(db, p, "WhatsApp")
-    return _record(db, p, "WhatsApp", key=key, subject=None, body=whatsapp_text(db, body), status="Sent",
-                   ops_user_id=ops_user_id)
+    if not whatsapp.connected(db):
+        raise ProspectRefused("WhatsApp isn't connected yet. An Admin connects it under Channels.")
+    to = whatsapp_number(p)
+    if whatsapp.window_until(db, to):
+        text = whatsapp_text(db, body)
+        send = lambda: whatsapp.send_text(db, to, text, prospect_id=p.id, sent_by=ops_user_id)  # noqa: E731
+    else:
+        tpl = wa_template(db, p, key)
+        if tpl is None:
+            if key not in WA_KEYS:
+                raise ProspectRefused("A typed message can only be sent within 24 hours of their last WhatsApp "
+                                      "message. Use First message or Follow-up, which are approved templates.")
+            if p.segment not in WA_SEGMENTS:
+                raise ProspectRefused("There's no WhatsApp template for this kind of organisation yet. "
+                                      "Email them, or wait until they message us on WhatsApp.")
+            raise ProspectRefused(f"WhatsApp hasn't approved the {_template_label(key)} template "
+                                  f"({wa_template_name(p.segment, key)}) yet. An Admin submits it under Channels, "
+                                  "then Refresh status.")
+        values = wa_values(p, sender_name)
+        spec = next(s for s in wa_template_specs() if (s["segment"], s["key"]) == (tpl.segment, tpl.key))
+        text = whatsapp.fill(spec["body"], values)
+        send = lambda: whatsapp.send_template(db, to, tpl, values, body=text, prospect_id=p.id,  # noqa: E731
+                                              sent_by=ops_user_id)
+    try:
+        msg = send()
+    except whatsapp.WhatsAppError as exc:
+        failed = getattr(exc, "wa_message", None)  # the failed row _send kept for the Outbox
+        _record(db, p, "WhatsApp", key=key, subject=None, body=text, status="Failed", error=str(exc)[:500],
+                ops_user_id=ops_user_id, wa_message_id=failed.id if failed else None)
+        raise ProspectRefused(f"WhatsApp didn't send it: {exc}") from exc
+    return _record(db, p, "WhatsApp", key=key, subject=None, body=text, status="Sent", ops_user_id=ops_user_id,
+                   wa_message_id=msg.id)
 
 
 def log_touch(db: Session, p: Prospect, *, channel: str, body: str, ops_user_id: str) -> ProspectTouch:

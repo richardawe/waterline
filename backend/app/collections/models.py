@@ -545,6 +545,8 @@ class ProspectTouch(Base):
     status: Mapped[str] = mapped_column(String(10), nullable=False, default="Sent")  # Sent / Failed / Logged
     error: Mapped[Optional[str]] = mapped_column(Text)
     ops_user_id: Mapped[Optional[str]] = mapped_column(String(64))
+    # the cl_wa_message row for a WhatsApp sent from the portal, so History shows its delivery status
+    wa_message_id: Mapped[Optional[str]] = mapped_column(String(64))
     # set in Python, not by now(): several touches in one transaction must still be ordered
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False,
                                                  default=lambda: datetime.now(timezone.utc))
