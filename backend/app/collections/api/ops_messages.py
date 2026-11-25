@@ -491,7 +491,7 @@ def submit_wa_templates(ctx: OpsContext = Depends(require_ops_admin), db: Sessio
     except WhatsAppError as exc:
         raise HTTPException(502, str(exc)) from exc
     audit.record(db, ctx.actor, "channel.whatsapp_templates_submitted", "Channel", "whatsapp",
-                 after={"submitted": result["submitted"], "errors": len(result["errors"])})
+                 after={"submitted": result["submitted"], "linked": result["linked"], "errors": len(result["errors"])})
     db.commit()
     return {**result, "templates": whatsapp.template_rows(db)}
 

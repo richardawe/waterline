@@ -7,8 +7,10 @@ encrypted and never returned by the API.
 
 Sending:
 - Messages we start use our own message templates, submitted to Meta for
-  approval (category UTILITY, named parameters that match our
-  {{placeholders}}). Only APPROVED templates are used; until then the queue's
+  approval (category UTILITY, or MARKETING for PLAN_OFFER; named parameters
+  that match our {{placeholders}}). A name that already exists on Meta (for
+  example created by hand in WhatsApp Manager) is linked, not submitted
+  again. Only APPROVED templates are used; until then the queue's
   "Open WhatsApp" link still works.
 - Free text is only allowed inside WhatsApp's 24-hour window after the
   person last messaged us (Inbox replies).
@@ -316,18 +318,46 @@ def template_rows(db: Session) -> list[dict]:
     return sorted(out, key=lambda x: (x["segment"] == INTERNAL, x["segment"], x["key"], x["variant"]))
 
 
+MARKETING_KEYS = {"PLAN_OFFER"}  # everything else is UTILITY
+
+
+def _category(key: str) -> str:
+    return "MARKETING" if key in MARKETING_KEYS else "UTILITY"
+
+
+def _meta_templates(cfg: dict) -> dict[str, dict]:
+    res = _call(cfg, "GET", f"/{cfg['waba_id']}/message_templates?fields=name,status,rejected_reason,id&limit=250")
+    return {t["name"]: t for t in res.get("data", [])}
+
+
+def _apply_meta(row: WaTemplate, t: dict) -> None:
+    reason = t.get("rejected_reason") if t.get("rejected_reason") not in (None, "NONE") else None
+    row.status = (t.get("status") or "").upper() or row.status
+    row.reason, row.meta_id = reason, t.get("id") or row.meta_id
+
+
 def submit_templates(db: Session) -> dict:
     cfg = config(db)
     if cfg is None or not cfg.get("waba_id"):
         raise WhatsAppError("Save the WhatsApp Business account ID and access token first.")
     have = {(r.segment, r.key, r.version, r.variant): r for r in db.execute(select(WaTemplate)).scalars()}
-    submitted, errors = 0, []
+    submitted, linked, errors = 0, 0, []
+    on_meta = None  # fetched once, only if something needs submitting
     for t in _wanted_specs(db):
         segment, key, version, variant = t["segment"], t["key"], t["version"], t["variant"]
         row = have.get((segment, key, version, variant))
         if row is not None and row.status not in ("NOT_SUBMITTED", "ERROR"):
             continue
         name = _meta_name(segment, key, version, variant)
+        if on_meta is None:
+            on_meta = _meta_templates(cfg)
+        if name in on_meta:  # already on Meta (e.g. made in WhatsApp Manager): link it, don't POST again
+            if row is None:
+                row = WaTemplate(segment=segment, key=key, version=version, variant=variant, meta_name=name)
+                db.add(row)
+            _apply_meta(row, on_meta[name])
+            linked += 1
+            continue
         body = t["body"]
         params = list(dict.fromkeys(re.findall(r"{{\s*(\w+)\s*}}", body)))
         body = re.sub(r"{{\s*(\w+)\s*}}", r"{{\1}}", body)
@@ -340,7 +370,7 @@ def submit_templates(db: Session) -> dict:
             db.add(row)
         try:
             res = _call(cfg, "POST", f"/{cfg['waba_id']}/message_templates", {
-                "name": name, "language": cfg["language"], "category": "UTILITY", "parameter_format": "NAMED",
+                "name": name, "language": cfg["language"], "category": _category(key), "parameter_format": "NAMED",
                 "components": [component]})
             row.meta_id, row.status, row.reason = res.get("id"), (res.get("status") or "PENDING").upper(), None
             row.submitted_at = utcnow()
@@ -349,15 +379,14 @@ def submit_templates(db: Session) -> dict:
             row.status, row.reason = "ERROR", str(exc)[:500]
             errors.append(f"{name}: {exc}")
     db.flush()
-    return {"submitted": submitted, "errors": errors}
+    return {"submitted": submitted, "linked": linked, "errors": errors}
 
 
 def sync_templates(db: Session) -> dict:
     cfg = config(db)
     if cfg is None or not cfg.get("waba_id"):
         raise WhatsAppError("Save the WhatsApp Business account ID and access token first.")
-    res = _call(cfg, "GET", f"/{cfg['waba_id']}/message_templates?fields=name,status,rejected_reason,id&limit=250")
-    by_name = {t["name"]: t for t in res.get("data", [])}
+    by_name = _meta_templates(cfg)
     updated = 0
     for row in db.execute(select(WaTemplate)).scalars():
         t = by_name.get(row.meta_name)

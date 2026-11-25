@@ -106,25 +106,62 @@ def test_channel_settings_are_admin_only_and_secrets_never_returned(cl_api, cl_d
 
 def test_templates_submitted_with_named_params_and_no_discount_variant(cl_api, cl_db, monkeypatch):
     fake = _connect(cl_db, monkeypatch)
+    FakeGraph.names = []
     _, admin_h = make_ops(cl_db, role="Admin")
     r = cl_api.post("/collections/ops/channels/whatsapp/templates/submit", headers=admin_h)
     assert r.status_code == 200, r.text
     posts = [c[2] for c in fake.calls if c[0] == "POST" and "message_templates" in c[1]]
     names = {p["name"] for p in posts}
-    assert "wl_school_intro_v1" in names and "wl_school_reminder_v1_nd" in names and "wl_estate_intro_v1" in names
-    reminder = next(p for p in posts if p["name"] == "wl_school_reminder_v1")
-    nd = next(p for p in posts if p["name"] == "wl_school_reminder_v1_nd")
+    # v1 names were deleted by Meta and are blocked; templates are on version 2
+    assert "wl_school_intro_v2" in names and "wl_school_reminder_v2_nd" in names and "wl_estate_intro_v2" in names
+    assert not any(n.startswith(("wl_school_", "wl_estate_")) and "_v1" in n for n in names)
+    reminder = next(p for p in posts if p["name"] == "wl_school_reminder_v2")
+    nd = next(p for p in posts if p["name"] == "wl_school_reminder_v2_nd")
     assert reminder["parameter_format"] == "NAMED" and reminder["category"] == "UTILITY"
     assert "{{discount_line}}" in reminder["components"][0]["text"] and "discount_line" not in nd["components"][0]["text"]
     assert {e["param_name"] for e in nd["components"][0]["example"]["body_text_named_params"]} >= {"client_name", "link"}
+    categories = {p["name"]: p["category"] for p in posts}
+    assert categories["wl_school_plan_offer_v2"] == categories["wl_estate_plan_offer_v2"] == "MARKETING"
+    assert {c for n, c in categories.items() if "plan_offer" not in n} == {"UTILITY"}
     # a second submit doesn't resubmit pending ones
     n = len(fake.calls)
     cl_api.post("/collections/ops/channels/whatsapp/templates/submit", headers=admin_h)
     assert len(fake.calls) == n
-    FakeGraph.names = ["wl_school_intro_v1"]
+    FakeGraph.names = ["wl_school_intro_v2"]
     rows = cl_api.post("/collections/ops/channels/whatsapp/templates/sync", headers=admin_h).json()["templates"]
-    assert next(t for t in rows if t["name"] == "wl_school_intro_v1")["status"] == "APPROVED"
-    assert next(t for t in rows if t["name"] == "wl_school_reminder_v1")["status"] == "PENDING"
+    assert next(t for t in rows if t["name"] == "wl_school_intro_v2")["status"] == "APPROVED"
+    assert next(t for t in rows if t["name"] == "wl_school_reminder_v2")["status"] == "PENDING"
+
+
+def test_submit_links_templates_already_on_meta_instead_of_posting(cl_api, cl_db, monkeypatch):
+    """The _v2 templates were created by hand in WhatsApp Manager: Submit links
+    them (name, id, status) and only POSTs the ones Meta doesn't have."""
+    fake = _connect(cl_db, monkeypatch)
+    FakeGraph.names = ["wl_school_intro_v2", "wl_school_plan_offer_v2", "wl_school_reminder_v2_nd"]
+    _, admin_h = make_ops(cl_db, role="Admin")
+    r = cl_api.post("/collections/ops/channels/whatsapp/templates/submit", headers=admin_h)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    posted = {c[2]["name"] for c in fake.calls if c[0] == "POST" and "message_templates" in c[1]}
+    assert not posted & set(FakeGraph.names) and "wl_school_reminder_v2" in posted
+    assert out["linked"] == 3 and out["submitted"] == len(posted)
+    rows = {t.meta_name: t for t in cl_db.execute(select(WaTemplate)).scalars()}
+    for name in FakeGraph.names:
+        assert rows[name].status == "APPROVED" and rows[name].meta_id == "x" and rows[name].version == 2
+    # one lookup on Meta per submit, and nothing at all when everything is already known
+    assert sum(1 for c in fake.calls if c[0] == "GET" and "message_templates" in c[1]) == 1
+    n = len(fake.calls)
+    cl_api.post("/collections/ops/channels/whatsapp/templates/submit", headers=admin_h)
+    assert len(fake.calls) == n
+    FakeGraph.names = []
+
+
+def test_new_databases_start_templates_at_version_2(cl_db):
+    templates.ensure_defaults(cl_db, "school")
+    tpl = templates.active(cl_db, "INTRO", "school")
+    assert tpl.version == 2
+    assert whatsapp._meta_name("school", tpl.key, tpl.version, "") == "wl_school_intro_v2"
+    assert whatsapp.leads_digest_name() == "wl_internal_leads_digest_v1"
 
 
 def test_queue_item_sends_as_approved_template_and_counts_as_sent(cl_api, cl_db, monkeypatch):

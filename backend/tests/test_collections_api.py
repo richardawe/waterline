@@ -10,7 +10,7 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import select, text
 
-from app.collections import audit, billing, outreach, service, totp
+from app.collections import audit, billing, outreach, service, templates, totp
 from app.collections.models import (
     AccountStatus,
     AuditLog,
@@ -623,7 +623,8 @@ def test_admin_template_edit_is_versioned_and_checked(cl_api, cl_db):
     assert cl_api.post("/collections/ops/templates/school/REMINDER", json={"body": bad}, headers=admin_h).status_code == 409
     good = "Hello {{debtor_first_name}}, a gentle reminder from {{client_name}} via Waterline: {{balance}}. {{link}} Reply STOP to stop messages."
     r = cl_api.post("/collections/ops/templates/school/REMINDER", json={"body": good}, headers=admin_h)
-    assert r.status_code == 200 and r.json()["version"] == 2
+    # defaults start at templates.DEFAULT_VERSION (2, see the WhatsApp _v2 move); an edit is the next one
+    assert r.status_code == 200 and r.json()["version"] == templates.DEFAULT_VERSION + 1
 
 
 # ---------------------------------------------------------------- audit
