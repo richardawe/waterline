@@ -648,3 +648,61 @@ class FbPost(Base):
     published_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ClientConsent(Base):
+    """A client's permission for Waterline to feature them publicly (a
+    shoutout). Who gave it, when, and which parts may be used. The newest
+    record for a client is the one in force; older ones stay as history, so
+    a withdrawal is a new record with everything unticked. It's a record,
+    not a gate: shoutouts can be made without one (ops are reminded to get
+    permission first)."""
+
+    __tablename__ = "cl_client_consent"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
+    client_id: Mapped[str] = mapped_column(ForeignKey("cl_client.id"), nullable=False, index=True)
+    consented_by: Mapped[str] = mapped_column(String(160), nullable=False)  # name of the person at the client
+    consented_by_role: Mapped[Optional[str]] = mapped_column(String(120))
+    consented_on: Mapped[date] = mapped_column(Date, nullable=False)
+    how: Mapped[Optional[str]] = mapped_column(String(40))  # Email / WhatsApp / Signed form / Phone call / In person / Other
+    allow_name: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    allow_logo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    allow_quote: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    allow_photo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    recorded_by: Mapped[Optional[str]] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Shoutout(Base):
+    """A public thank-you/welcome post about a school or estate client:
+    post text, share image and caption. Draft → Approved (a person clicks
+    Approve) → Published on the Facebook Page (through a cl_fb_post), or
+    Failed. Editing an approved shoutout sends it back to Draft. An approved
+    shoutout can also be downloaded as a pack for manual WhatsApp posting."""
+
+    __tablename__ = "cl_shoutout"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
+    client_id: Mapped[str] = mapped_column(ForeignKey("cl_client.id"), nullable=False, index=True)
+    body: Mapped[str] = mapped_column(Text, nullable=False)  # the post text (editor)
+    headline: Mapped[Optional[str]] = mapped_column(String(120))  # text on the share image
+    quote: Mapped[Optional[str]] = mapped_column(Text)  # optional quote on the image
+    quote_by: Mapped[Optional[str]] = mapped_column(String(160))
+    uses_logo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    uses_photo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    caption: Mapped[Optional[str]] = mapped_column(Text)  # what goes with the image (Facebook text / WhatsApp caption)
+    image_key: Mapped[Optional[str]] = mapped_column(String(200))
+    ai_assisted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="Draft", index=True)
+    error: Mapped[Optional[str]] = mapped_column(Text)
+    created_by: Mapped[Optional[str]] = mapped_column(String(64))
+    approved_by: Mapped[Optional[str]] = mapped_column(String(64))
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    fb_post_id: Mapped[Optional[str]] = mapped_column(String(64))  # cl_fb_post.id (no FK: a failed post can be deleted in the Facebook tab)
+    published_by: Mapped[Optional[str]] = mapped_column(String(64))
+    published_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    pack_downloaded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

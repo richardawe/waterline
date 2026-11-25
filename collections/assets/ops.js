@@ -10,7 +10,7 @@
     { label: 'Inbox', pages: [['inbox', 'Conversations']] },
     { label: 'Collection', pages: [['queue', 'Outreach queue'], ['clients', 'Clients'], ['proofs', 'Payment proofs & disputes']] },
     { label: 'Money', pages: [['invoices', 'Invoices'], ['fees', 'Fee proposals'], ['expenses', 'Expenses']] },
-    { label: 'Publish', pages: [['facebook', 'Facebook posts']] },
+    { label: 'Publish', pages: [['facebook', 'Facebook posts'], ['shoutouts', 'Shoutouts']] },
     { label: 'Settings', pages: [['channels', 'Channels', true], ['templates', 'Templates'], ['segments', 'Segments'], ['config', 'Config'],
       ['team', 'Team', true], ['audit', 'Audit'], ['account', 'My account']] }
   ];
@@ -113,6 +113,10 @@
       (c.flagged_reason ? '<dt>Flag</dt><dd style="color:var(--red)">' + esc(c.flagged_reason) + '</dd>' : '') +
       (c.status_reason ? '<dt>Reason</dt><dd>' + esc(c.status_reason) + '</dd>' : '') + '</dl>' +
       '<div data-users class="small muted" style="margin:8px 0"></div>' +
+      (c.segment === 'school' || c.segment === 'estate' ? '<details data-shout style="margin-top:10px"><summary>Shoutouts &amp; permission</summary><div style="margin-top:10px"><div class="banner warn small">' + esc(SH_REMINDER) + '</div>' +
+        '<h3 class="small" style="margin:10px 0 6px">Permission to feature them</h3><div data-consent-box><p class="small muted">Loading…</p></div>' +
+        '<h3 class="small" style="margin:14px 0 6px">Shoutout history</h3><div data-shout-list><p class="small muted">Loading…</p></div>' +
+        (c.status === 'Approved' ? '<a class="btn sm ghost" href="?client=' + esc(c.id) + '#shoutouts">New shoutout</a>' : '') + '</div></details>' : '') +
       '<details style="margin-top:10px"><summary>Verification checks</summary><div style="margin-top:10px"><div data-checks data-done="' + esc(JSON.stringify(checks)) + '"><p class="small muted">Loading…</p></div>' +
       '<div class="field"><label>Notes</label><textarea data-notes>' + esc(c.verification_notes || '') + '</textarea></div><button class="btn sm ghost" data-save-checks>Save checks</button></div></details>' +
       '<div class="row-btns" style="margin-top:12px">' +
@@ -134,6 +138,19 @@
         if (d.pending_fee_proposal) CL.$('[data-users]', card).insertAdjacentHTML('beforebegin', '<div class="banner info small">Fee proposal pending: ' + esc(d.pending_fee_proposal.text) + ' — see <a href="#fees">Fee proposals</a>.</div>');
         CL.$('[data-users]', card).innerHTML = 'Team: ' + d.users.map(function (u) { return esc(u.name + ' (' + u.role + (u.job_title ? ', ' + u.job_title : '') + ') ' + u.email + (u.phone ? ' ' + u.phone : '')); }).join(' · ') +
           (d.batches.length ? '<br>Uploads: ' + d.batches.map(function (b) { return esc(b.file_name) + ' (' + b.imported_count + (b.flagged ? ', flagged' : '') + ')'; }).join(', ') : '');
+      });
+      var sh = CL.$('[data-shout]', card);
+      if (sh) sh.addEventListener('toggle', function once() {
+        if (!sh.open) return; sh.removeEventListener('toggle', once);
+        var loadHistory = function () {
+          return get('/clients/' + id + '/shoutouts').then(function (h) {
+            var box = CL.$('[data-shout-list]', card);
+            box.innerHTML = h.shoutouts.length ? h.shoutouts.map(function (s) { return shoutoutCard(s, {}); }).join('') : '<p class="small muted">No shoutouts yet.</p>';
+            bindShoutoutButtons(box, h.shoutouts, loadHistory);
+          }).catch(fail);
+        };
+        consentBox(CL.$('[data-consent-box]', card), id, loadHistory).catch(fail);
+        loadHistory();
       });
       CL.$('[data-save-checks]', card).onclick = function () {
         var cl = {}; CL.$$('[data-check]', card).forEach(function (c) { cl[c.dataset.check] = c.checked; });
@@ -1045,6 +1062,302 @@
               }
             };
           });
+        });
+      }
+      composer(null);
+      return list();
+    });
+  };
+
+  // ---------------------------------------------------------------- Shoutouts (schools and estates)
+  var SH_PILL = { 'Draft': '', 'Approved': 'amber', 'Published': 'green', 'Failed': 'red' };
+  var SH_REMINDER = 'Get the school\'s or estate\'s permission before posting a shoutout. Recording it on the client doesn\'t gate anything, so ask first every time.';
+
+  function consentSummary(c) {
+    if (!c) return '<span class="pill red">No permission on record</span>';
+    var parts = [['name', c.allow_name], ['logo', c.allow_logo], ['quote', c.allow_quote], ['photo', c.allow_photo]];
+    return '<span class="small">Agreed by <b>' + esc(c.consented_by) + '</b>' + (c.consented_by_role ? ' (' + esc(c.consented_by_role) + ')' : '') +
+      ' on ' + CL.date(c.consented_on) + (c.how ? ' · ' + esc(c.how) : '') + '</span> ' +
+      parts.map(function (p) { return '<span class="pill ' + (p[1] ? 'green' : 'red') + '">' + (p[1] ? '✓ ' : '✗ ') + p[0] + '</span>'; }).join(' ');
+  }
+
+  function reminderBanner(list) {
+    return list && list.length ? '<div class="banner warn small" style="margin-top:8px">' + list.map(esc).join(' ') + '</div>' : '';
+  }
+
+  // The consent form and history, inside a box. onSaved runs after a record is added.
+  function consentBox(box, clientId, onSaved) {
+    return get('/clients/' + clientId + '/consent').then(function (d) {
+      var today = new Date(Date.now() + 3600 * 1000).toISOString().slice(0, 10);
+      box.innerHTML = '<p style="margin:0 0 6px">' + consentSummary(d.current) + '</p>' +
+        (d.current && d.current.note ? '<p class="tiny muted" style="margin:0 0 6px">' + esc(d.current.note) + '</p>' : '') +
+        '<details><summary class="small">' + (d.current ? 'Record a change (or a withdrawal)' : 'Record permission') + '</summary>' +
+        '<div data-consent style="margin-top:8px"><div class="row-btns"><div class="field" style="flex:1;min-width:180px"><label>Who agreed</label><input type="text" name="consented_by" maxlength="160" placeholder="e.g. Mrs Funke Bello"></div>' +
+        '<div class="field" style="flex:1;min-width:160px"><label>Their role</label><input type="text" name="consented_by_role" maxlength="120" placeholder="e.g. Proprietress"></div></div>' +
+        '<div class="row-btns"><div class="field"><label>When</label><input name="consented_on" type="date" required max="' + today + '" value="' + today + '"></div>' +
+        '<div class="field"><label>How</label><select name="how"><option value="">—</option>' + d.how_options.map(function (h) { return '<option>' + esc(h) + '</option>'; }).join('') + '</select></div></div>' +
+        '<div class="field"><label>What may be used</label><div class="row-btns">' + ['name', 'logo', 'quote', 'photo'].map(function (k) {
+          return '<label class="check"><input type="checkbox" name="allow_' + k + '"> ' + k.charAt(0).toUpperCase() + k.slice(1) + '</label>';
+        }).join('') + '</div><p class="tiny muted">To withdraw permission, record it again with nothing ticked. The newest record is the one in force.</p></div>' +
+        '<div class="field"><label>Note</label><input type="text" name="note" maxlength="2000" placeholder="e.g. Reply to our email of 3 Nov"></div>' +
+        '<button type="button" class="btn sm" data-consent-save>Save record</button></div>' +
+        (d.history.length > 1 ? '<p class="tiny muted" style="margin-top:8px">Earlier: ' + d.history.slice(1).map(function (h) {
+          return esc(h.consented_by) + ' on ' + CL.date(h.consented_on) + ' (' + ['name', 'logo', 'quote', 'photo'].filter(function (k) { return h['allow_' + k]; }).join(', ') + (['name', 'logo', 'quote', 'photo'].some(function (k) { return h['allow_' + k]; }) ? '' : 'nothing') + ')';
+        }).join(' · ') + '</p>' : '') + '</details>';
+      // A div, not a form: on the Shoutouts page this box sits inside the shoutout form, and browsers drop nested forms.
+      CL.$('[data-consent-save]', box).onclick = function () {
+        var f = {};
+        CL.$$('[name]', CL.$('[data-consent]', box)).forEach(function (el) { f[el.name] = el; });
+        if (f.consented_by.value.trim().length < 2) { CL.toast('Enter who agreed.'); return; }
+        if (!f.consented_on.value) { CL.toast('Enter the date they agreed.'); return; }
+        var body = { consented_by: f.consented_by.value, consented_by_role: f.consented_by_role.value || null,
+          consented_on: f.consented_on.value, how: f.how.value || null, note: f.note.value || null };
+        ['name', 'logo', 'quote', 'photo'].forEach(function (k) { body['allow_' + k] = f['allow_' + k].checked; });
+        post('/clients/' + clientId + '/consent', body).then(function () {
+          CL.toast('Permission recorded'); consentBox(box, clientId, onSaved); if (onSaved) onSaved();
+        }).catch(fail);
+      };
+    });
+  }
+
+  function shoutoutCard(s, opts) {
+    var btns = [];
+    if (s.facebook && s.facebook.permalink) btns.push('<a class="btn sm ghost" href="' + esc(s.facebook.permalink) + '" target="_blank" rel="noopener">View on Facebook</a>');
+    if (s.can_approve) btns.push('<button class="btn sm" data-sact="approve" data-id="' + s.id + '">Approve</button>');
+    if (s.can_publish) btns.push('<button class="btn sm" data-sact="publish" data-id="' + s.id + '">' + (s.status === 'Failed' ? 'Try Facebook again' : 'Publish to Facebook') + '</button>');
+    if (s.can_download) btns.push('<button class="btn sm ghost" data-sact="pack" data-id="' + s.id + '">Download pack (WhatsApp)</button>');
+    if (s.can_edit && opts.edit) btns.push('<button class="btn sm ghost" data-sact="edit" data-id="' + s.id + '">Edit</button>');
+    if (s.can_delete) btns.push('<button class="btn sm ghost" data-sact="delete" data-id="' + s.id + '">Delete</button>');
+    var when = s.status === 'Published' ? 'Published ' + CL.datetime(s.published_at) : (s.approved_at ? 'Approved ' + CL.datetime(s.approved_at) : 'Started ' + CL.datetime(s.created_at));
+    return '<div class="card"><div class="row-btns" style="align-items:center;justify-content:space-between"><span><span class="pill ' + (SH_PILL[s.status] || '') + '">' + esc(s.status) + '</span>' +
+      (opts.client ? ' <b>' + esc(s.client_name) + '</b>' : '') + (s.ai_assisted ? ' <span class="pill">AI-assisted</span>' : '') + '</span><span class="tiny muted">' + esc(when) + '</span></div>' +
+      '<div class="row-btns" style="margin-top:8px;align-items:flex-start">' + (s.image_url ? '<img src="' + esc(s.image_url) + '" alt="" style="width:140px;border-radius:8px">' : '<span class="tiny muted">No share image yet</span>') +
+      '<div class="msg small" style="flex:1;min-width:200px">' + esc(s.caption || s.body) + '</div></div>' +
+      '<p class="tiny muted" style="margin:8px 0 0">By ' + esc(s.created_by || '—') + (s.approved_by ? ' · approved by ' + esc(s.approved_by) : '') +
+      (s.pack_downloaded_at ? ' · pack downloaded ' + CL.datetime(s.pack_downloaded_at) : '') + '</p>' +
+      reminderBanner(s.status !== 'Published' ? s.reminders : []) +
+      (s.error ? '<div class="banner bad small" style="margin-top:8px">' + esc(s.error) + '</div>' : '') +
+      (btns.length ? '<div class="row-btns" style="margin-top:10px">' + btns.join('') + '</div>' : '') + '</div>';
+  }
+
+  function bindShoutoutButtons(root, rows, reload, onEdit) {
+    CL.$$('[data-sact]', root).forEach(function (b) {
+      b.onclick = function () {
+        var id = b.dataset.id, act = b.dataset.sact, s = rows.filter(function (x) { return x.id === id; })[0];
+        var oops = function (err) { CL.busy(b, false); fail(err); reload(); };
+        var warn = s.reminders && s.reminders.length ? '\n\nReminder: ' + s.reminders.join(' ') : '\n\nReminder: make sure the client has given permission.';
+        if (act === 'edit') { onEdit(s); return; }
+        if (act === 'approve') {
+          if (!confirm('Approve this shoutout exactly as it is (text, image and caption)? It isn\'t posted yet.' + warn)) return;
+          post('/shoutouts/' + id + '/approve').then(function () { CL.toast('Approved'); reload(); }).catch(oops);
+        } else if (act === 'publish') {
+          if (!confirm('Publish this shoutout on the Facebook Page now? Everyone will see it.' + warn)) return;
+          CL.busy(b, true, 'Posting…'); post('/shoutouts/' + id + '/publish').then(function () { CL.toast('Published on Facebook'); reload(); }).catch(oops);
+        } else if (act === 'pack') {
+          CL.download('/collections/ops/shoutouts/' + id + '/pack.zip', 'ops', 'waterline-shoutout-' + (s.client_name || 'client').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.zip')
+            .then(function () { CL.toast('Pack downloaded: post it by hand to WhatsApp Status or the Channel'); reload(); }).catch(fail);
+        } else if (act === 'delete') {
+          if (!confirm('Delete this shoutout?')) return;
+          del('/shoutouts/' + id).then(function () { CL.toast('Deleted'); reload(); }).catch(oops);
+        }
+      };
+    });
+  }
+
+  // Word-wraps text on the canvas; returns the y after the last line.
+  function wrapText(ctx, text, x, y, maxW, lineH, maxLines) {
+    var words = String(text || '').split(/\s+/), line = '', lines = [];
+    words.forEach(function (w) {
+      var t = line ? line + ' ' + w : w;
+      if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else { line = t; }
+    });
+    if (line) lines.push(line);
+    if (maxLines && lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, '') + '…'; }
+    lines.forEach(function (l, i) { ctx.fillText(l, x, y + i * lineH); });
+    return y + lines.length * lineH;
+  }
+
+  function loadImg(src, cross) {
+    return new Promise(function (ok) {
+      if (!src) return ok(null);
+      var im = new Image(); if (cross) im.crossOrigin = 'anonymous';
+      im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = src;
+    });
+  }
+
+  // Draws the 1080×1080 share image and resolves to a PNG blob. A logo the browser won't let us
+  // export (another site without CORS) is left out, and `notes` says so.
+  function drawShareImage(o) {
+    var cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1080;
+    var ctx = cv.getContext('2d'), notes = [], F = 'Geist, "Helvetica Neue", Arial, sans-serif';
+    var fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    return fontsReady.then(function () { return Promise.all([loadImg(o.logo, true), loadImg(o.photo, false)]); }).then(function (imgs) {
+      var logo = imgs[0], photo = imgs[1];
+      function paint(withLogo) {
+        var g = ctx.createLinearGradient(0, 0, 1080, 1080); g.addColorStop(0, '#0f6b4f'); g.addColorStop(1, '#0a4a37');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, 1080, 1080);
+        var top = 90;
+        if (photo) {
+          var h = 470, r = Math.max(1080 / photo.width, h / photo.height), w = photo.width * r, ph = photo.height * r;
+          ctx.save(); ctx.beginPath(); ctx.rect(0, 0, 1080, h); ctx.clip();
+          ctx.drawImage(photo, (1080 - w) / 2, (h - ph) / 2, w, ph); ctx.restore();
+          top = h + 70;
+        }
+        ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = '600 30px ' + F; ctx.textBaseline = 'alphabetic';
+        if (!photo) ctx.fillText(o.kicker.toUpperCase(), 80, top);
+        if (withLogo && logo) {
+          var lr = Math.min(160 / logo.width, 160 / logo.height), lw = logo.width * lr, lh = logo.height * lr;
+          ctx.fillStyle = '#fff'; ctx.fillRect(1080 - 80 - lw - 20, photo ? 490 - lh : 50, lw + 20, lh + 20);
+          ctx.drawImage(logo, 1080 - 80 - lw - 10, (photo ? 490 - lh : 50) + 10, lw, lh);
+        }
+        ctx.fillStyle = '#fff'; ctx.font = '700 ' + (photo ? 64 : 84) + 'px ' + F;
+        var y = wrapText(ctx, o.headline, 80, top + (photo ? 10 : 110), withLogo && logo && !photo ? 720 : 920, photo ? 74 : 96, photo ? 2 : 4);
+        if (o.quote) {
+          ctx.font = 'italic 400 ' + (photo ? 34 : 40) + 'px ' + F; ctx.fillStyle = 'rgba(255,255,255,.92)';
+          y = wrapText(ctx, '“' + o.quote + '”', 80, y + 40, 920, photo ? 44 : 52, photo ? 3 : 5);
+          if (o.quoteBy) { ctx.font = '500 30px ' + F; ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillText('— ' + o.quoteBy, 80, y + 14); }
+        }
+        ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(80, 960, 920, 2);
+        ctx.fillStyle = '#fff'; ctx.font = '700 34px ' + F; ctx.fillText('Waterline Collections', 80, 1018);
+        ctx.font = '400 26px ' + F; ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.textAlign = 'right'; ctx.fillText('waterline.ng/collections', 1000, 1016); ctx.textAlign = 'left';
+      }
+      function toBlob() { return new Promise(function (ok, no) { try { cv.toBlob(function (b) { b ? ok(b) : no(new Error('Couldn\'t make the image.')); }, 'image/png'); } catch (e) { no(e); } }); }
+      if (o.logo && !logo) notes.push('The logo couldn\'t be loaded, so the image was made without it.');
+      paint(true);
+      return toBlob().catch(function () {
+        notes.push('The browser won\'t let us use the logo from that web address, so the image was made without it.');
+        paint(false); return toBlob();
+      }).then(function (blob) { return { blob: blob, notes: notes, usedLogo: !!logo && notes.length === 0 }; });
+    });
+  }
+
+  R.shoutouts = function () {
+    return get('/shoutouts').then(function (d) {
+      var editing = null, aiDraft = null, shareBlob = null, usedLogo = false, usedPhoto = false;
+      var clientsById = {}; d.clients.forEach(function (c) { clientsById[c.id] = c; });
+      // A shoutout whose client is no longer listed (suspended, say) can still be edited.
+      d.shoutouts.forEach(function (s) {
+        if (!clientsById[s.client_id]) clientsById[s.client_id] = { id: s.client_id, name: s.client_name, segment: s.segment, segment_label: SEG_NAMES[s.segment] || s.segment, consent: null, logo_url: null, hidden: true };
+      });
+      view.innerHTML = '<h1>Shoutouts</h1>' +
+        '<div class="banner warn"><b>Permission first.</b> ' + esc(SH_REMINDER) + '</div>' +
+        '<p class="muted small">Thank-you and welcome posts about school and estate clients. Pick a client, write the post (or start with AI), make the share image and caption, then a person approves it. ' +
+        (d.can_approve ? 'You can approve and publish.' : 'An Admin approves and publishes.') +
+        ' Publish goes to the Facebook Page; the pack (image + caption) is for posting by hand to WhatsApp Status or the WhatsApp Channel, which the WhatsApp API can\'t post to. ' +
+        'Shoutouts naming anyone in our debtor records, or with any phone number other than Waterline\'s, are refused; images can\'t be checked, so check them yourself.</p>' +
+        (d.connected ? '' : '<div class="banner info small">The Facebook Page isn\'t connected yet, so only the pack can be used for now.</div>') +
+        '<div class="card" id="shc"></div><h2>Shoutouts</h2><div id="shl"></div>';
+
+      function composer(s) {
+        editing = s || null; aiDraft = null; shareBlob = null; usedLogo = !!(s && s.uses_logo); usedPhoto = !!(s && s.uses_photo);
+        s = s || { client_id: CL.param('client') || '', body: '', headline: '', quote: '', quote_by: '', caption: '' };
+        CL.$('#shc').innerHTML = '<h2 style="margin-top:0">' + (editing ? 'Edit shoutout' : 'New shoutout') + '</h2><form id="shx">' +
+          '<div class="field"><label for="sh-c">1. Client</label><select id="sh-c"' + (editing ? ' disabled' : '') + ' style="max-width:360px">' +
+          (d.clients.length || editing ? '<option value="">Pick a school or estate…</option>' + Object.keys(clientsById).map(function (k) { return clientsById[k]; }).filter(function (c) { return !c.hidden || c.id === s.client_id; }).map(function (c) {
+            return '<option value="' + esc(c.id) + '"' + (c.id === s.client_id ? ' selected' : '') + '>' + esc(c.name) + (c.city ? ' · ' + esc(c.city) : '') + ' (' + esc(c.segment_label) + ')</option>';
+          }).join('') : '<option value="">No approved school or estate clients yet</option>') + '</select><div id="sh-consent" style="margin-top:8px"></div></div>' +
+          '<div class="field"><label for="sh-b">2. Post</label><div class="row-btns" style="margin-bottom:6px"><button type="button" class="btn sm ghost" id="sh-ai">Draft with AI</button>' +
+          '<span class="tiny muted">Optional. A free AI model writes a first draft from the client\'s name, city and segment only.</span></div><div id="sh-aim"></div>' +
+          '<textarea id="sh-b" rows="5" maxlength="2000" style="min-height:0">' + esc(s.body) + '</textarea></div>' +
+          '<div class="field"><label>3. Share image and caption</label>' +
+          '<div class="row-btns"><div class="field" style="flex:2;min-width:220px"><label for="sh-h" class="small">Headline on the image</label><input id="sh-h" type="text" maxlength="120" value="' + esc(s.headline || '') + '" placeholder="e.g. Welcome to Waterline, Greenfield School!"></div></div>' +
+          '<div class="row-btns"><div class="field" style="flex:2;min-width:220px"><label for="sh-q" class="small">Quote (optional)</label><input id="sh-q" type="text" maxlength="400" value="' + esc(s.quote || '') + '"></div>' +
+          '<div class="field" style="flex:1;min-width:160px"><label for="sh-qb" class="small">Quote by</label><input id="sh-qb" type="text" maxlength="160" value="' + esc(s.quote_by || '') + '" placeholder="e.g. The Principal"></div></div>' +
+          '<div class="row-btns"><label class="check" id="sh-lgw"><input type="checkbox" id="sh-lg"' + (usedLogo ? ' checked' : '') + '> Use the client\'s logo</label>' +
+          '<div class="field" style="margin:0"><label for="sh-ph" class="small">Photo (optional, JPG or PNG)</label><input id="sh-ph" type="file" accept="image/jpeg,image/png"></div></div>' +
+          '<div class="row-btns" style="margin-top:8px"><button type="button" class="btn sm" id="sh-gen">Generate image and caption</button>' +
+          '<label class="small" style="margin:0">or upload your own: <input id="sh-up" type="file" accept="image/jpeg,image/png"></label></div>' +
+          '<div id="sh-genm"></div>' +
+          '<div class="row-btns" style="margin-top:8px;align-items:flex-start"><img id="sh-pv" alt="Share image preview" style="width:240px;border-radius:8px;' + (editing && editing.image_url ? '' : 'display:none') + '" src="' + esc(editing && editing.image_url || '') + '">' +
+          '<div class="field" style="flex:1;min-width:220px"><label for="sh-cap" class="small">Caption (Facebook text and WhatsApp caption)</label><textarea id="sh-cap" rows="6" maxlength="2000" style="min-height:0">' + esc(s.caption || '') + '</textarea></div></div></div>' +
+          '<div id="sh-rem"></div><div id="sh-msg"></div><div class="row-btns"><button type="button" class="btn" id="sh-save">' + (editing ? 'Save changes' : 'Save draft') + '</button>' +
+          (editing ? '<button type="button" class="btn ghost" id="sh-x">Cancel editing</button>' : '') + '</div>' +
+          '<p class="tiny muted">Saved shoutouts appear below. ' + (editing && editing.status === 'Approved' ? 'Saving changes sends it back for approval. ' : '') + 'Nothing is posted until someone clicks Approve and then Publish or downloads the pack.</p></form>';
+        var sel = CL.$('#sh-c'), body = CL.$('#sh-b');
+        var current = function () { return clientsById[sel.value]; };
+        var showClient = function () {
+          var c = current(), box = CL.$('#sh-consent');
+          CL.$('#sh-ai').disabled = !c;
+          CL.$('#sh-lgw').style.display = c && c.logo_url ? '' : 'none';
+          if (!c) { box.innerHTML = ''; return; }
+          box.innerHTML = '<p class="small muted">Loading permission…</p>';
+          consentBox(box, c.id, function () { get('/shoutouts').then(function (dd) { d = dd; dd.clients.forEach(function (x) { clientsById[x.id] = x; }); remind(); }); }).catch(fail);
+          if (!CL.$('#sh-h').value) CL.$('#sh-h').value = 'Welcome to Waterline Collections, ' + c.name + '!';
+          remind();
+        };
+        var remind = function () {
+          var c = current(), consent = c && c.consent, out = [];
+          if (c && !consent) out.push('No permission is on record for ' + c.name + '. Get the ' + c.segment + '\'s permission before posting.');
+          if (consent) {
+            if (!consent.allow_name) out.push('The permission on record doesn\'t cover using their name.');
+            if (CL.$('#sh-lg').checked && !consent.allow_logo) out.push('It doesn\'t cover the logo.');
+            if (CL.$('#sh-q').value.trim() && !consent.allow_quote) out.push('It doesn\'t cover quotes.');
+            if ((CL.$('#sh-ph').files[0] || usedPhoto) && !consent.allow_photo) out.push('It doesn\'t cover photos.');
+          }
+          CL.$('#sh-rem').innerHTML = reminderBanner(out);
+        };
+        // Save stays off after an AI draft until the text has been changed.
+        var lock = function () { CL.$('#sh-save').disabled = !!aiDraft && body.value === aiDraft; };
+        sel.onchange = showClient; body.oninput = lock; CL.$('#sh-q').oninput = remind; CL.$('#sh-lg').onchange = remind; CL.$('#sh-ph').onchange = remind;
+        showClient();
+        CL.$('#sh-ai').onclick = function () {
+          var b = this, c = current(); if (!c) return;
+          if (body.value.trim() && !confirm('Replace the post text with an AI draft? You can still edit it.')) return;
+          CL.busy(b, true, 'Drafting…'); CL.$('#sh-aim').innerHTML = '';
+          post('/facebook/ai-shoutout', { client_id: c.id }).then(function (r) {
+            CL.busy(b, false); body.value = r.body; aiDraft = body.value; lock();
+            CL.$('#sh-aim').innerHTML = '<div class="banner info small">AI draft. Check every word (no debts, nobody who owes money, no phone numbers) and make it yours. Saving stays off until you change it.</div>';
+          }).catch(function (e) { CL.busy(b, false); CL.$('#sh-aim').innerHTML = '<div class="banner bad small">' + esc(e.message || String(e)) + '</div>'; });
+        };
+        CL.$('#sh-gen').onclick = function () {
+          var b = this, c = current();
+          if (!c) { CL.toast('Pick a client first.'); return; }
+          if (!body.value.trim()) { CL.toast('Write the post first.'); return; }
+          var photoFile = CL.$('#sh-ph').files[0];
+          CL.busy(b, true, 'Making…');
+          drawShareImage({ kicker: c.segment === 'estate' ? 'Estate shoutout' : 'School shoutout', headline: CL.$('#sh-h').value.trim() || c.name,
+            quote: CL.$('#sh-q').value.trim(), quoteBy: CL.$('#sh-qb').value.trim(),
+            logo: CL.$('#sh-lg').checked && c.logo_url ? c.logo_url : null, photo: photoFile ? URL.createObjectURL(photoFile) : null
+          }).then(function (r) {
+            CL.busy(b, false); shareBlob = r.blob; usedLogo = r.usedLogo; usedPhoto = !!photoFile;
+            var pv = CL.$('#sh-pv'); pv.src = URL.createObjectURL(r.blob); pv.style.display = 'block';
+            CL.$('#sh-up').value = '';
+            var cap = CL.$('#sh-cap');
+            if (!cap.value.trim() || confirm('Replace the caption with one made from the post?')) cap.value = body.value.trim() + '\n\n' + (d.links[c.segment] || '');
+            CL.$('#sh-genm').innerHTML = r.notes.length ? '<div class="banner info small">' + r.notes.map(esc).join(' ') + '</div>' : '';
+            remind();
+          }).catch(function (e) { CL.busy(b, false); fail(e); });
+        };
+        CL.$('#sh-up').onchange = function () {
+          var f = this.files[0]; if (!f) return;
+          shareBlob = f; usedLogo = false; usedPhoto = false;
+          var pv = CL.$('#sh-pv'); pv.src = URL.createObjectURL(f); pv.style.display = 'block';
+        };
+        var x = CL.$('#sh-x'); if (x) x.onclick = function () { composer(null); };
+        CL.$('#sh-save').onclick = function () {
+          var b = this, c = current();
+          if (!c) { CL.toast('Pick a client first.'); return; }
+          if (!body.value.trim()) { CL.toast('Write the post first.'); return; }
+          var fd = new FormData();
+          if (!editing) fd.append('client_id', c.id);
+          fd.append('body', body.value); fd.append('headline', CL.$('#sh-h').value); fd.append('quote', CL.$('#sh-q').value);
+          fd.append('quote_by', CL.$('#sh-qb').value); fd.append('caption', CL.$('#sh-cap').value);
+          fd.append('uses_logo', usedLogo ? 'true' : 'false'); fd.append('uses_photo', usedPhoto ? 'true' : 'false');
+          if (aiDraft) fd.append('ai_assisted', 'true');
+          if (shareBlob) fd.append('image', shareBlob, shareBlob.name || 'share.png');
+          CL.busy(b, true, 'Saving…');
+          CL.api('/collections/ops/shoutouts' + (editing ? '/' + editing.id : ''), { auth: 'ops', method: editing ? 'PUT' : 'POST', form: fd }).then(function () {
+            CL.toast(editing && editing.status === 'Approved' ? 'Saved: it needs approving again' : 'Saved'); R.shoutouts();
+          }).catch(function (err) { CL.busy(b, false); CL.$('#sh-msg').innerHTML = '<div class="banner bad">' + esc(err.message) + '</div>'; });
+        };
+      }
+
+      function list() {
+        return get('/shoutouts').then(function (dd) {
+          d = dd;
+          var box = CL.$('#shl');
+          box.innerHTML = d.shoutouts.length ? d.shoutouts.map(function (s) { return shoutoutCard(s, { client: true, edit: true }); }).join('') : '<p class="muted">No shoutouts yet.</p>';
+          bindShoutoutButtons(box, d.shoutouts, list, function (s) { composer(s); CL.$('#shc').scrollIntoView({ behavior: 'smooth' }); });
         });
       }
       composer(null);
