@@ -56,6 +56,12 @@ def check_template(body: str, segment=None) -> None:
         raise TemplateRejected(f'Template must include "{STOP_LINE}"')
 
 
+# New databases start at version 2: Meta deleted our v1 WhatsApp templates and
+# blocks those names until about Dec 2026, so the same wording was resubmitted
+# as _v2 (see alembic revision a7c3e9f2d4b8, which moves existing databases).
+DEFAULT_VERSION = 2
+
+
 def ensure_defaults(db: Session, segment_key: str | None = None) -> None:
     from app.collections import segments
 
@@ -67,7 +73,7 @@ def ensure_defaults(db: Session, segment_key: str | None = None) -> None:
         ).scalars())
         for key, body in seg.templates.items():
             if key not in have:
-                db.add(MessageTemplate(segment=seg_key, key=key, language="en", version=1, body=body,
+                db.add(MessageTemplate(segment=seg_key, key=key, language="en", version=DEFAULT_VERSION, body=body,
                                        is_active=True, created_by="system"))
     db.flush()
 

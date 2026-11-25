@@ -1108,7 +1108,7 @@
     if (ts) ts.onclick = function () {
       ts.disabled = true; ts.textContent = 'Submitting…';
       post('/channels/whatsapp/templates/submit').then(function (r) {
-        CL.toast(r.submitted + ' submitted' + (r.errors.length ? ', ' + r.errors.length + ' not accepted' : ''));
+        CL.toast(r.submitted + ' submitted' + (r.linked ? ', ' + r.linked + ' already on WhatsApp (linked)' : '') + (r.errors.length ? ', ' + r.errors.length + ' not accepted' : ''));
         R.channels();
       }).catch(function (err) { fail(err); R.channels(); });
     };

@@ -246,11 +246,23 @@ days ahead (Lagos time).
   number; the earlier site number was kept on the phone app (owner
   decision). The portal will get its own number.
   - **Templates:** "Submit templates" sends each live segment's active
-    templates to Meta as `wl_<segment>_<key>_v<version>` (UTILITY, named
-    parameters = our placeholders). WhatsApp refuses empty parameters, so a
-    template with `{{discount_line}}` also gets an `_nd` variant without it.
-    Statuses are kept in `cl_wa_template` ("Refresh status" pulls them).
-    Editing a template makes a new version that has to be submitted again.
+    templates to Meta as `wl_<segment>_<key>_v<version>` (UTILITY, except
+    `PLAN_OFFER` which is MARKETING; named parameters = our placeholders).
+    WhatsApp refuses empty parameters, so a template with `{{discount_line}}`
+    also gets an `_nd` variant without it. A name Meta already has (e.g.
+    made by hand in WhatsApp Manager) is linked into `cl_wa_template` with
+    its id and status instead of being submitted again. Statuses are kept in
+    `cl_wa_template` ("Refresh status" pulls them). Editing a template makes
+    a new version that has to be submitted again.
+  - **Version 2 (Nov 2026):** Meta deleted the 12 English v1 templates and
+    blocks those names until about 8 Dec 2026. The same wording was
+    resubmitted in WhatsApp Manager as `wl_{school,estate}_{intro,reminder,
+    plan_offer,instalment_due,dispute_resolved}_v2` plus
+    `wl_{school,estate}_reminder_v2_nd`. Alembic `a7c3e9f2d4b8` copies each
+    active v1 `cl_message_template` row to an active v2 (same body),
+    deactivates v1 and moves unsent queue items to version 2; new databases
+    start at version 2. Old v1 `cl_wa_template` rows stay as history.
+    `wl_internal_leads_digest_v1` is unchanged.
   - **Queue:** items store the values they were built from
     (`render_values`). When the item's template version and variant is
     APPROVED, the card shows "Send on WhatsApp" (and "Send all"). It runs
