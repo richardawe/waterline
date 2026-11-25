@@ -105,7 +105,7 @@ default recovery rules and the account timeline work the same.
 
 ## Prospects (Waterline's own sales outreach)
 
-Ops → Prospects is a small CRM for organisations we want as clients. The
+Ops → Leads is a small CRM for organisations we want as clients. The
 migration `a7c4e91b2d30` creates `cl_prospect_list`, `cl_prospect` and
 `cl_prospect_touch` and loads "Waterline Collections — First 20 Prospects"
 (14 schools in Lagos/Abuja, 5 facility managers, 1 gym).
@@ -133,11 +133,15 @@ migration `a7c4e91b2d30` creates `cl_prospect_list`, `cl_prospect` and
   `cl_prospect_touch` linked by `wa_message_id` (alembic `b9d2e6f1a3c7`), so
   History shows sent / delivered / read / failed. The templates are
   submitted and synced with the rest under Channels.
-- The list sorts by date added, newest first (or "Best fit first"). The list
-  filter has "No list" for prospects added by hand; opening Prospects from
-  the menu clears a leftover `?plist=` filter so new leads aren't hidden.
-  Overview shows "New prospects added today" (the same count the leads
-  digest uses).
+- **Leads** is one pipeline: prospects plus the website waitlist sign-ups
+  (`cl_waitlist`, statuses New / Contacted / Invited, changed in the row).
+  It sorts by date added, newest first (or "Best fit first", prospects by fit
+  then sign-ups). Filters: status, and list — All leads, "Waitlist sign-ups",
+  "No list" (prospects added by hand) or a named list. Opening any page from
+  the menu clears leftover filters (`?plist=` etc.) so new leads aren't
+  hidden. Home shows "New leads" (new prospects added today + New waitlist
+  sign-ups), with each part linked. The merge is done in `ops.js` on top of
+  the unchanged `GET /prospects` and `GET /waitlist`.
 - Every message gets a fixed footer (3D7 Technologies Limited, RC 6979200,
   contact number, and "reply 'no thanks'"). Ops can edit the body, not the
   footer.
@@ -170,11 +174,11 @@ editable; edits are kept in the browser (localStorage) until "Start again".
 
 ### Daily leads digest (internal, WhatsApp)
 
-Prospects → **Send today's digest** (Ops or Admin; `GET/POST
+Leads → **Send today's digest** (Ops or Admin; `GET/POST
 /collections/ops/leads-digest[/send]`, code in `leads_digest.py`) sends the
 prospects created today (Lagos date) that are still **New** to our own team:
 one WhatsApp message per number in Config → `leads_digest_recipients`, each
-logged in the Outbox as "Daily leads digest".
+logged in Inbox → Sent log as "Daily leads digest".
 
 - Template `wl_internal_leads_digest_v1` (UTILITY, English; wording in
   `whatsapp.LEADS_DIGEST`, not in `cl_message_template`). It's part of
@@ -226,7 +230,7 @@ days ahead (Lagos time).
   Images can't be checked; the tab tells ops to check them.
 - Every step is in the audit log (`facebook.post_*`, `channel.facebook_saved`).
 
-## Inbox, Outbox and Channels (ops)
+## Inbox and Channels (ops)
 
 - **Channels** (Admin only): enter the collections mailbox login
   (`collections@waterline.ng` and its webmail password). It's stored
@@ -243,14 +247,28 @@ days ahead (Lagos time).
   `message_id`), then by the sender's address. Debtor "STOP" opts out on
   every channel. Prospect "no thanks" sets Do not contact. Any other debtor
   reply counts as a response. Auto-replies are filed as handled. Unmatched
-  mail has its own filter.
+  mail has its own filter (Not matched).
+- **One conversation list.** Inbox → "All conversations"
+  (`GET /inbox?view=everyone`) lists everyone we heard from *or* wrote to —
+  debtors, prospects and clients — newest activity first, with the latest
+  message either way ("You: …" when it was ours). Opening one shows the
+  person's whole timeline across email, WhatsApp and SMS marked sent, plus
+  replies logged by hand (`logged_replies` on `/inbox/thread`). Team-only
+  messages (leads digest, notices to staff) aren't conversations. The other
+  views (`needs_reply`, `unmatched`, `all`) are unchanged.
 - **Replies from the Inbox** go by email, threaded to the person's message.
   They are *not* outreach: no `OutreachItem`, no daily/weekly limits. Debtor
   replies still pass the forbidden-wording check, and opted-out debtors and
   Do-not-contact prospects can't be written to. A failed send stays in the
-  Outbox.
-- **Outbox** (all ops): every `cl_email` row plus WhatsApp/SMS queue items
-  marked sent, newest first, with a "Failed or not sent" filter.
+  Sent log. With no message from them yet there's nothing to reply to: new
+  messages go through the Outreach queue (debtors) or the prospect's page.
+- **Sent log** (Inbox → Sent log; was the Outbox, `GET /outbox`): every
+  `cl_email` row plus WhatsApp/SMS queue items marked sent, newest first,
+  with channel and "Failed or not sent" filters. Each row carries
+  `party_type`/`party_id` so it opens the conversation.
+- **Logged replies** (Inbox → Logged replies; was Replies, `GET /replies`):
+  replies logged by hand in the last 14 days, each linked to the debtor's
+  conversation.
 - **WhatsApp** (`whatsapp.py`, Meta's WhatsApp Cloud API, called with
   `urllib` so no new package is needed). An Admin saves the phone number ID,
   WhatsApp Business account ID, a permanent system-user token and the app
@@ -327,7 +345,7 @@ Ops → Expenses (`api/ops_expenses.py`, table `cl_expense`):
 | `/collections/` | Public landing (segment cards + waitlist) | `collections/index.html` + `assets/landing.js` |
 | `/collections/signup/`, `login/`, `verify/`, `reset/` | Clients | `assets/auth.js` |
 | `/collections/app/…` (dashboard, uploads, uploads/new, accounts, accounts/<id>, confirmations, disputes, invoices, settings) | Clients | `assets/app.js` (picks the page from `<body data-page>`) |
-| `/collections/ops/` | Waterline ops (tabs via `#hash`) | `assets/ops.js` (API: `api/ops.py`, `api/ops_messages.py`) |
+| `/collections/ops/` | Waterline ops (pages via `#hash`; see "Ops console layout") | `assets/ops.js` (API: `api/ops.py`, `api/ops_messages.py`) |
 | `/collections/p/<token>` | Debtors | `p/index.html` + `assets/pay.js` (~25 KB total) |
 | `/collections/privacy/`, `terms/` (DPA at `terms/#dpa`) | Public | static (**drafts, need a Nigerian lawyer's review before launch**) |
 
@@ -507,3 +525,28 @@ days overdue flags the client, and ops decide whether to suspend.
 - Prospect WhatsApp needs `wl_prospect_*_v1` submitted and approved by
   Meta before a first message can go; on the test number recipients must
   also be on its allowed list.
+
+## Ops console layout
+
+The menu (`AREAS` in `assets/ops.js`) has seven areas; areas with more than
+one page show them as a second row.
+
+| Area | Pages (`#hash`) |
+| --- | --- |
+| Home | Today (`#overview`): counts for leads, inbox, collection and money |
+| Leads | Pipeline (`#leads`); a prospect, its letter and Add prospect stay at `#prospects/…` |
+| Inbox | Conversations (`#inbox`), with Needs reply, All conversations, Not matched, Sent log and Logged replies |
+| Collection | Outreach queue (`#queue`), Clients (`#clients`, "Waiting for approval" is a filter: `?f=Pending`), Payment proofs & disputes (`#proofs`, was Follow-ups) |
+| Money | Invoices, Fee proposals, Expenses |
+| Publish | Facebook posts (`#facebook`) |
+| Settings | Channels (Admin), Templates, Segments, Config, Team (Admin), Audit, My account |
+
+Old addresses still work (`MOVED` in `ops.js`): `#approvals` →
+`?f=Pending#clients`, `#followups` → `#proofs`, `#waitlist` →
+`?plist=waitlist#leads`, `#outbox` / `#replies` → the Inbox's Sent log /
+Logged replies, `#prospects` → `#leads`. Admin-only pages are hidden from
+Ops and still refuse them (page check and API). The API didn't change apart
+from additions: `/inbox?view=everyone`, `party_type`/`party_id` on `/outbox`
+rows, `logged_replies` on `/inbox/thread`, and `inbox_needs_reply` on
+`/overview`. `tests/test_collections_ops_menu.py` checks every old page is
+still reachable.

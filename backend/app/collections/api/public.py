@@ -248,7 +248,7 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
     send_verification(db, user)
     emailer.send(db, service._ops_address(), f"New Collections sign-up: {client.business_name}",
                  f"{client.business_name} ({client.business_type}, {client.city}, {client.state}) signed up and is waiting "
-                 "for verification in the ops Approvals list.", kind="ops_new_signup", client_id=client.id)
+                 "for approval in ops: Collection → Clients → Waiting for approval.", kind="ops_new_signup", client_id=client.id)
     db.commit()
     return {"message": "Check your email for a link to confirm your address."}
 

@@ -1,6 +1,7 @@
 """The daily outreach queue and its conduct rules.
 
-Ops send every message by hand from a Waterline phone; this module decides
+WhatsApp messages go out from the portal (Cloud API) and SMS from a Waterline
+phone, marked sent afterwards; this module decides
 who may be contacted today and with what text, and refuses to record a
 send that would break a rule. Ops cannot override any of these from the
 queue screen:

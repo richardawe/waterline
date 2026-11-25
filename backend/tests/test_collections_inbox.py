@@ -237,3 +237,80 @@ def test_check_mailbox_reports_a_bad_password(cl_db, monkeypatch):
     monkeypatch.setattr(mailbox, "_imap", boom)
     r = mailbox.check_mailbox(cl_db)
     assert not r["ok"] and "rejected" in r["error"] and mailbox.state(cl_db)["last_error"] == r["error"]
+
+
+def test_all_conversations_view_merges_sent_and_received(cl_api, cl_db, monkeypatch):
+    """Inbox → All conversations: one row per person we heard from or wrote to (the old Inbox,
+    Outbox and Replies in one list), newest activity first. The other views don't change."""
+    _capture(monkeypatch)
+    _, h = make_ops(cl_db, role="Ops")
+    client, _ = make_client(cl_db)
+    only_sent = make_account(cl_db, client, email="quiet@example.com", name="Quiet Parent")
+    _sent_to_debtor(cl_db, only_sent, to="quiet@example.com")
+    replied = make_account(cl_db, client, email="parent@example.com", name="Chatty Parent")
+    out = _sent_to_debtor(cl_db, replied)
+    mailbox.process_raw(cl_db, _raw("parent@example.com", "Can I pay half now?", in_reply_to=out.message_id))
+    by_sms = make_account(cl_db, client, name="Sms Parent")
+    now = utcnow()
+    item = OutreachItem(account_id=by_sms.id, client_id=client.id, template_key="REMINDER", rendered_text="Your balance is due",
+                        queue_date=lagos_date(now), scheduled_for=now, status="Sent", channel="SMS",
+                        sent_at=now + timedelta(minutes=5), reply_category="Promised to pay", reply_note="Friday",
+                        replied_at=now + timedelta(minutes=6))
+    cl_db.add(item)
+    emailer.send(cl_db, "team@waterline.ng", "Expense claim", "x", kind="expense_submitted")  # not a conversation
+    cl_db.flush()
+
+    default = cl_api.get("/collections/ops/inbox", headers=h).json()
+    assert [c["id"] for c in default["conversations"]] == [replied.id] and "everyone" not in default["counts"]
+
+    r = cl_api.get("/collections/ops/inbox?view=everyone", headers=h)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    rows = {c["id"]: c for c in d["conversations"]}
+    assert set(rows) == {only_sent.id, replied.id, by_sms.id} and d["counts"]["everyone"] == 3
+    assert d["counts"]["all"] == default["counts"]["all"] == 1  # "all" still means people who wrote in
+    assert d["conversations"][0]["id"] == by_sms.id  # newest activity first
+    assert rows[by_sms.id]["last_direction"] == "out" and rows[by_sms.id]["last_channel"] == "SMS"
+    assert rows[by_sms.id]["last_status"] == "Marked sent" and rows[by_sms.id]["unhandled"] == 0
+    assert rows[only_sent.id]["last_direction"] == "out" and rows[only_sent.id]["last_channel"] == "Email"
+    assert rows[replied.id]["last_direction"] == "in" and rows[replied.id]["unhandled"] == 1
+    assert rows[replied.id]["preview"] == "Can I pay half now?"
+
+    # the person's timeline carries replies logged by hand
+    t = cl_api.get(f"/collections/ops/inbox/thread?type=account&id={by_sms.id}", headers=h).json()
+    assert [m["channel"] for m in t["messages"]] == ["SMS"]
+    assert t["logged_replies"] == [{"at": t["logged_replies"][0]["at"], "category": "Promised to pay", "note": "Friday", "item_id": item.id}]
+    # Logged replies link back to the conversation
+    assert any(x["account_id"] == by_sms.id for x in cl_api.get("/collections/ops/replies", headers=h).json())
+
+
+def test_sent_log_rows_link_to_their_conversation(cl_api, cl_db, monkeypatch):
+    _capture(monkeypatch)
+    _, h = make_ops(cl_db, role="Ops")
+    client, _ = make_client(cl_db)
+    account = make_account(cl_db, client, email="parent@example.com")
+    _sent_to_debtor(cl_db, account)
+    p = Prospect(segment="school", org_name="Test Academy", email="info@testacademy.example")
+    cl_db.add(p)
+    cl_db.flush()
+    emailer.send(cl_db, p.email, "Hello", "x", kind="prospect_outreach", prospect_id=p.id)
+    emailer.send(cl_db, "team@waterline.ng", "Expense claim", "x", kind="expense_submitted")
+    cl_db.flush()
+    rows = cl_api.get("/collections/ops/outbox?channel=Email", headers=h).json()
+    link = {r["to"]: (r["party_type"], r["party_id"]) for r in rows}
+    assert link["parent@example.com"] == ("account", account.id)
+    assert link["info@testacademy.example"] == ("prospect", p.id)
+    assert link["team@waterline.ng"][0] == "from"  # opens as a Not matched conversation if they ever write in
+
+
+def test_home_counts_conversations_waiting_for_a_reply(cl_api, cl_db):
+    _, h = make_ops(cl_db, role="Ops")
+    before = cl_api.get("/collections/ops/overview", headers=h).json()
+    assert {"inbox_needs_reply", "new_prospects_today", "new_waitlist"} <= set(before)
+    stranger = mailbox.process_raw(cl_db, _raw("someone@nowhere.example", "Who is this?"))
+    mailbox.process_raw(cl_db, _raw("someone@nowhere.example", "Hello again?"))
+    cl_db.flush()
+    o = cl_api.get("/collections/ops/overview", headers=h).json()
+    assert o["inbox_needs_reply"] == before["inbox_needs_reply"] + 1  # one person, two messages
+    cl_api.post("/collections/ops/inbox/done", headers=h, json={"type": "from", "id": stranger.from_index})
+    assert cl_api.get("/collections/ops/overview", headers=h).json()["inbox_needs_reply"] == before["inbox_needs_reply"]
