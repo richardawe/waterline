@@ -2,6 +2,13 @@
 us and we sent them; its Sent log is the old Outbox), Channels (Admin: connect the collections mailbox and WhatsApp), and
 one-click WhatsApp sending from the outreach queue.
 
+Facebook Page messages (Messenger) show in the same Inbox. People who
+message the Page are known only by their Page-scoped ID, so their threads are
+"from" conversations of kind Messenger. A Messenger reply is only ever sent
+when someone in ops clicks Send, and only inside Messenger's windows (see
+messenger.py): 24 hours normally, up to 7 days with the HUMAN_AGENT tag when
+the sender confirms it's their own non-promotional reply.
+
 Replies typed in the Inbox are answers to someone who wrote to us, so they
 are not outreach: they don't use up the daily/weekly outreach limits. They
 still go through the conduct wording check for debtors, and nobody who has
@@ -15,12 +22,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from app.collections import audit, emailer, leads_digest, mailbox, outreach, prospects, segments, whatsapp
+from app.collections import audit, emailer, leads_digest, mailbox, messenger, outreach, prospects, segments, whatsapp
 from app.collections.auth import OpsContext, require_ops, require_ops_admin
 from app.collections.models import (
     Client,
     DebtorAccount,
     EmailMessage,
+    FbContact,
+    FbMessage,
     InboundMessage,
     OpsUser,
     OutreachItem,
@@ -68,6 +77,10 @@ def _party(db: Session, ptype: str, pid: str, fallback: InboundMessage | None = 
         if c is None:
             raise HTTPException(404, "Not found.")
         return {"type": ptype, "id": pid, "name": c.business_name, "kind": "Client", "status": c.status, "opted_out": False}
+    if ptype == "from" and fallback is not None and fallback.channel == "Messenger":
+        contact = messenger.contact_by_index(db, pid)
+        return {"type": ptype, "id": pid, "name": fallback.from_name or (contact.name if contact else None) or "Facebook user",
+                "kind": "Messenger", "opted_out": bool(contact and contact.opted_out_at), "email": None}
     if ptype == "from":
         name = fallback.from_name or fallback.from_address if fallback else "Unknown sender"
         return {"type": ptype, "id": pid, "name": name, "kind": "Not matched", "opted_out": False,
@@ -190,6 +203,8 @@ def _sent_groups(db: Session, limit: int = 1000) -> dict:
             continue
         key = _sent_key(w.account_id, w.prospect_id, w.client_id, w.to_index)
         add(key, w.created_at, "WhatsApp", w.body, w.status.capitalize())
+    for f in db.execute(select(FbMessage).order_by(FbMessage.created_at.desc()).limit(limit)).scalars():
+        add(("from", f.to_index), f.created_at, "Messenger", f.body, f.status.capitalize())
     for o in db.execute(select(OutreachItem).where(OutreachItem.status == "Sent", OutreachItem.channel.in_(("WhatsApp", "SMS")))
                         .order_by(OutreachItem.sent_at.desc()).limit(limit)).scalars():
         add(("account", o.account_id), o.sent_at, o.channel, o.rendered_text, "Marked sent")
@@ -227,6 +242,10 @@ def inbox_thread(type: str, id: str, ctx: OpsContext = Depends(require_ops), db:
         wa_items.add(w.outreach_item_id)
         items.append({"direction": "out", "channel": "WhatsApp", "at": w.created_at, "body": w.body, "kind": w.kind,
                       "status": w.status, "error": w.error, "by": names.get(w.sent_by) if w.sent_by else None})
+    if type == "from":
+        for f in db.execute(select(FbMessage).where(FbMessage.to_index == id).order_by(FbMessage.created_at.desc()).limit(200)).scalars():
+            items.append({"direction": "out", "channel": "Messenger", "at": f.created_at, "body": f.body, "kind": f.tag or "reply",
+                          "status": f.status, "error": f.error, "by": names.get(f.sent_by) if f.sent_by else None})
     if type == "account":
         for o in db.execute(select(OutreachItem).where(OutreachItem.account_id == id, OutreachItem.status == "Sent",
                                                        OutreachItem.channel.in_(("WhatsApp", "SMS")))).scalars():
@@ -260,8 +279,12 @@ def _reply_options(db: Session, ptype: str, pid: str, inbound: list) -> dict:
         email_to = _party(db, ptype, pid).get("email")
     wa_from = next((m.from_address for m in inbound if m.channel == "WhatsApp"), None)
     until = whatsapp.window_until(db, wa_from) if wa_from else None
+    fb = next((m for m in inbound if m.channel == "Messenger"), None)
+    contact = messenger.contact_by_index(db, fb.from_index) if fb else None
+    fb_windows = messenger.windows(contact)
     return {"email": bool(email_to), "whatsapp_connected": whatsapp.connected(db), "whatsapp_number": bool(wa_from),
-            "whatsapp_until": until}
+            "whatsapp_until": until, "messenger_connected": messenger.connected(db), "messenger": contact is not None,
+            "messenger_until": fb_windows["standard_until"], "messenger_human_agent_until": fb_windows["human_agent_until"]}
 
 
 class ReplyIn(BaseModel):
@@ -270,6 +293,9 @@ class ReplyIn(BaseModel):
     channel: str = "Email"
     body: str = Field(min_length=1, max_length=6000)
     subject: str | None = Field(default=None, max_length=200)
+    # Messenger, 24 hours to 7 days after their last message: the sender confirms this is
+    # their own reply to the person's enquiry, with no promotional content (HUMAN_AGENT tag).
+    human_agent: bool = False
 
 
 def _check_wording(body: str, segment_key: str | None) -> None:
@@ -312,6 +338,8 @@ def inbox_reply(body: ReplyIn, ctx: OpsContext = Depends(require_ops), db: Sessi
         client_id = body.id
     if body.channel == "WhatsApp":
         return _reply_whatsapp(db, ctx, body, text, account_id=account_id, prospect_id=prospect_id, client_id=client_id)
+    if body.channel == "Messenger":
+        return _reply_messenger(db, ctx, body, text)
     latest = db.execute(select(InboundMessage).where(_inbound_filter(body.type, body.id), InboundMessage.channel == "Email")
                         .order_by(InboundMessage.received_at.desc()).limit(1)).scalar_one_or_none()
     to = latest.from_address if latest else party.get("email")
@@ -372,6 +400,32 @@ def _reply_whatsapp(db: Session, ctx: OpsContext, body: ReplyIn, text: str, **li
                           wa_message_id=msg.id)
     db.commit()
     return {"ok": True}
+
+
+def _reply_messenger(db: Session, ctx: OpsContext, body: ReplyIn, text: str) -> dict:
+    if len(text) > messenger.MAX_TEXT:
+        raise HTTPException(422, f"Messenger messages can be at most {messenger.MAX_TEXT:,} characters.")
+    last = db.execute(select(InboundMessage).where(_inbound_filter(body.type, body.id), InboundMessage.channel == "Messenger")
+                      .order_by(InboundMessage.received_at.desc()).limit(1)).scalar_one_or_none()
+    if last is None:
+        raise HTTPException(409, "They haven't messaged the Facebook Page, so there's no Messenger chat to reply to. "
+                                 "We never start Messenger conversations.")
+    contact = messenger.contact_by_index(db, last.from_index)
+    try:
+        msg = messenger.send_reply(db, contact, text, human_agent=body.human_agent, sent_by=ctx.user.id)
+    except messenger.MessengerError as exc:
+        if exc.refused:
+            raise HTTPException(409, str(exc)) from exc
+        audit.record(db, ctx.actor, "inbox.replied", "FbMessage", getattr(getattr(exc, "fb_message", None), "id", None),
+                     after={"to": body.type, "channel": "Messenger", "status": "failed"})
+        db.commit()  # keep the failed attempt in the Sent log
+        raise HTTPException(502, f"The Messenger message didn't send: {exc}") from exc
+    audit.record(db, ctx.actor, "inbox.replied", "FbMessage", msg.id,
+                 after={"to": body.type, "channel": "Messenger", "status": msg.status, "messaging_type": msg.messaging_type,
+                        "tag": msg.tag, "human_agent_confirmed": bool(msg.tag)})
+    _mark_handled(db, body.type, body.id, ctx.user.id)
+    db.commit()
+    return {"ok": True, "messaging_type": msg.messaging_type, "tag": msg.tag}
 
 
 class DoneIn(BaseModel):
@@ -436,6 +490,19 @@ def outbox(channel: str = "", failed: bool = False, limit: int = 200, ctx: OpsCo
                          "status": w.status.capitalize(), "error": w.error, "by": names.get(w.sent_by) if w.sent_by else "System",
                          **(_party_link(w.account_id, w.prospect_id, w.client_id, w.to_index)
                             if w.template_name != digest_name else {"party_type": None, "party_id": None})})
+    if channel in ("", "Messenger"):
+        stmt = select(FbMessage).order_by(FbMessage.created_at.desc()).limit(limit)
+        if failed:
+            stmt = stmt.where(FbMessage.status == "failed")
+        fbs = db.execute(stmt).scalars().all()
+        contacts = {c.psid_index: c for c in db.execute(select(FbContact).where(
+            FbContact.psid_index.in_({f.to_index for f in fbs}))).scalars()} if fbs else {}
+        for f in fbs:
+            c = contacts.get(f.to_index)
+            rows.append({"at": f.created_at, "channel": "Messenger", "to": (c.name if c else None) or "Facebook user",
+                         "what": "Reply (human agent tag)" if f.tag else "Reply", "kind": "messenger_reply", "client_name": None,
+                         "status": f.status.capitalize(), "error": f.error, "by": names.get(f.sent_by) if f.sent_by else "System",
+                         "party_type": "from", "party_id": f.to_index})
     if channel in ("", "WhatsApp", "SMS") and not failed:
         chans = ("WhatsApp", "SMS") if not channel else (channel,)
         sent_via_api = select(WaMessage.outreach_item_id).where(WaMessage.outreach_item_id.is_not(None))

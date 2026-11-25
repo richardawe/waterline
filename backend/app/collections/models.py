@@ -650,6 +650,47 @@ class FbPost(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class FbContact(Base):
+    """Someone who has messaged the Facebook Page on Messenger, known only by
+    their Page-scoped ID (PSID). We never start a conversation: a contact
+    exists only because they wrote to the Page (or tapped one of its
+    buttons). last_message_at drives Messenger's reply windows: a standard
+    reply within 24 hours, a HUMAN_AGENT-tagged reply within 7 days."""
+
+    __tablename__ = "cl_fb_contact"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
+    page_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    psid: Mapped[str] = mapped_column(EncryptedString, nullable=False)
+    psid_index: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    name: Mapped[Optional[str]] = mapped_column(EncryptedString)
+    first_message_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_message_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    opted_out_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class FbMessage(Base):
+    """A Messenger message an ops user sent from the Inbox. messaging_type is
+    RESPONSE (inside 24 hours) or MESSAGE_TAG with tag HUMAN_AGENT (24 hours
+    to 7 days). status follows the Page webhook: sent → delivered → read, or failed."""
+
+    __tablename__ = "cl_fb_message"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
+    mid: Mapped[Optional[str]] = mapped_column(String(255), unique=True)
+    to_psid: Mapped[str] = mapped_column(EncryptedString, nullable=False)
+    to_index: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    messaging_type: Mapped[str] = mapped_column(String(12), nullable=False)
+    tag: Mapped[Optional[str]] = mapped_column(String(20))
+    body: Mapped[str] = mapped_column(EncryptedString, nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False)  # sent / delivered / read / failed
+    error: Mapped[Optional[str]] = mapped_column(Text)
+    sent_by: Mapped[Optional[str]] = mapped_column(String(64))
+    status_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class ClientConsent(Base):
     """A client's permission for Waterline to feature them publicly (a
     shoutout). Who gave it, when, and which parts may be used. The newest

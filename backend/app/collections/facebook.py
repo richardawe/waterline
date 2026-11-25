@@ -85,7 +85,8 @@ def connected(db: Session) -> bool:
 def public_settings(db: Session) -> dict:
     s = stored(db)
     return {"page_id": s.get("page_id") or "", "has_token": bool(s.get("access_token")), "connected": connected(db),
-            "page_name": s.get("page_name"), "page_link": s.get("page_link")}
+            "page_name": s.get("page_name"), "page_link": s.get("page_link"),
+            "has_app_secret": bool(s.get("app_secret")), "verify_token": s.get("verify_token") or ""}
 
 
 def _save(db: Session, data: dict, actor_id: str | None = None) -> None:
@@ -116,6 +117,12 @@ def save_settings(db: Session, data: dict, actor_id: str) -> None:
                                 "shortened copy). Copy the full token from Meta again.")
         s["access_token"] = token
         s.pop("page_token", None)  # fetched again from the new token
+    if data.get("app_secret"):  # Messenger webhook signatures; blank keeps the saved one
+        secret = "".join(ch for ch in str(data["app_secret"]) if not (ch.isspace() or unicodedata.category(ch) == "Cf"))
+        if not (secret.isascii() and secret.isalnum()):
+            raise FacebookError("The app secret should be letters and digits only (App settings → Basic → App secret).")
+        s["app_secret"] = secret
+    s.setdefault("verify_token", secrets.token_urlsafe(24))  # for the Messenger webhook subscription
     if data.get("page_id") is not None and s.get("page_id") != stored(db).get("page_id"):
         s.pop("page_token", None)
     _save(db, s, actor_id)
@@ -172,7 +179,9 @@ def _no_page_reason(cfg: dict, object_id: str) -> str:
 # ---------------------------------------------------------------- HTTP
 
 
-def _call(cfg: dict, method: str, path: str, payload: dict | None = None, *, files: dict | None = None) -> dict:
+def _call(cfg: dict, method: str, path: str, payload: dict | None = None, *, files: dict | None = None,
+          friendly=None) -> dict:
+    """friendly(error_dict) -> str, if given, words Graph errors instead of _friendly (posting)."""
     url = f"{GRAPH}/{cfg['api_version']}{path}"
     headers = {"Authorization": f"Bearer {cfg['access_token']}"}
     data = None
@@ -192,7 +201,8 @@ def _call(cfg: dict, method: str, path: str, payload: dict | None = None, *, fil
         except Exception:
             err = {}
         detail = err.get("error_user_msg") or err.get("message") or str(exc)
-        raise FacebookError(_friendly(err.get("code"), detail), err.get("code")) from exc
+        text = friendly({**err, "detail": detail}) if friendly else _friendly(err.get("code"), detail)
+        raise FacebookError(text, err.get("code")) from exc
     except urllib.error.URLError as exc:
         raise FacebookError(f"Couldn't reach Facebook: {exc.reason}") from exc
     except (TimeoutError, OSError) as exc:
