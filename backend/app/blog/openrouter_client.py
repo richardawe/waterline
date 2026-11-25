@@ -36,9 +36,11 @@ class ChatResult:
     content: str
 
 
-def chat_completion(model: str, system_prompt: str, user_prompt: str, *, temperature: float = 0.4) -> str:
+def chat_completion(
+    model: str, system_prompt: str, user_prompt: str, *, temperature: float = 0.4, timeout: float = 120
+) -> str:
     """Calls OpenRouter for one specific model, returns the assistant message
-    content as a string."""
+    content as a string. `timeout` is per request, in seconds."""
     settings = get_settings()
     if not settings.openrouter_api_key:
         error = OpenRouterError("OPENROUTER_API_KEY is not configured")
@@ -60,7 +62,7 @@ def chat_completion(model: str, system_prompt: str, user_prompt: str, *, tempera
         ],
     }
 
-    response = httpx.post(OPENROUTER_URL, headers=headers, json=payload, timeout=120)
+    response = httpx.post(OPENROUTER_URL, headers=headers, json=payload, timeout=timeout)
     if response.status_code != 200:
         error = OpenRouterError(f"OpenRouter {model} returned {response.status_code}: {response.text[:500]}")
         error.fatal = response.status_code in FATAL_STATUS_CODES
@@ -74,7 +76,7 @@ def chat_completion(model: str, system_prompt: str, user_prompt: str, *, tempera
 
 
 def chat_completion_with_fallback(
-    models: list[str], system_prompt: str, user_prompt: str, *, temperature: float = 0.4
+    models: list[str], system_prompt: str, user_prompt: str, *, temperature: float = 0.4, timeout: float = 120
 ) -> ChatResult:
     """Tries each model in order and returns the first one that answers.
 
@@ -92,7 +94,7 @@ def chat_completion_with_fallback(
     failures: list[str] = []
     for model in models:
         try:
-            content = chat_completion(model, system_prompt, user_prompt, temperature=temperature)
+            content = chat_completion(model, system_prompt, user_prompt, temperature=temperature, timeout=timeout)
         except OpenRouterError as exc:
             if exc.fatal:
                 raise

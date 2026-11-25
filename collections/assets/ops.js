@@ -726,6 +726,7 @@
     return Promise.all([get('/prospects/' + id), get('/prospects?status=__none__')]).then(function (res) {
       var d = res[0], p = d.prospect, dr = d.drafts, statuses = res[1].statuses;
       var tpl = 'intro', channel = p.email ? 'Email' : 'WhatsApp', attach = false, withLink = false;
+      var aiDraft = null;  // what "Draft with AI" put in the box; Send stays off until the operator changes it
       view.innerHTML = '<div class="bar-in" style="min-height:0"><a href="#leads">← Leads</a><span class="row-btns">' + (p.pack_available ? '<a class="btn sm ghost" href="#prospects/' + esc(id) + '/pack">Document pack</a>' : '') + '<a class="btn sm ghost" href="#prospects/' + esc(id) + '/letter">Proposal letter</a></span></div>' +
         '<h1 style="margin-bottom:4px">' + esc(p.org_name) + '</h1><p class="muted" style="margin-top:0">' + esc(p.org_type || SEG_NAMES[p.segment] || '') + (p.city ? ' · ' + esc(p.city) : '') + ' · ' + ppill(p.status) +
         (p.fit ? ' <span class="pill ' + FIT_CLASS[p.fit] + '">' + esc(p.fit) + ' fit</span>' : '') + '</p>' +
@@ -767,6 +768,7 @@
         var winOpen = !!(d.whatsapp || {}).window_until;
         if (channel === 'WhatsApp' && withLink && !winOpen) withLink = false;
         var foot = channel === 'Email' ? dr.footer.email : dr.footer.whatsapp;
+        aiDraft = null;
         var html = blocked ? '<div class="banner warn">' + esc(blocked) + '</div>' : '';
         var wm = channel === 'WhatsApp' ? waMode() : {};
         if (channel === 'Email') {
@@ -786,10 +788,12 @@
             ' <a class="tiny" href="#prospects/' + esc(id) + '/pack">Preview the pack</a></div>';
         }
         html += '<p class="tiny muted" style="margin:-4px 0 4px">Added automatically at the end:</p><div class="msg tiny">' + esc(foot.trim()) + '</div>' +
-          '<div class="row-btns" style="margin-top:12px">' + (channel === 'Email'
+          '<div id="c-aim"></div><div class="row-btns" style="margin-top:12px">' + (channel === 'Email'
             ? '<button class="btn" id="c-send"' + (blocked ? ' disabled' : '') + '>Send email</button>'
-            : '<button class="btn wa" id="c-wa"' + (blocked || wm.stop ? ' disabled' : '') + '>Send on WhatsApp</button>') + '</div>';
+            : '<button class="btn wa" id="c-wa"' + (blocked || wm.stop ? ' disabled' : '') + '>Send on WhatsApp</button>') +
+          (!blocked && (channel === 'Email' || wm.free) ? '<button type="button" class="btn ghost" id="c-ai">Draft with AI</button>' : '') + '</div>';
         CL.$('#compose').innerHTML = html;
+        aiButton();
         if (CL.$('#c-attach')) CL.$('#c-attach').onchange = function () { attach = this.checked; compose(); };
         if (CL.$('#c-link')) CL.$('#c-link').onchange = function () { withLink = this.checked; compose(); };
         var body = CL.$('#c-body');
@@ -797,17 +801,41 @@
           CL.$('#c-send').onclick = function () {
             var b = this; if (!confirm('Send this email to ' + p.email + (attach ? ' with the document pack attached' : '') + '?')) return;
             CL.busy(b, true, 'Sending…');
-            post('/prospects/' + id + '/email', { subject: CL.$('#c-subj').value, body: body.value, template_key: tpl, attach_pack: attach, include_link: withLink })
+            post('/prospects/' + id + '/email', { subject: CL.$('#c-subj').value, body: body.value, template_key: tpl, attach_pack: attach, include_link: withLink, ai_assisted: !!aiDraft })
               .then(function () { CL.toast('Email sent'); prospectDetail(id); }).catch(function (e) { CL.busy(b, false); fail(e); prospectDetail(id); });
           };
         } else {
           CL.$('#c-wa').onclick = function () {
             var b = this; if (!confirm('Send this on WhatsApp to ' + p.whatsapp + (attach ? ' with the document pack' : '') + '?')) return;
             CL.busy(b, true, 'Sending…');
-            post('/prospects/' + id + '/whatsapp', { body: body.value, template_key: tpl, attach_pack: attach, include_link: withLink })
+            post('/prospects/' + id + '/whatsapp', { body: body.value, template_key: tpl, attach_pack: attach, include_link: withLink, ai_assisted: !!aiDraft })
               .then(function () { CL.toast('Sent on WhatsApp'); prospectDetail(id); }).catch(function (e) { CL.busy(b, false); fail(e); prospectDetail(id); });
           };
         }
+      }
+      // "Draft with AI": a first draft from a free model, written from the organisation's name, city, segment
+      // and fit note only. It goes into the box above and nothing is sent: Send stays off until the operator
+      // has changed the draft. If the AI isn't available the box is left exactly as it was.
+      function aiButton() {
+        var ai = CL.$('#c-ai'); if (!ai) return;
+        var body = CL.$('#c-body'), subj = CL.$('#c-subj'), send = CL.$('#c-send') || CL.$('#c-wa'), was = send.disabled;
+        var msg = function (kind, text) { CL.$('#c-aim').innerHTML = text ? '<div class="banner ' + kind + '">' + esc(text) + '</div>' : ''; };
+        var edited = function () { return !aiDraft || body.value !== aiDraft.body || (subj && subj.value !== aiDraft.subject); };
+        var lock = function () { send.disabled = was || !edited(); };
+        body.addEventListener('input', lock); if (subj) subj.addEventListener('input', lock);
+        ai.onclick = function () {
+          var kind = attach ? 'cover' : tpl;
+          if (body.value.trim() && !confirm('Replace the text in the box with an AI draft? You can still edit it before sending.')) return;
+          CL.busy(ai, true, 'Drafting…'); msg('', '');
+          post('/prospects/' + id + '/ai-draft', { channel: channel, kind: kind }).then(function (r) {
+            CL.busy(ai, false);
+            body.value = r.body;
+            if (subj && r.subject) subj.value = r.subject;
+            aiDraft = { body: body.value, subject: subj ? subj.value : null };
+            lock();
+            msg('info', 'AI draft' + (kind === 'cover' ? ' of a cover note for the pack' : '') + '. Read it, fix anything wrong and make it yours: Send stays off until you change it. Our footer is still added at the end.');
+          }).catch(function (e) { CL.busy(ai, false); msg('bad', e.message || String(e)); });
+        };
       }
       CL.$$('[data-tpl]').forEach(function (b) { b.onclick = function () { tpl = b.dataset.tpl; CL.$$('[data-tpl]').forEach(function (x) { x.classList.toggle('on', x === b); }); compose(); }; });
       CL.$$('[data-chan]').forEach(function (b) { b.onclick = function () { channel = b.dataset.chan; CL.$$('[data-chan]').forEach(function (x) { x.classList.toggle('on', x === b); }); compose(); }; });
@@ -863,7 +891,7 @@
 
   R.facebook = function () {
     return get('/facebook/posts').then(function (d) {
-      var editing = null;
+      var editing = null, aiDraft = null;  // aiDraft: the text "Draft with AI" put in the post box
       var pending = d.posts.filter(function (p) { return p.status === 'Pending approval'; }).length;
       view.innerHTML = '<div class="bar-in" style="min-height:0;margin-bottom:8px"><h1 style="margin:0">Facebook</h1>' +
         (d.page.page_link ? '<a class="btn sm ghost" href="' + esc(d.page.page_link) + '" target="_blank" rel="noopener">Open the Page</a>' : '') + '</div>' +
@@ -879,7 +907,11 @@
         var known = Object.keys(d.links).filter(function (k) { return d.links[k] === p.link; })[0];
         var linkSel = p.link ? (known || 'custom') : '';
         var verb = d.can_publish ? '' : 'approval';
+        aiDraft = null;
         CL.$('#fbc').innerHTML = '<h2 style="margin-top:0">' + (editing ? 'Edit post' : 'New post') + '</h2><form id="fbx">' +
+          '<div class="field"><label for="fx-sc">Shout-out to a client (optional)</label><div class="row-btns"><select id="fx-sc" style="max-width:320px;min-height:38px"><option value="">Loading clients…</option></select>' +
+          '<button type="button" class="btn sm ghost" id="fx-ai" disabled>Draft with AI</button></div>' +
+          '<p class="tiny muted">A free AI model drafts a thank-you post from the client\'s name, city and segment only. Only name a client publicly with their permission. Nothing is posted until you edit it and click ' + (d.can_publish ? 'Publish' : 'Send for approval') + '.</p><div id="fx-aim"></div></div>' +
           '<div class="field"><label for="fx-m">Post</label><textarea id="fx-m" name="message" rows="6" style="min-height:0" maxlength="5000" required>' + esc(p.message) + '</textarea><p class="tiny muted" id="fx-n"></p></div>' +
           '<div class="field"><label for="fx-ls">Link</label><select id="fx-ls"><option value="">No link</option>' +
           Object.keys(d.links).map(function (k) { return '<option value="' + esc(k) + '"' + (k === linkSel ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('') +
@@ -895,7 +927,30 @@
           (d.can_publish ? '<button type="button" class="btn" data-go="publish" id="fx-pub">Publish now</button>' : '<button type="button" class="btn" data-go="submit">Send for approval</button>') +
           '<button type="button" class="btn ghost" data-go="draft">Save draft</button>' + (editing ? '<button type="button" class="btn ghost" id="fx-x">Cancel editing</button>' : '') + '</div></form>';
         var form = CL.$('#fbx'), m = CL.$('#fx-m');
-        var count = function () { CL.$('#fx-n').textContent = m.value.length + ' / 5000'; }; count(); m.oninput = count;
+        // Publish / Send for approval stay off after an AI draft until the text has been changed.
+        var lockGo = function () {
+          var off = !!aiDraft && m.value === aiDraft;
+          CL.$$('[data-go="publish"],[data-go="submit"]', form).forEach(function (b) { b.disabled = off; });
+        };
+        var count = function () { CL.$('#fx-n').textContent = m.value.length + ' / 5000'; lockGo(); }; count(); m.oninput = count;
+        var aiMsg = function (kind, text) { CL.$('#fx-aim').innerHTML = text ? '<div class="banner ' + kind + '">' + esc(text) + '</div>' : ''; };
+        get('/facebook/shoutout-clients').then(function (sc) {
+          var sel = CL.$('#fx-sc'); if (!sel) return;
+          sel.innerHTML = sc.clients.length ? '<option value="">Pick a client…</option>' + sc.clients.map(function (c) {
+            return '<option value="' + esc(c.id) + '">' + esc(c.name) + (c.city ? ' · ' + esc(c.city) : '') + '</option>';
+          }).join('') : '<option value="">No approved clients yet</option>';
+          sel.onchange = function () { CL.$('#fx-ai').disabled = !sel.value; };
+        }).catch(function () { var sel = CL.$('#fx-sc'); if (sel) sel.innerHTML = '<option value="">Couldn\'t load clients</option>'; });
+        CL.$('#fx-ai').onclick = function () {
+          var b = this, cid = CL.$('#fx-sc').value; if (!cid) return;
+          if (m.value.trim() && !confirm('Replace the post text with an AI draft? You can still edit it.')) return;
+          CL.busy(b, true, 'Drafting…'); aiMsg('', '');
+          post('/facebook/ai-shoutout', { client_id: cid }).then(function (r) {
+            CL.busy(b, false);
+            m.value = r.body; aiDraft = m.value; count();
+            aiMsg('info', 'AI draft. Check every word (no debts, nobody who owes money), make it yours, and make sure the client is happy to be named. Publishing stays off until you change it.');
+          }).catch(function (e) { CL.busy(b, false); aiMsg('bad', e.message || String(e)); });
+        };
         CL.$('#fx-ls').onchange = function () { CL.$('#fx-l').style.display = this.value === 'custom' ? '' : 'none'; };
         var label = function () {
           var later = form.elements.when.value === 'later';
@@ -916,6 +971,7 @@
             if (go === 'publish' && !confirm(later ? 'Schedule this post on the Facebook Page?' : 'Publish this post on the Facebook Page now? Everyone will see it.')) return;
             var fd = new FormData();
             fd.append('message', m.value);
+            if (aiDraft) fd.append('ai_assisted', 'true');
             var sel = CL.$('#fx-ls').value;
             fd.append('link', sel === 'custom' ? CL.$('#fx-l').value.trim() : (sel ? d.links[sel] : ''));
             fd.append('scheduled_for', later ? CL.$('#fx-t').value : '');

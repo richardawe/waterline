@@ -198,6 +198,7 @@ async def create_post(
     link: str = Form(""),
     scheduled_for: str = Form(""),
     action: str = Form("draft"),  # draft / submit / publish
+    ai_assisted: bool = Form(False),  # the text started as a "Draft with AI" shout-out
     image: UploadFile | None = File(None),
     ctx: OpsContext = Depends(require_ops),
     db: Session = Depends(get_db),
@@ -219,7 +220,7 @@ async def create_post(
     db.add(p)
     db.flush()
     audit.record(db, ctx.actor, "facebook.post_created", "FbPost", p.id,
-                 after={"link": link, "image": bool(p.image_key), "scheduled_for": when})
+                 after={"link": link, "image": bool(p.image_key), "scheduled_for": when, "ai_assisted": ai_assisted})
     if action == "submit":
         p.status = "Pending approval"
         audit.record(db, ctx.actor, "facebook.post_submitted", "FbPost", p.id)
@@ -237,6 +238,7 @@ async def update_post(
     link: str = Form(""),
     scheduled_for: str = Form(""),
     remove_image: bool = Form(False),
+    ai_assisted: bool = Form(False),
     image: UploadFile | None = File(None),
     ctx: OpsContext = Depends(require_ops),
     db: Session = Depends(get_db),
@@ -254,7 +256,8 @@ async def update_post(
     if p.status in ("Rejected", "Failed"):
         p.status = "Draft"
     audit.record(db, ctx.actor, "facebook.post_edited", "FbPost", p.id,
-                 after={"link": p.link, "image": bool(p.image_key), "scheduled_for": p.scheduled_for})
+                 after={"link": p.link, "image": bool(p.image_key), "scheduled_for": p.scheduled_for,
+                        "ai_assisted": ai_assisted})
     db.commit()
     return _out(p, _names(db), ctx, can_publish(db, ctx))
 
