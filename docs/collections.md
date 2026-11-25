@@ -117,10 +117,27 @@ migration `a7c4e91b2d30` creates `cl_prospect_list`, `cl_prospect` and
   School", "Dear Facility Manager") until ops tick "confirmed".
 - **Email** sends from the app via SMTP (kind `prospect` in `cl_email`) with
   Reply-To set to the `contact_email` config, so replies land in the
-  Collections inbox. **WhatsApp** opens a click-to-chat link with the text
-  filled in on the Waterline phone or WhatsApp Web; ops then mark it sent.
-  Prospect WhatsApp stays click-to-chat (the API connection below is for the
-  debtor queue and Inbox replies).
+  Collections inbox. **WhatsApp** is sent from the portal through the Cloud
+  API ("Send on WhatsApp", `POST /collections/ops/prospects/{id}/whatsapp`,
+  `prospects.send_whatsapp`). Outside WhatsApp's 24-hour window (the
+  prospect hasn't messaged us on WhatsApp in the last day, which includes
+  every first message) only an APPROVED MARKETING template can go:
+  `wl_prospect_{school,estate}_{intro,follow_up}_v1`, built in
+  `prospects.wa_template_specs()` from the WhatsApp drafts plus the footer,
+  with variables `recipient` ("Head of School" or the confirmed name),
+  `sender_first` and `org_name`; the rest of the wording is fixed per
+  segment, so the compose box is read-only. Inside the window ops can type
+  any text (the footer is still added). Other segments have no prospect
+  template, so they can only be messaged on WhatsApp after they write in.
+  Each send is a `cl_wa_message` row with `prospect_id` and a
+  `cl_prospect_touch` linked by `wa_message_id` (alembic `b9d2e6f1a3c7`), so
+  History shows sent / delivered / read / failed. The templates are
+  submitted and synced with the rest under Channels.
+- The list sorts by date added, newest first (or "Best fit first"). The list
+  filter has "No list" for prospects added by hand; opening Prospects from
+  the menu clears a leftover `?plist=` filter so new leads aren't hidden.
+  Overview shows "New prospects added today" (the same count the leads
+  digest uses).
 - Every message gets a fixed footer (3D7 Technologies Limited, RC 6979200,
   contact number, and "reply 'no thanks'"). Ops can edit the body, not the
   footer.
@@ -267,8 +284,10 @@ days ahead (Lagos time).
     (`render_values`). When the item's template version and variant is
     APPROVED, the card shows "Send on WhatsApp" (and "Send all"). It runs
     the same `_check_sendable` rules as Mark sent, sends the template and
-    records the item as sent. Otherwise the card falls back to "Open
-    WhatsApp".
+    records the item as sent. Otherwise the card says why (not connected,
+    or the template isn't approved yet) and offers SMS or Skip; there's no
+    wa.me fallback any more. (The public pages' "WhatsApp us" links are
+    unchanged.)
   - **Webhook:** `/collections/whatsapp/webhook`. GET is Meta's verification
     using the verify token shown on Channels. POST must carry a valid
     `X-Hub-Signature-256` for the app secret. Incoming messages land in the
@@ -485,4 +504,6 @@ days overdue flags the client, and ops decide whether to suspend.
   portal number are done. It can only message numbers on its allowed list.
 - Photos and PDFs sent on WhatsApp or by email aren't downloaded into the
   portal. The Inbox notes them; email attachments stay in webmail.
-- Prospect WhatsApp messages aren't sent through the API yet.
+- Prospect WhatsApp needs `wl_prospect_*_v1` submitted and approved by
+  Meta before a first message can go; on the test number recipients must
+  also be on its allowed list.
