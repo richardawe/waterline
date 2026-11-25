@@ -122,7 +122,7 @@ backend.
     role and no 2FA. The owner is the Admin.
   - **Email:** ops → Channels holds the collections@waterline.ng mailbox
     login. Portal mail is sent through it, and replies are read over IMAP
-    into the Inbox. The Outbox lists everything sent.
+    into the Inbox. Inbox → Sent log (the old Outbox) lists everything sent.
   - **WhatsApp:** Meta Cloud API, connected from ops → Channels. Owner
     portfolio "3d7 Technologies"; Meta's **test number** +1 555 058 4319
     (phone number ID 1335405489665397, WhatsApp Business account
@@ -140,7 +140,7 @@ backend.
 
 - **Collections additions (2026-11-12/13), all live; details in
   `docs/collections.md`:**
-  - **Daily leads digest:** Prospects → "Send today's digest" sends today's
+  - **Daily leads digest:** Leads → "Send today's digest" sends today's
     New prospects on WhatsApp (template `wl_internal_leads_digest_v1`) only
     to Config → `leads_digest_recipients` (Admin-edited). Owner's number
     is on the list; the template still needs submitting/approval in

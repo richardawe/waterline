@@ -40,6 +40,7 @@ from app.collections.models import (
     DebtorAccount,
     DebtorPayment,
     FeeProposal,
+    InboundMessage,
     Invoice,
     MessageTemplate,
     OpsUser,
@@ -203,7 +204,15 @@ def overview(ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_d
         "new_waitlist": db.execute(
             select(func.count()).select_from(WaitlistEntry).where(WaitlistEntry.status == "New")).scalar_one(),
         "new_prospects_today": len(leads_digest.todays_leads(db, now)),
+        "inbox_needs_reply": _inbox_needs_reply(db),
     }
+
+
+def _inbox_needs_reply(db: Session) -> int:
+    """People with a message we haven't answered or marked done (the Inbox's Needs reply count)."""
+    rows = db.execute(select(InboundMessage.party_type, InboundMessage.party_id, InboundMessage.from_index)
+                      .where(InboundMessage.handled_at.is_(None)).distinct()).all()
+    return len({(t, i) if t else ("from", f) for t, i, f in rows})
 
 
 # ---------------------------------------------------------------- clients + approvals

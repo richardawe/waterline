@@ -1,5 +1,5 @@
-"""Ops messaging: the Inbox (replies people send us), the Outbox (everything
-we sent), Channels (Admin: connect the collections mailbox and WhatsApp), and
+"""Ops messaging: the Inbox (one conversation per person, everything they sent
+us and we sent them; its Sent log is the old Outbox), Channels (Admin: connect the collections mailbox and WhatsApp), and
 one-click WhatsApp sending from the outreach queue.
 
 Replies typed in the Inbox are answers to someone who wrote to us, so they
@@ -111,29 +111,89 @@ def inbox(view: str = "needs_reply", ctx: OpsContext = Depends(require_ops), db:
         g["count"] += 1
         if m.handled_at is None:
             g["unhandled"] += 1
+    sent = _sent_groups(db) if view == "everyone" else {}
     counts = {"needs_reply": sum(1 for g in groups.values() if g["unhandled"]),
               "unmatched": sum(1 for k in groups if k[0] == "from"), "all": len(groups)}
+    if view == "everyone":
+        counts["everyone"] = len(set(groups) | {k for k in sent if k[0] != "from"})
     if view == "needs_reply":
         keys = [k for k, g in groups.items() if g["unhandled"]]
     elif view == "unmatched":
         keys = [k for k in groups if k[0] == "from"]
+    elif view == "everyone":
+        # One list of everyone we've heard from or written to, latest activity first.
+        last = {k: g["latest"].received_at for k, g in groups.items()}
+        for k, s in sent.items():
+            if k[0] == "from" and k not in groups:
+                continue  # mail to someone who isn't a debtor, prospect or client (team notices, tests)
+            if k not in last or (s["at"] and s["at"] > last[k]):
+                last[k] = s["at"]
+        keys = sorted(last, key=lambda k: last[k] or utcnow(), reverse=True)
     else:
         keys = list(groups)
     out = []
     for k in keys[:300]:
-        g, m = groups[k], groups[k]["latest"]
+        g, s = groups.get(k), sent.get(k)
+        m = g["latest"] if g else None
         try:
             party = _party(db, k[0], k[1], m)
         except HTTPException:
             continue  # the person was deleted (e.g. anonymised); the messages stay for audit
-        out.append({"type": k[0], "id": k[1], "name": party["name"], "kind": party["kind"],
-                    "client_name": party.get("client_name"), "channel": m.channel, "subject": m.subject,
-                    "preview": _preview(m.body), "received_at": m.received_at, "unhandled": g["unhandled"],
-                    "auto_action": m.auto_action})
+        row = {"type": k[0], "id": k[1], "name": party["name"], "kind": party["kind"],
+               "client_name": party.get("client_name"), "channel": m.channel if m else None,
+               "subject": m.subject if m else None, "preview": _preview(m.body) if m else "",
+               "received_at": m.received_at if m else None, "unhandled": g["unhandled"] if g else 0,
+               "auto_action": m.auto_action if m else None}
+        if view == "everyone":
+            # The latest message either way, so the list reads like a chat app.
+            if s and (m is None or (s["at"] and s["at"] > m.received_at)):
+                row.update({"last_direction": "out", "last_channel": s["channel"], "last_at": s["at"],
+                            "preview": _preview(s["body"]), "auto_action": None, "last_status": s["status"]})
+            else:
+                row.update({"last_direction": "in", "last_channel": m.channel, "last_at": m.received_at})
+        out.append(row)
     st = mailbox.state(db)
     return {"conversations": out, "counts": counts, "connected": mailbox.reading_config(db) is not None,
             "last_check_at": st.get("last_check_at"), "last_error": st.get("last_error"),
             "check_error": None if check.get("ok") else check.get("error")}
+
+
+def _sent_key(account_id, prospect_id, client_id, to_index) -> tuple[str, str] | None:
+    if account_id:
+        return ("account", account_id)
+    if prospect_id:
+        return ("prospect", prospect_id)
+    if client_id:
+        return ("client", client_id)
+    return ("from", to_index) if to_index else None
+
+
+def _sent_groups(db: Session, limit: int = 1000) -> dict:
+    """The latest thing we sent to each person (email, portal WhatsApp, or an
+    outreach message marked sent by hand). Team-only messages (the leads
+    digest) aren't conversations, so they're left out."""
+    out: dict[tuple, dict] = {}
+
+    def add(key, at, channel, body, status):
+        if key is None:
+            return
+        cur = out.get(key)
+        if cur is None or (at and (cur["at"] is None or at > cur["at"])):
+            out[key] = {"at": at, "channel": channel, "body": body, "status": status}
+
+    for e in db.execute(select(EmailMessage).order_by(EmailMessage.created_at.desc()).limit(limit)).scalars():
+        key = _sent_key(e.account_id, e.prospect_id, e.client_id, e.to_index)
+        add(key, e.sent_at or e.created_at, "Email", e.subject or e.body, e.status)
+    digest = whatsapp.leads_digest_name()
+    for w in db.execute(select(WaMessage).order_by(WaMessage.created_at.desc()).limit(limit)).scalars():
+        if w.template_name == digest:
+            continue
+        key = _sent_key(w.account_id, w.prospect_id, w.client_id, w.to_index)
+        add(key, w.created_at, "WhatsApp", w.body, w.status.capitalize())
+    for o in db.execute(select(OutreachItem).where(OutreachItem.status == "Sent", OutreachItem.channel.in_(("WhatsApp", "SMS")))
+                        .order_by(OutreachItem.sent_at.desc()).limit(limit)).scalars():
+        add(("account", o.account_id), o.sent_at, o.channel, o.rendered_text, "Marked sent")
+    return out
 
 
 @router.post("/inbox/check")
@@ -175,7 +235,13 @@ def inbox_thread(type: str, id: str, ctx: OpsContext = Depends(require_ops), db:
             items.append({"direction": "out", "channel": o.channel, "at": o.sent_at, "body": o.rendered_text,
                           "kind": o.template_key, "status": "Marked sent", "by": names.get(o.sent_by)})
     items.sort(key=lambda i: i["at"] or utcnow())
-    return {"party": party, "messages": items[-300:], "reply": _reply_options(db, type, id, inbound)}
+    logged = []
+    if type == "account":
+        # Replies ops logged by hand against a message (e.g. a phone call or an SMS answer).
+        logged = [{"at": o.replied_at, "category": o.reply_category, "note": o.reply_note, "item_id": o.id}
+                  for o in db.execute(select(OutreachItem).where(OutreachItem.account_id == id, OutreachItem.replied_at.is_not(None))
+                                      .order_by(OutreachItem.replied_at)).scalars()]
+    return {"party": party, "messages": items[-300:], "reply": _reply_options(db, type, id, inbound), "logged_replies": logged}
 
 
 def _wa_filter(ptype: str, pid: str):
@@ -330,6 +396,12 @@ def inbox_done(body: DoneIn, ctx: OpsContext = Depends(require_ops), db: Session
 # ---------------------------------------------------------------- outbox
 
 
+def _party_link(account_id, prospect_id, client_id, to_index) -> dict:
+    """Which Inbox conversation a sent message belongs to, so the Outbox can open it."""
+    key = _sent_key(account_id, prospect_id, client_id, to_index)
+    return {"party_type": key[0] if key else None, "party_id": key[1] if key else None}
+
+
 @router.get("/outbox")
 def outbox(channel: str = "", failed: bool = False, limit: int = 200, ctx: OpsContext = Depends(require_ops),
            db: Session = Depends(get_db)):
@@ -344,7 +416,8 @@ def outbox(channel: str = "", failed: bool = False, limit: int = 200, ctx: OpsCo
         for e in db.execute(stmt).scalars():
             rows.append({"at": e.sent_at or e.created_at, "channel": "Email", "to": e.to_address, "what": e.subject,
                          "kind": e.kind, "client_name": clients.get(e.client_id), "status": e.status, "error": e.error,
-                         "by": names.get(e.sent_by) if e.sent_by else "System"})
+                         "by": names.get(e.sent_by) if e.sent_by else "System",
+                         **_party_link(e.account_id, e.prospect_id, e.client_id, e.to_index)})
     accounts_by_index: dict = {}
     if channel in ("", "WhatsApp"):
         stmt = select(WaMessage).order_by(WaMessage.created_at.desc()).limit(limit)
@@ -360,7 +433,9 @@ def outbox(channel: str = "", failed: bool = False, limit: int = 200, ctx: OpsCo
             rows.append({"at": w.created_at, "channel": "WhatsApp", "to": a.debtor_name if a else w.to_phone,
                          "what": "Daily leads digest" if w.template_name == digest_name else (w.template_name or "Reply"),
                          "kind": "leads_digest" if w.template_name == digest_name else w.kind, "client_name": clients.get(w.client_id),
-                         "status": w.status.capitalize(), "error": w.error, "by": names.get(w.sent_by) if w.sent_by else "System"})
+                         "status": w.status.capitalize(), "error": w.error, "by": names.get(w.sent_by) if w.sent_by else "System",
+                         **(_party_link(w.account_id, w.prospect_id, w.client_id, w.to_index)
+                            if w.template_name != digest_name else {"party_type": None, "party_id": None})})
     if channel in ("", "WhatsApp", "SMS") and not failed:
         chans = ("WhatsApp", "SMS") if not channel else (channel,)
         sent_via_api = select(WaMessage.outreach_item_id).where(WaMessage.outreach_item_id.is_not(None))
@@ -373,7 +448,7 @@ def outbox(channel: str = "", failed: bool = False, limit: int = 200, ctx: OpsCo
             a = accounts.get(i.account_id)
             rows.append({"at": i.sent_at, "channel": i.channel, "to": a.debtor_name if a else "", "what": i.template_key,
                          "kind": "debtor_outreach", "client_name": clients.get(i.client_id), "status": "Marked sent",
-                         "error": None, "by": names.get(i.sent_by)})
+                         "error": None, "by": names.get(i.sent_by), "party_type": "account", "party_id": i.account_id})
     rows.sort(key=lambda r: r["at"] or utcnow(), reverse=True)
     return rows[:limit]
 

@@ -1,4 +1,4 @@
-"""Proposal letters to prospects (ops → Prospects → a prospect → Proposal letter).
+"""Proposal letters to prospects (ops → Leads → a prospect → Proposal letter).
 
 draft() pre-fills the letter from who it's going to (segment wording, the
 organisation, a named head only once ops confirmed them, the segment's

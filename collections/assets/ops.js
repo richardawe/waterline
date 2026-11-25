@@ -2,9 +2,33 @@
 (function () {
   var view = CL.$('#view'), esc = CL.esc, naira = CL.naira;
   var ME = null;
-  var TABS = [['overview', 'Overview'], ['approvals', 'Approvals'], ['queue', 'Outreach queue'], ['inbox', 'Inbox'], ['outbox', 'Outbox'], ['replies', 'Replies'], ['expenses', 'Expenses'],
-    ['followups', 'Follow-ups'], ['clients', 'Clients'], ['fees', 'Fee proposals'], ['invoices', 'Invoices'], ['segments', 'Segments'],
-    ['waitlist', 'Waitlist'], ['prospects', 'Prospects'], ['facebook', 'Facebook'], ['templates', 'Templates'], ['config', 'Config'], ['audit', 'Audit']];
+  // Seven areas, each with its own pages. A page marked true is listed for Admins only
+  // (the page and its API check the role as well).
+  var AREAS = [
+    { label: 'Home', pages: [['overview', 'Today']] },
+    { label: 'Leads', pages: [['leads', 'Pipeline']] },
+    { label: 'Inbox', pages: [['inbox', 'Conversations']] },
+    { label: 'Collection', pages: [['queue', 'Outreach queue'], ['clients', 'Clients'], ['proofs', 'Payment proofs & disputes']] },
+    { label: 'Money', pages: [['invoices', 'Invoices'], ['fees', 'Fee proposals'], ['expenses', 'Expenses']] },
+    { label: 'Publish', pages: [['facebook', 'Facebook posts']] },
+    { label: 'Settings', pages: [['channels', 'Channels', true], ['templates', 'Templates'], ['segments', 'Segments'], ['config', 'Config'],
+      ['team', 'Team', true], ['audit', 'Audit'], ['account', 'My account']] }
+  ];
+  // Pages opened from inside another page (a prospect, its letter), and the menu page they sit under.
+  var PARENT = { prospects: 'leads' };
+  // Old menu addresses (bookmarks, links in emails) and where they live now: [page, query, inbox view].
+  var MOVED = {
+    approvals: ['clients', 'f=Pending'], followups: ['proofs'], waitlist: ['leads', 'plist=waitlist'],
+    outbox: ['inbox', '', 'sent'], replies: ['inbox', '', 'logged']
+  };
+  function pagesFor(area) { return area.pages.filter(function (pg) { return !pg[2] || ME.role === 'Admin'; }); }
+  function areaOf(page) {
+    page = PARENT[page] || page;
+    for (var i = 0; i < AREAS.length; i++) {
+      if (AREAS[i].pages.some(function (pg) { return pg[0] === page; })) return AREAS[i];
+    }
+    return AREAS[0];
+  }
   var SEG_NAMES = {};
 
   function get(p) { return CL.api('/collections/ops' + p, { auth: 'ops' }); }
@@ -30,24 +54,26 @@
   }
 
   function shell() {
-    var on = tab();
+    var on = tab(), page = PARENT[on] || on, area = areaOf(on), subs = pagesFor(area);
     CL.$('#shell').innerHTML = '<header class="bar"><div class="wrap bar-in"><span class="logo"><span class="logo-mark">W</span>Collections ops</span>' +
-      '<button class="menu-btn" aria-label="Menu">☰</button><nav class="menu">' + TABS.concat(ME.role === 'Admin' ? [['channels', 'Channels'], ['team', 'Team']] : [], [['account', 'My account']]).map(function (t) {
-        return '<a href="#' + t[0] + '"' + (t[0] === on ? ' class="on"' : '') + '>' + t[1] + '</a>';
-      }).join('') + '<a href="#" id="out">Sign out (' + esc(ME.name.split(' ')[0]) + ')</a></nav></div></header>';
+      '<button class="menu-btn" aria-label="Menu">☰</button><nav class="menu" aria-label="Areas">' + AREAS.map(function (a) {
+        return '<a href="#' + pagesFor(a)[0][0] + '" data-nav' + (a === area ? ' class="on" aria-current="true"' : '') + '>' + a.label + '</a>';
+      }).join('') + '<a href="#" id="out">Sign out (' + esc(ME.name.split(' ')[0]) + ')</a></nav></div>' +
+      (subs.length > 1 ? '<nav class="subnav" aria-label="' + esc(area.label) + ' pages"><div class="wrap">' + subs.map(function (pg) {
+        return '<a href="#' + pg[0] + '" data-nav' + (pg[0] === page ? ' class="on" aria-current="page"' : '') + '>' + esc(pg[1]) + '</a>';
+      }).join('') + '</div></nav>' : '') + '</header>';
     CL.$('.menu-btn').onclick = function () { CL.$('.menu').classList.toggle('open'); };
-    // A list filter left in the URL (?plist=) would hide prospects on other lists, including new
-    // leads; opening Prospects from the menu always starts from all lists.
-    var pm = CL.$('.menu a[href="#prospects"]');
-    if (pm) pm.onclick = function (e) {
-      var u = new URLSearchParams(location.search);
-      if (!u.has('plist')) return;
-      e.preventDefault();
-      u.delete('plist');
-      var qs = u.toString();
-      history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
-      if (location.hash === '#prospects') route(); else location.hash = '#prospects';
-    };
+    // Opening a page from the menu starts it without leftover filters: a list filter left in the
+    // URL (?plist=) would otherwise hide leads on other lists, including new ones.
+    CL.$$('[data-nav]').forEach(function (a) {
+      a.onclick = function (e) {
+        e.preventDefault();
+        var target = a.getAttribute('href');
+        if (target === '#inbox') { INBOX_VIEW = 'needs_reply'; OUTBOX_FILTER = ''; }
+        history.replaceState(null, '', location.pathname + location.hash);
+        if (location.hash === target) route(); else location.hash = target;
+      };
+    });
     CL.$('#out').onclick = function (e) {
       e.preventDefault();
       post('/logout').finally(function () { CL.setToken('ops', null); location.reload(); });
@@ -60,12 +86,16 @@
     return get('/overview').then(function (o) {
       view.innerHTML = '<h1>Today — ' + CL.date(o.today) + '</h1>' +
         (o.contact_window_enforced ? '<div class="banner ' + (o.in_contact_window ? 'ok' : 'warn') + '">' + (o.in_contact_window ? 'Inside the contact window (8am–7pm WAT, Mon–Sat).' : 'Outside the contact window — messages can\'t be marked sent right now.') + '</div>' : '') +
-        '<div class="stats">' +
-        s(o.pending_approvals, 'Pending approvals', '#approvals') + s(o.queue_remaining, 'Messages left to send today', '#queue') +
-        s(o.overdue_confirmations, 'Confirmations overdue (5+ working days)', '#followups') + s(o.stale_disputes, 'Disputes open 10+ working days', '#followups') +
-        s(o.flagged_clients, 'Flagged clients', '#clients') + s(o.draft_invoices, 'Draft invoices', '#invoices') +
-        s(o.pending_fee_proposals, 'Fee proposals to review', '#fees') + s(o.new_waitlist, 'New waitlist sign-ups', '#waitlist') +
-        s(o.new_prospects_today, 'New prospects added today', '?pst=New#prospects') + '</div>' +
+        '<h2>Leads</h2><div class="stats">' +
+        s(o.new_prospects_today + o.new_waitlist, 'New leads', '?pst=New#leads') + s(o.new_prospects_today, 'New prospects added today', '?pst=New#leads') +
+        s(o.new_waitlist, 'New waitlist sign-ups', '?pst=New&plist=waitlist#leads') + '</div>' +
+        '<h2>Inbox</h2><div class="stats">' + s(o.inbox_needs_reply, 'Conversations waiting for a reply', '#inbox') + '</div>' +
+        '<h2>Collection</h2><div class="stats">' +
+        s(o.pending_approvals, 'Clients waiting for approval', '?f=Pending#clients') + s(o.queue_remaining, 'Messages left to send today', '#queue') +
+        s(o.overdue_confirmations, 'Payment proofs waiting 5+ working days', '#proofs') + s(o.stale_disputes, 'Disputes open 10+ working days', '#proofs') +
+        s(o.flagged_clients, 'Flagged clients', '?f=flagged#clients') + '</div>' +
+        '<h2>Money</h2><div class="stats">' +
+        s(o.draft_invoices, 'Draft invoices', '#invoices') + s(o.pending_fee_proposals, 'Fee proposals to review', '#fees') + '</div>' +
         (ME.role === 'Admin' ? '<button class="btn ghost" id="daily">Run daily jobs now</button>' : '');
       var d = CL.$('#daily');
       if (d) d.onclick = function () { post('/jobs/daily').then(function (r) { CL.toast('Done: ' + r.queue.created + ' queued'); R.overview(); }).catch(fail); };
@@ -136,22 +166,17 @@
     });
   }
 
-  R.approvals = function () {
-    return get('/clients?status=Pending').then(function (rows) {
-      view.innerHTML = '<h1>Approvals</h1><p class="muted">Call the business, confirm it exists, check the bank account name matches, and confirm the contact person. Nothing is sent for a client until you approve.</p>' +
-        (rows.length ? rows.map(clientCard).join('') : '<div class="card"><p class="muted">No clients waiting.</p></div>');
-      bindClientCards(R.approvals);
-    });
-  };
-
+  // Clients, with "Waiting for approval" as one of the filters (it used to be its own Approvals page).
   R.clients = function () {
     var f = CL.param('f') || '';
-    return get('/clients' + (f === 'flagged' ? '?flagged=true' : f ? '?status=' + f : '')).then(function (rows) {
-      view.innerHTML = '<h1>Clients</h1><div class="tabs">' + [['', 'All'], ['Approved', 'Approved'], ['Suspended', 'Suspended'], ['Rejected', 'Rejected'], ['flagged', 'Flagged']].map(function (t) {
+    return Promise.all([get('/clients' + (f === 'flagged' ? '?flagged=true' : f ? '?status=' + f : '')), f === 'Pending' ? null : get('/clients?status=Pending')]).then(function (res) {
+      var rows = res[0], waiting = res[1] ? res[1].length : rows.length;
+      view.innerHTML = '<h1>Clients</h1><div class="tabs">' + [['', 'All'], ['Pending', 'Waiting for approval' + (waiting ? ' (' + waiting + ')' : '')], ['Approved', 'Approved'], ['Suspended', 'Suspended'], ['Rejected', 'Rejected'], ['flagged', 'Flagged']].map(function (t) {
         return '<button data-f="' + t[0] + '"' + (t[0] === f ? ' class="on"' : '') + '>' + t[1] + '</button>';
       }).join('') + '</div>' +
         '<form id="find" class="row-btns" style="margin-bottom:14px"><input type="search" name="q" placeholder="Find a debtor by reference (WL-…) or phone" style="max-width:360px" aria-label="Find a debtor"><button class="btn ghost">Find</button></form><div id="found"></div>' +
-        (rows.length ? rows.map(clientCard).join('') : '<div class="card"><p class="muted">None.</p></div>');
+        (f === 'Pending' ? '<p class="muted">Call the business, confirm it exists, check the bank account name matches, and confirm the contact person. Nothing is sent for a client until you approve.</p>' : '') +
+        (rows.length ? rows.map(clientCard).join('') : '<div class="card"><p class="muted">' + (f === 'Pending' ? 'No clients waiting.' : 'None.') + '</p></div>');
       CL.$$('[data-f]').forEach(function (b) { b.onclick = function () { history.replaceState(null, '', '?f=' + b.dataset.f + '#clients'); R.clients(); }; });
       CL.$('#find').onsubmit = function (e) {
         e.preventDefault();
@@ -198,7 +223,8 @@
       var ready = queued.filter(function (i) { return i.wa_ready; });
       view.innerHTML = '<h1>Outreach queue — ' + CL.date(q.date) + '</h1>' +
         (q.whatsapp_connected ? '<p class="small muted">WhatsApp is connected: “Send on WhatsApp” sends straight from the portal. A message whose template WhatsApp hasn\'t approved yet can\'t go on WhatsApp: send it by SMS or skip it.</p>' : '<p class="small muted">WhatsApp isn\'t connected yet, so messages can only go by SMS for now.</p>') +
-        (q.contact_window_enforced ? '<div class="banner ' + (q.in_contact_window ? 'ok' : 'warn') + '">' + (q.in_contact_window ? 'Inside the contact window. Send from the Waterline phone, then mark each one.' : 'Outside 8am–7pm WAT Mon–Sat (or a public holiday). Sending is blocked.') + '</div>' : '<p class="muted small">Send each message from the Waterline phone, then mark it sent.</p>') +
+        (q.contact_window_enforced ? '<div class="banner ' + (q.in_contact_window ? 'ok' : 'warn') + '">' + (q.in_contact_window ? 'Inside the contact window.' : 'Outside 8am–7pm WAT Mon–Sat (or a public holiday). Sending is blocked.') + '</div>' : '') +
+        '<p class="muted small">An SMS goes from the Waterline phone (“Open SMS”), so mark it sent afterwards. WhatsApp sends are recorded for you.</p>' +
         '<div class="row-btns" style="margin-bottom:14px"><button class="btn ghost" id="build">Build / refresh today\'s queue</button>' +
         (ready.length ? '<button class="btn wa" id="sendall">Send all ' + ready.length + ' on WhatsApp</button>' : '') + '<span class="small muted" style="align-self:center">' + queued.length + ' to send · ' + done.length + ' done</span></div>' +
         (queued.length ? queued.map(function (i) {
@@ -248,18 +274,12 @@
     });
   };
 
-  R.replies = function () {
-    return get('/replies').then(function (rows) {
-      view.innerHTML = '<h1>Replies (last 14 days)</h1><p class="muted">To log a reply that came in later, find the debtor under Clients → Find.</p><div class="card">' + (rows.length ? rows.map(function (i) {
-        return '<div class="list-item"><b>' + esc(i.debtor_name) + '</b> <span class="small muted">' + esc(i.client_name) + ' · ' + esc(i.reference_code) + ' · ' + CL.datetime(i.replied_at) + '</span><br>' + CL.pill(i.reply_category) + (i.reply_note ? ' ' + esc(i.reply_note) : '') + '</div>';
-      }).join('') : '<p class="muted">No replies logged.</p>') + '</div>';
-    });
-  };
 
-  R.followups = function () {
+  // Payment proofs waiting on the client, and disputes (was "Follow-ups").
+  R.proofs = function () {
     return get('/follow-ups').then(function (f) {
       function list(rows, fn) { return rows.length ? rows.map(fn).join('') : '<p class="muted">None.</p>'; }
-      view.innerHTML = '<h1>Follow-ups</h1>' +
+      view.innerHTML = '<h1>Payment proofs &amp; disputes</h1><p class="muted">Payment proofs debtors sent that clients haven\'t confirmed yet, proofs clients rejected, and disputes that have been open too long. Chase the client or the debtor about each one.</p>' +
         '<div class="card"><h2>Proofs waiting 5+ working days for client confirmation</h2>' + list(f.overdue_confirmations, function (p) {
           return '<div class="list-item">' + esc(p.client_name) + ' · <span class="mono small">' + esc(p.reference_code) + '</span> · ' + naira(p.amount_claimed) + ' · submitted ' + CL.date(p.created_at) + '</div>';
         }) + '</div>' +
@@ -403,63 +423,88 @@
     });
   };
 
-  R.waitlist = function () {
-    return get('/waitlist').then(function (rows) {
-      view.innerHTML = '<h1>Waitlist</h1><p class="muted">Organisations from segments that aren\'t live yet. When you switch a segment on (Segments tab), contact them to sign up.</p>' +
-        '<div class="card table-wrap"><table><thead><tr><th>When</th><th>Segment</th><th>Organisation</th><th>Contact</th><th>Note</th><th>Status</th></tr></thead><tbody>' +
-        (rows.length ? rows.map(function (w) {
-          return '<tr data-w="' + w.id + '"><td class="small nowrap">' + CL.date(w.created_at) + '</td><td class="small">' + esc(SEG_NAMES[w.segment] || w.segment) + '</td>' +
-            '<td>' + esc(w.business_name) + '<div class="tiny muted">' + esc(w.business_type || '') + '</div></td>' +
-            '<td class="small">' + esc(w.contact_name) + '<br><a href="mailto:' + esc(w.email) + '">' + esc(w.email) + '</a>' + (w.phone ? '<br>' + esc(w.phone) : '') + '</td>' +
-            '<td class="small">' + esc(w.note || '') + '</td><td><select data-ws style="min-height:34px" aria-label="Status">' + ['New', 'Contacted', 'Invited'].map(function (x) {
-              return '<option' + (x === w.status ? ' selected' : '') + '>' + x + '</option>';
-            }).join('') + '</select></td></tr>';
-        }).join('') : '<tr><td colspan="6" class="muted">Nobody yet.</td></tr>') + '</tbody></table></div>';
+  /* ------------------------------------------------------------ leads: prospects + waitlist in one pipeline */
+  var P_STATUS_CLASS = { New: '', Contacted: 'blue', Replied: 'amber', Interested: 'green', 'Signed up': 'green', 'Not interested': '', 'Do not contact': 'red', Invited: 'green' };
+  var FIT_CLASS = { High: 'green', Medium: 'amber', Low: '' };
+  var W_STATUSES = ['New', 'Contacted', 'Invited'];
+  var WAITLIST = 'waitlist';  // the list filter value for website waitlist sign-ups
+  function ppill(s) { return '<span class="pill ' + (P_STATUS_CLASS[s] || '') + '">' + esc(s) + '</span>'; }
+
+  // Prospects (organisations we found) and waitlist sign-ups (organisations that came to us from a
+  // segment that isn't live yet), newest first, filtered by status and list.
+  R.leads = function () {
+    var st = CL.param('pst') || '', list = CL.param('plist') || '', sort = CL.param('psort') || '';
+    var wantProspects = list !== WAITLIST && st !== 'Invited';
+    var wantWaitlist = !list || list === WAITLIST;
+    var qs = [st ? 'status=' + encodeURIComponent(st) : '', list && list !== WAITLIST ? 'list_id=' + encodeURIComponent(list) : '', sort ? 'sort=' + encodeURIComponent(sort) : ''].filter(Boolean).join('&');
+    return Promise.all([
+      get(wantProspects ? '/prospects?' + qs : '/prospects?status=__none__'),  // lists and statuses either way
+      wantWaitlist ? get('/waitlist') : Promise.resolve([])
+    ]).then(function (res) {
+      var d = res[0], lists = {};
+      d.lists.forEach(function (l) { lists[l.id] = l; });
+      var rows = d.prospects.map(function (p) { return { kind: 'prospect', at: p.created_at, status: p.status, p: p }; });
+      res[1].forEach(function (w) { if (!st || w.status === st) rows.push({ kind: 'waitlist', at: w.created_at, status: w.status, w: w }); });
+      if (sort !== 'fit') rows.sort(function (a, b) { return String(b.at || '').localeCompare(String(a.at || '')); });
+      else rows.sort(function (a, b) { return (a.kind === 'waitlist') - (b.kind === 'waitlist'); });  // prospects come back fit-ordered; sign-ups after
+      var counts = {}; rows.forEach(function (r) { counts[r.status] = (counts[r.status] || 0) + 1; });
+      var statuses = d.statuses.slice(); if (wantWaitlist) statuses.push('Invited');
+      var cur = lists[list];
+      view.innerHTML = '<div class="bar-in" style="min-height:0;margin-bottom:12px"><h1 style="margin:0">Leads</h1><div class="row-btns"><button class="btn sm ghost" id="pdig">Send today\'s digest</button><a class="btn sm" href="#prospects/new">Add prospect</a></div></div><div id="pdigm"></div>' +
+        '<p class="muted small">Organisations we\'d like as clients: prospects we found (schools, estates and others) and waitlist sign-ups from segments that aren\'t live yet. ' +
+        'Email and WhatsApp to prospects both go out from the portal: email with replies to the Collections inbox, WhatsApp as an approved template (or typed text within 24 hours of their last WhatsApp message). Every message carries our company details and a way to opt out. ' +
+        'When you switch a segment on (Settings → Segments), contact its waitlist sign-ups to sign up.</p>' +
+        '<div class="row-btns" style="margin-bottom:10px"><select id="plist" aria-label="List" style="max-width:360px;min-height:36px"><option value="">All leads</option>' +
+        '<option value="' + WAITLIST + '"' + (list === WAITLIST ? ' selected' : '') + '>Waitlist sign-ups (from the website)</option>' +
+        '<option value="none"' + (list === 'none' ? ' selected' : '') + '>No list (added by hand)</option>' +
+        d.lists.map(function (l) { return '<option value="' + esc(l.id) + '"' + (l.id === list ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('') + '</select>' +
+        '<select id="psort" aria-label="Sort" style="max-width:220px;min-height:36px"><option value="">Newest first</option><option value="fit"' + (sort === 'fit' ? ' selected' : '') + '>Best fit first</option></select></div>' +
+        (cur && cur.description ? '<details class="card" style="padding:12px 16px"><summary class="small"><b>About this list</b></summary><p class="small" style="margin:8px 0 0">' + esc(cur.description) + '</p></details>' : '') +
+        '<div class="tabs">' + [''].concat(statuses).map(function (x) {
+          return '<button data-pst="' + esc(x) + '"' + (x === st ? ' class="on"' : '') + '>' + esc(x || 'All') + (x && !st && counts[x] ? ' (' + counts[x] + ')' : '') + '</button>';
+        }).join('') + '</div>' +
+        '<div class="card table-wrap"><table><thead><tr><th>Organisation</th><th>Fit</th><th>Contact</th><th>Reach</th><th>Status</th><th>Last contact</th></tr></thead><tbody>' +
+        (rows.length ? rows.map(function (r) { return r.kind === 'prospect' ? prospectRow(r.p, lists) : waitlistRow(r.w); }).join('')
+          : '<tr><td colspan="6" class="muted">No leads here.</td></tr>') + '</tbody></table></div>';
+      var go = function (k, v) { var u = new URLSearchParams(location.search); v ? u.set(k, v) : u.delete(k); history.replaceState(null, '', '?' + u.toString() + location.hash); R.leads(); };
+      CL.$('#pdig').onclick = sendDigest;
+      CL.$('#plist').onchange = function () { go('plist', this.value); };
+      CL.$('#psort').onchange = function () { go('psort', this.value); };
+      CL.$$('[data-pst]').forEach(function (b) { b.onclick = function () { go('pst', b.dataset.pst); }; });
       CL.$$('[data-ws]').forEach(function (sel) {
         sel.onchange = function () { post('/waitlist/' + sel.closest('[data-w]').dataset.w + '/status', { status: sel.value }).then(function () { CL.toast('Saved'); }).catch(fail); };
       });
     });
   };
 
-  /* ------------------------------------------------------------ prospects: Waterline's own sales outreach */
-  var P_STATUS_CLASS = { New: '', Contacted: 'blue', Replied: 'amber', Interested: 'green', 'Signed up': 'green', 'Not interested': '', 'Do not contact': 'red' };
-  var FIT_CLASS = { High: 'green', Medium: 'amber', Low: '' };
-  function ppill(s) { return '<span class="pill ' + (P_STATUS_CLASS[s] || '') + '">' + esc(s) + '</span>'; }
+  function prospectRow(p, lists) {
+    var source = p.list_id && lists[p.list_id] ? lists[p.list_id].name : 'No list';
+    return '<tr><td><a href="#prospects/' + p.id + '"><b>' + esc(p.org_name) + '</b></a><div class="tiny muted">' + esc(SEG_NAMES[p.segment] || p.segment) + (p.city ? ' · ' + esc(p.city) : '') + ' · added ' + CL.date(p.created_at) + '</div>' +
+      '<div class="tiny muted">Prospect · ' + esc(source) + '</div></td>' +
+      '<td>' + (p.fit ? '<span class="pill ' + FIT_CLASS[p.fit] + '">' + esc(p.fit) + '</span>' : '') + '</td>' +
+      '<td class="small">' + (p.contact_name ? esc(p.contact_name) + (p.contact_role ? '<div class="tiny muted">' + esc(p.contact_role) + '</div>' : '') + (p.contact_confirmed ? '' : '<div class="tiny muted">not confirmed</div>') : '<span class="muted">—</span>') + '</td>' +
+      '<td class="small">' + [p.email ? 'Email' : '', p.whatsapp ? 'WhatsApp' : ''].filter(Boolean).join(' · ') + (!p.email && !p.whatsapp ? '<span class="muted">' + (p.address ? 'Visit / post' : 'Find a contact') + '</span>' : '') + '</td>' +
+      '<td>' + ppill(p.status) + (p.unanswered ? '<div class="tiny muted">' + p.unanswered + ' unanswered</div>' : '') + '</td>' +
+      '<td class="small nowrap">' + (p.last_contacted_at ? CL.date(p.last_contacted_at) : '<span class="muted">Never</span>') + (p.next_follow_up ? '<div class="tiny muted">follow up ' + CL.date(p.next_follow_up) + '</div>' : '') + '</td></tr>';
+  }
+
+  function waitlistRow(w) {
+    return '<tr data-w="' + w.id + '"><td><b>' + esc(w.business_name) + '</b><div class="tiny muted">' + esc(SEG_NAMES[w.segment] || w.segment) + (w.business_type ? ' · ' + esc(w.business_type) : '') + ' · signed up ' + CL.date(w.created_at) + '</div>' +
+      '<div class="tiny muted">Waitlist sign-up</div>' + (w.note ? '<div class="small">' + esc(w.note) + '</div>' : '') + '</td><td></td>' +
+      '<td class="small">' + esc(w.contact_name) + '<br><a href="mailto:' + esc(w.email) + '">' + esc(w.email) + '</a>' + (w.phone ? '<br>' + esc(w.phone) : '') + '</td>' +
+      '<td class="small">Email' + (w.phone ? ' · Phone' : '') + '</td>' +
+      '<td><select data-ws style="min-height:34px" aria-label="Status of ' + esc(w.business_name) + '">' + W_STATUSES.map(function (x) {
+        return '<option' + (x === w.status ? ' selected' : '') + '>' + x + '</option>';
+      }).join('') + '</select></td><td class="small"><span class="muted">—</span></td></tr>';
+  }
 
   R.prospects = function () {
     var id = (location.hash.split('/')[1] || '');
     if (id === 'new') return prospectForm(null);
     if (id && location.hash.split('/')[2] === 'letter') return proposalLetter(id);
     if (id) return prospectDetail(id);
-    var st = CL.param('pst') || '', list = CL.param('plist') || '', sort = CL.param('psort') || '';
-    var qs = [st ? 'status=' + encodeURIComponent(st) : '', list ? 'list_id=' + encodeURIComponent(list) : '', sort ? 'sort=' + encodeURIComponent(sort) : ''].filter(Boolean).join('&');
-    return get('/prospects?' + qs).then(function (d) {
-      var counts = {}; d.prospects.forEach(function (p) { counts[p.status] = (counts[p.status] || 0) + 1; });
-      var cur = d.lists.filter(function (l) { return l.id === list; })[0];
-      view.innerHTML = '<div class="bar-in" style="min-height:0;margin-bottom:12px"><h1 style="margin:0">Prospects</h1><div class="row-btns"><button class="btn sm ghost" id="pdig">Send today\'s digest</button><a class="btn sm" href="#prospects/new">Add prospect</a></div></div><div id="pdigm"></div>' +
-        '<p class="muted small">Schools, estates and other organisations we\'d like as clients. Email and WhatsApp both go out from the portal: email with replies to the Collections inbox, WhatsApp as an approved template (or typed text within 24 hours of their last WhatsApp message). Every message carries our company details and a way to opt out.</p>' +
-        '<div class="row-btns" style="margin-bottom:10px"><select id="plist" aria-label="List" style="max-width:360px;min-height:36px"><option value="">All lists</option><option value="none"' + (list === 'none' ? ' selected' : '') + '>No list (added by hand)</option>' +
-        d.lists.map(function (l) { return '<option value="' + esc(l.id) + '"' + (l.id === list ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('') + '</select>' +
-        '<select id="psort" aria-label="Sort" style="max-width:220px;min-height:36px"><option value="">Newest first</option><option value="fit"' + (sort === 'fit' ? ' selected' : '') + '>Best fit first</option></select></div>' +
-        (cur && cur.description ? '<details class="card" style="padding:12px 16px"><summary class="small"><b>About this list</b></summary><p class="small" style="margin:8px 0 0">' + esc(cur.description) + '</p></details>' : '') +
-        '<div class="tabs">' + [''].concat(d.statuses).map(function (x) {
-          return '<button data-pst="' + esc(x) + '"' + (x === st ? ' class="on"' : '') + '>' + esc(x || 'All') + (x && !st && counts[x] ? ' (' + counts[x] + ')' : '') + '</button>';
-        }).join('') + '</div>' +
-        '<div class="card table-wrap"><table><thead><tr><th>Organisation</th><th>Fit</th><th>Contact</th><th>Reach</th><th>Status</th><th>Last contact</th></tr></thead><tbody>' +
-        (d.prospects.length ? d.prospects.map(function (p) {
-          return '<tr><td><a href="#prospects/' + p.id + '"><b>' + esc(p.org_name) + '</b></a><div class="tiny muted">' + esc(SEG_NAMES[p.segment] || p.segment) + (p.city ? ' · ' + esc(p.city) : '') + ' · added ' + CL.date(p.created_at) + '</div></td>' +
-            '<td>' + (p.fit ? '<span class="pill ' + FIT_CLASS[p.fit] + '">' + esc(p.fit) + '</span>' : '') + '</td>' +
-            '<td class="small">' + (p.contact_name ? esc(p.contact_name) + (p.contact_role ? '<div class="tiny muted">' + esc(p.contact_role) + '</div>' : '') + (p.contact_confirmed ? '' : '<div class="tiny muted">not confirmed</div>') : '<span class="muted">—</span>') + '</td>' +
-            '<td class="small">' + [p.email ? 'Email' : '', p.whatsapp ? 'WhatsApp' : ''].filter(Boolean).join(' · ') + (!p.email && !p.whatsapp ? '<span class="muted">' + (p.address ? 'Visit / post' : 'Find a contact') + '</span>' : '') + '</td>' +
-            '<td>' + ppill(p.status) + (p.unanswered ? '<div class="tiny muted">' + p.unanswered + ' unanswered</div>' : '') + '</td>' +
-            '<td class="small nowrap">' + (p.last_contacted_at ? CL.date(p.last_contacted_at) : '<span class="muted">Never</span>') + (p.next_follow_up ? '<div class="tiny muted">follow up ' + CL.date(p.next_follow_up) + '</div>' : '') + '</td></tr>';
-        }).join('') : '<tr><td colspan="6" class="muted">No prospects here.</td></tr>') + '</tbody></table></div>';
-      var go = function (k, v) { var u = new URLSearchParams(location.search); v ? u.set(k, v) : u.delete(k); history.replaceState(null, '', '?' + u.toString() + location.hash); R.prospects(); };
-      CL.$('#pdig').onclick = sendDigest;
-      CL.$('#plist').onchange = function () { go('plist', this.value); };
-      CL.$('#psort').onchange = function () { go('psort', this.value); };
-      CL.$$('[data-pst]').forEach(function (b) { b.onclick = function () { go('pst', b.dataset.pst); }; });
-    });
+    history.replaceState(null, '', location.pathname + location.search + '#leads');  // the old list address
+    return R.leads();
   };
 
   // Daily leads digest: today's New prospects to the team numbers in Config, on WhatsApp.
@@ -480,7 +525,7 @@
         btn.disabled = false;
         show(r.failed.length ? 'bad' : 'ok', 'Digest of ' + r.leads + ' prospect(s) sent to ' + r.sent.length + ' number(s)' +
           (r.skipped.length ? ', ' + r.skipped.length + ' already had it today' : '') +
-          (r.failed.length ? '. Not sent: ' + r.failed.map(function (f) { return esc(f.to) + ' (' + esc(f.error) + ')'; }).join('; ') : '') + '. See <a href="#outbox">Outbox</a>.');
+          (r.failed.length ? '. Not sent: ' + r.failed.map(function (f) { return esc(f.to) + ' (' + esc(f.error) + ')'; }).join('; ') : '') + '. See Inbox → <a href="#outbox">Sent log</a>.');
       });
     }).catch(function (err) { btn.disabled = false; show('bad', esc(err.message)); });
   }
@@ -585,7 +630,7 @@
 
   function prospectForm() {
     return get('/prospects?status=__none__').then(function (d) {
-      view.innerHTML = '<p><a href="#prospects">← Prospects</a></p><h1>Add prospect</h1>' +
+      view.innerHTML = '<p><a href="#leads">← Leads</a></p><h1>Add prospect</h1>' +
         '<form class="card" id="pf"><p class="small muted" style="margin-top:0">Only an organisation\'s official, published contacts. No personal emails or numbers.</p>' +
         '<div class="field"><label for="pf-list">List</label><select id="pf-list"><option value="">No list</option>' + d.lists.map(function (l) { return '<option value="' + esc(l.id) + '">' + esc(l.name) + '</option>'; }).join('') + '</select></div>' +
         prospectFields(null, d.statuses) + '<div id="pf-msg"></div><button class="btn">Add prospect</button></form>';
@@ -601,7 +646,7 @@
     return Promise.all([get('/prospects/' + id), get('/prospects?status=__none__')]).then(function (res) {
       var d = res[0], p = d.prospect, dr = d.drafts, statuses = res[1].statuses;
       var tpl = 'intro', channel = p.email ? 'Email' : 'WhatsApp';
-      view.innerHTML = '<div class="bar-in" style="min-height:0"><a href="#prospects">← Prospects</a><a class="btn sm ghost" href="#prospects/' + esc(id) + '/letter">Proposal letter</a></div>' +
+      view.innerHTML = '<div class="bar-in" style="min-height:0"><a href="#leads">← Leads</a><a class="btn sm ghost" href="#prospects/' + esc(id) + '/letter">Proposal letter</a></div>' +
         '<h1 style="margin-bottom:4px">' + esc(p.org_name) + '</h1><p class="muted" style="margin-top:0">' + esc(p.org_type || SEG_NAMES[p.segment] || '') + (p.city ? ' · ' + esc(p.city) : '') + ' · ' + ppill(p.status) +
         (p.fit ? ' <span class="pill ' + FIT_CLASS[p.fit] + '">' + esc(p.fit) + ' fit</span>' : '') + '</p>' +
         '<div class="card"><h2>Reach them</h2>' +
@@ -679,7 +724,7 @@
       };
       if (CL.$('#pdel')) CL.$('#pdel').onclick = function () {
         if (!confirm('Delete ' + p.org_name + ' and its history for good? To just stop contact, set the status to "Do not contact".')) return;
-        del('/prospects/' + id).then(function () { location.hash = '#prospects'; }).catch(fail);
+        del('/prospects/' + id).then(function () { location.hash = '#leads'; }).catch(fail);
       };
     });
   }
@@ -855,7 +900,7 @@
 
   var CFG_HINTS = {
     facebook_posts_need_approval: 'true: Ops send Facebook posts to an Admin for approval. false: Ops publish directly. Admins can always publish.',
-    leads_digest_recipients: 'Team WhatsApp numbers that get the daily leads digest (Prospects → Send today\'s digest). The digest is never sent to any other number. Example: ["+2348031234567"], or just the numbers, one per line. While on Meta\'s test number, each must also be on its allowed list.'
+    leads_digest_recipients: 'Team WhatsApp numbers that get the daily leads digest (Leads → Send today\'s digest). The digest is never sent to any other number. Example: ["+2348031234567"], or just the numbers, one per line. While on Meta\'s test number, each must also be on its allowed list.'
   };
 
   R.config = function () {
@@ -917,29 +962,39 @@
   }
   var AUTO = { opted_out: 'Opted out automatically (they replied STOP)', do_not_contact: 'Marked Do not contact (they replied no thanks)', auto_reply: 'Automatic reply' };
 
+  // One Inbox for every conversation: what people sent us and what we sent them (email, WhatsApp,
+  // and outreach marked sent by hand), plus the full sent log and replies logged by hand.
+  var INBOX_TABS = [['needs_reply', 'Needs reply'], ['everyone', 'All conversations'], ['unmatched', 'Not matched'], ['sent', 'Sent log'], ['logged', 'Logged replies']];
   R.inbox = function () {
     var parts = location.hash.split('/'), selType = parts[1], selId = parts[2];
-    return get('/inbox?view=' + INBOX_VIEW).then(function (d) {
+    if (selId && (INBOX_VIEW === 'sent' || INBOX_VIEW === 'logged')) INBOX_VIEW = 'everyone';
+    var listView = INBOX_VIEW === 'sent' || INBOX_VIEW === 'logged' ? 'needs_reply' : INBOX_VIEW;  // every list comes with the counts
+    return get('/inbox?view=' + listView).then(function (d) {
       var c = d.counts, banner = '';
-      if (!d.connected) banner = '<div class="banner info">' + (ME.role === 'Admin' ? 'Replies will appear here once the collections mailbox is connected. Set it up under <a href="#channels">Channels</a>.' : 'Replies will appear here once an Admin connects the collections mailbox.') + '</div>';
+      if (!d.connected) banner = '<div class="banner info">' + (ME.role === 'Admin' ? 'Email replies will appear here once the collections mailbox is connected. Set it up under <a href="#channels">Settings → Channels</a>.' : 'Email replies will appear here once an Admin connects the collections mailbox.') + '</div>';
       else if (d.check_error || d.last_error) banner = '<div class="banner warn">Couldn\'t check the mailbox: ' + esc(d.check_error || d.last_error) + '</div>';
+      var count = { needs_reply: ' (' + c.needs_reply + ')', unmatched: ' (' + c.unmatched + ')' };
       view.innerHTML = '<h1>Inbox</h1>' + banner +
         '<div class="row-btns" style="justify-content:space-between;align-items:center;margin-bottom:12px"><div class="tabs" style="margin:0">' +
-        [['needs_reply', 'Needs reply (' + c.needs_reply + ')'], ['unmatched', 'Not matched (' + c.unmatched + ')'], ['all', 'All']].map(function (t) {
-          return '<button data-iv="' + t[0] + '"' + (t[0] === INBOX_VIEW ? ' class="on"' : '') + '>' + t[1] + '</button>';
+        INBOX_TABS.map(function (t) {
+          return '<button data-iv="' + t[0] + '"' + (t[0] === INBOX_VIEW ? ' class="on"' : '') + '>' + t[1] + (count[t[0]] || '') + '</button>';
         }).join('') + '</div><span class="small muted">' + (d.last_check_at ? 'Checked ' + CL.datetime(d.last_check_at) + ' ' : '') +
-        (d.connected ? '<button class="btn sm ghost" id="ibchk">Check mail now</button>' : '') + '</span></div>' +
-        '<div class="ib' + (selId ? ' open' : '') + '"><div class="card ib-list">' + (d.conversations.length ? d.conversations.map(function (v) {
-          var on = v.type === selType && v.id === selId;
-          return '<button class="ib-conv' + (on ? ' on' : '') + '" data-ct="' + esc(v.type) + '" data-ci="' + esc(v.id) + '"><b>' + esc(v.name) + (v.unhandled ? '<span class="ib-new" aria-label="needs reply"></span>' : '') + '</b>' +
-            '<span class="small muted">' + esc(v.kind) + (v.client_name ? ' · ' + esc(v.client_name) : '') + ' · ' + CL.datetime(v.received_at) + '</span>' +
-            '<span class="small">' + esc(v.auto_action ? (AUTO[v.auto_action] || v.auto_action) : v.preview) + '</span></button>';
-        }).join('') : '<p class="muted" style="padding:14px">' + (INBOX_VIEW === 'needs_reply' ? 'Nothing waiting for a reply.' : 'No messages.') + '</p>') + '</div>' +
-        '<div class="ib-thread" id="ibt">' + (selId ? '<p class="muted">Loading…</p>' : '<div class="card"><p class="muted">Pick a conversation to read it and reply.</p></div>') + '</div></div>';
-      CL.$$('[data-iv]').forEach(function (b) { b.onclick = function () { INBOX_VIEW = b.dataset.iv; R.inbox(); }; });
-      CL.$$('[data-ct]').forEach(function (b) { b.onclick = function () { location.hash = '#inbox/' + b.dataset.ct + '/' + b.dataset.ci; }; });
+        (d.connected ? '<button class="btn sm ghost" id="ibchk">Check mail now</button>' : '') + '</span></div><div id="ibv"></div>';
+      CL.$$('[data-iv]').forEach(function (b) {
+        b.onclick = function () { INBOX_VIEW = b.dataset.iv; if (location.hash === '#inbox') R.inbox().catch(fail); else location.hash = '#inbox'; };
+      });
       var chk = CL.$('#ibchk');
       if (chk) chk.onclick = function () { chk.disabled = true; post('/inbox/check').then(function (r) { CL.toast(r.new + ' new'); R.inbox(); }).catch(function (e) { fail(e); chk.disabled = false; }); };
+      if (INBOX_VIEW === 'sent') return sentLog();
+      if (INBOX_VIEW === 'logged') return loggedReplies();
+      CL.$('#ibv').innerHTML = '<div class="ib' + (selId ? ' open' : '') + '"><div class="card ib-list">' + (d.conversations.length ? d.conversations.map(function (v) {
+        var on = v.type === selType && v.id === selId, chan = v.last_channel || v.channel;
+        return '<button class="ib-conv' + (on ? ' on' : '') + '" data-ct="' + esc(v.type) + '" data-ci="' + esc(v.id) + '"><b>' + esc(v.name) + (v.unhandled ? '<span class="ib-new" aria-label="needs reply"></span>' : '') + '</b>' +
+          '<span class="small muted">' + esc(v.kind) + (v.client_name ? ' · ' + esc(v.client_name) : '') + (chan ? ' · ' + esc(chan) : '') + ' · ' + CL.datetime(v.last_at || v.received_at) + '</span>' +
+          '<span class="small">' + (v.last_direction === 'out' ? '<span class="muted">You: </span>' : '') + esc(v.auto_action ? (AUTO[v.auto_action] || v.auto_action) : v.preview) + '</span></button>';
+      }).join('') : '<p class="muted" style="padding:14px">' + (INBOX_VIEW === 'needs_reply' ? 'Nothing waiting for a reply.' : 'No messages.') + '</p>') + '</div>' +
+        '<div class="ib-thread" id="ibt">' + (selId ? '<p class="muted">Loading…</p>' : '<div class="card"><p class="muted">Pick a conversation to see everything sent to and received from that person, on WhatsApp and email, and to reply.</p></div>') + '</div></div>';
+      CL.$$('[data-ct]').forEach(function (b) { b.onclick = function () { location.hash = '#inbox/' + b.dataset.ct + '/' + b.dataset.ci; }; });
       if (selId) loadThread(selType, selId);
     });
   };
@@ -951,7 +1006,12 @@
       var head = '<div class="row-btns" style="align-items:center"><a class="btn sm ghost" href="#inbox">← All</a><h2 style="margin:0">' + esc(p.name) + '</h2>' + CL.pill(p.kind) + '</div>' +
         '<p class="small muted" style="margin:6px 0 0">' + [p.client_name && esc(p.client_name), p.reference_code && '<span class="mono">' + esc(p.reference_code) + '</span>',
           p.balance != null && 'Balance ' + naira(p.balance), p.status && esc(p.status)].filter(Boolean).join(' · ') + '</p>';
-      var msgs = t.messages.map(function (m) {
+      var timeline = t.messages.concat((t.logged_replies || []).map(function (l) { return { direction: 'note', at: l.at, logged: l }; }));
+      timeline.sort(function (a, b) { return String(a.at || '').localeCompare(String(b.at || '')); });
+      var msgs = timeline.map(function (m) {
+        if (m.logged) {
+          return '<div class="ib-b note"><span class="meta">Reply logged by hand · ' + CL.datetime(m.at) + '</span>' + CL.pill(m.logged.category) + (m.logged.note ? ' ' + esc(m.logged.note) : '') + '</div>';
+        }
         var q = m.direction === 'in' ? splitQuoted(m.body) : [m.body, ''];
         var who = m.direction === 'in' ? esc(m.from || '') : (m.by ? esc(m.by) : 'Waterline');
         var status = m.direction !== 'out' || !m.status ? ''
@@ -974,13 +1034,16 @@
         return rp.whatsapp_until ? 'WhatsApp chat open until ' + CL.datetime(rp.whatsapp_until) + '. After that, WhatsApp only allows approved templates.'
           : 'Their last WhatsApp message was more than 24 hours ago, so WhatsApp won\'t accept a typed reply.' + (rp.email ? ' Reply by email instead.' : '');
       }
+      var open = p.type === 'account' ? '<a class="btn ghost" href="#clients">Find account</a>' : p.type === 'prospect' ? '<a class="btn ghost" href="#prospects/' + esc(p.id) + '">Open prospect</a>' : '';
       var compose = p.opted_out ? '<div class="banner warn">' + (p.type === 'prospect' ? 'This organisation asked not to be contacted.' : 'This person asked us to stop messaging them.') + '</div>'
         : canReply ? '<form id="ibr">' + (chans.length > 1 ? '<div class="tabs" id="ibch">' + chans.map(function (c) { return '<button type="button" data-ch="' + c + '"' + (c === chan ? ' class="on"' : '') + '>' + c + '</button>'; }).join('') + '</div>' : '') +
           '<div class="field"><label for="ibbody" id="iblbl">Reply by ' + (chan === 'WhatsApp' ? 'WhatsApp' : 'email') + '</label><textarea id="ibbody" name="body" required maxlength="6000" placeholder="Write your reply…"></textarea>' +
           '<p class="hint" id="ibwa"' + (chan === 'WhatsApp' ? '' : ' hidden') + '>' + waHint() + '</p>' +
           (p.type === 'account' ? '<p class="hint">Checked for wording before it sends. Replies to people who wrote in don\'t count toward outreach limits.</p>' : '') + '</div>' +
           '<div id="ibm"></div><div class="row-btns"><button class="btn" id="ibsend">' + (chan === 'WhatsApp' ? 'Send on WhatsApp' : 'Send email') + '</button><button type="button" class="btn ghost" id="ibdone">Mark done without replying</button>' +
-          (p.type === 'account' ? '<a class="btn ghost" href="#clients">Find account</a>' : p.type === 'prospect' ? '<a class="btn ghost" href="#prospects/' + esc(p.id) + '">Open prospect</a>' : '') + '</div></form>' : '';
+          open + '</div></form>'
+        : '<p class="small muted">' + (p.type === 'prospect' ? 'They haven\'t written back yet. Send a new message from the prospect\'s page.' : p.type === 'account' ? 'They haven\'t written back yet. New messages to debtors go out through the Outreach queue.' : 'Nothing to reply to yet.') + '</p>' +
+          (open ? '<div class="row-btns">' + open + '</div>' : '');
       box.innerHTML = '<div class="card">' + head + '<div class="ib-msgs">' + (msgs || '<p class="muted">No messages yet.</p>') + '</div>' + compose + '</div>';
       var f = CL.$('#ibr');
       if (f) {
@@ -1005,8 +1068,9 @@
     }).catch(function (e) { box.innerHTML = '<div class="banner bad">' + esc(e.message) + '</div>'; });
   }
 
+  // Inbox → Sent log (was the Outbox): every message sent, newest first.
   var OUTBOX_FILTER = '';
-  R.outbox = function () {
+  function sentLog() {
     var q = OUTBOX_FILTER === 'failed' ? '?failed=true' : OUTBOX_FILTER ? '?channel=' + OUTBOX_FILTER : '';
     return get('/outbox' + q).then(function (rows) {
       function st(r) {
@@ -1014,18 +1078,28 @@
         if (cls === undefined) cls = 'red';
         return '<span class="pill ' + cls + '"' + (r.error ? ' title="' + esc(r.error) + '"' : '') + '>' + esc(r.status === 'Logged' ? 'Not sent' : r.status) + '</span>';
       }
-      view.innerHTML = '<h1>Outbox</h1><p class="muted">Everything sent from the portal. WhatsApp messages sent from the portal show Sent, Delivered or Read. Ones sent by hand from the phone show “Marked sent”.</p>' +
-        '<div class="tabs">' + [['', 'All'], ['Email', 'Email'], ['WhatsApp', 'WhatsApp'], ['failed', 'Failed or not sent']].map(function (t) {
+      CL.$('#ibv').innerHTML = '<p class="muted">Everything sent from the portal. WhatsApp messages sent from the portal show Sent, Delivered or Read. SMS sent from the Waterline phone and then marked sent show “Marked sent”. Click a name to open the conversation.</p>' +
+        '<div class="tabs">' + [['', 'All'], ['Email', 'Email'], ['WhatsApp', 'WhatsApp'], ['SMS', 'SMS'], ['failed', 'Failed or not sent']].map(function (t) {
           return '<button data-of="' + t[0] + '"' + (t[0] === OUTBOX_FILTER ? ' class="on"' : '') + '>' + t[1] + '</button>';
         }).join('') + '</div>' +
         '<div class="card table-wrap"><table><thead><tr><th>When</th><th>Channel</th><th>To</th><th>What</th><th>By</th><th>Status</th></tr></thead><tbody>' +
         (rows.length ? rows.map(function (r) {
-          return '<tr><td class="small nowrap">' + CL.datetime(r.at) + '</td><td class="small">' + esc(r.channel) + '</td><td class="small">' + esc(r.to) + (r.client_name ? '<br><span class="muted">' + esc(r.client_name) + '</span>' : '') + '</td>' +
+          var to = r.party_type && r.party_id ? '<a href="#inbox/' + esc(r.party_type) + '/' + esc(r.party_id) + '">' + esc(r.to) + '</a>' : esc(r.to);
+          return '<tr><td class="small nowrap">' + CL.datetime(r.at) + '</td><td class="small">' + esc(r.channel) + '</td><td class="small">' + to + (r.client_name ? '<br><span class="muted">' + esc(r.client_name) + '</span>' : '') + '</td>' +
             '<td class="small">' + esc(r.what || '') + '</td><td class="small">' + esc(r.by || '') + '</td><td>' + st(r) + (r.error ? '<div class="tiny muted" style="max-width:260px">' + esc(r.error) + '</div>' : '') + '</td></tr>';
         }).join('') : '<tr><td colspan="6" class="muted">Nothing here.</td></tr>') + '</tbody></table></div>';
-      CL.$$('[data-of]').forEach(function (b) { b.onclick = function () { OUTBOX_FILTER = b.dataset.of; R.outbox(); }; });
+      CL.$$('[data-of]').forEach(function (b) { b.onclick = function () { OUTBOX_FILTER = b.dataset.of; sentLog().catch(fail); }; });
     });
-  };
+  }
+
+  // Inbox → Logged replies (was Replies): answers ops logged by hand against an outreach message.
+  function loggedReplies() {
+    return get('/replies').then(function (rows) {
+      CL.$('#ibv').innerHTML = '<p class="muted">Replies logged in the last 14 days, for example an answer to an SMS or a phone call. To log one, use “Log reply” in the Outreach queue, or find the debtor under Collection → Clients → Find.</p><div class="card">' + (rows.length ? rows.map(function (i) {
+        return '<div class="list-item"><a href="#inbox/account/' + esc(i.account_id) + '"><b>' + esc(i.debtor_name) + '</b></a> <span class="small muted">' + esc(i.client_name) + ' · ' + esc(i.reference_code) + ' · ' + CL.datetime(i.replied_at) + '</span><br>' + CL.pill(i.reply_category) + (i.reply_note ? ' ' + esc(i.reply_note) : '') + '</div>';
+      }).join('') : '<p class="muted">No replies logged.</p>') + '</div>';
+    });
+  }
 
   R.channels = function () {
     if (ME.role !== 'Admin') { view.innerHTML = '<div class="banner info">Only Waterline Admin can manage channels.</div>'; return Promise.resolve(); }
@@ -1302,6 +1376,11 @@
   };
 
   function route() {
+    var moved = MOVED[tab()];
+    if (moved) {
+      if (moved[2]) INBOX_VIEW = moved[2];
+      history.replaceState(null, '', location.pathname + (moved[1] ? '?' + moved[1] : '') + '#' + moved[0]);
+    }
     shell();
     view.innerHTML = '<p class="muted">Loading…</p>';
     (R[tab()] || R.overview)().catch(function (e) { if (e.status !== 401) view.innerHTML = '<div class="banner bad">' + esc(e.message) + '</div>'; });
