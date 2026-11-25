@@ -273,6 +273,39 @@ days ahead (Lagos time).
   Images can't be checked; the tab tells ops to check them.
 - Every step is in the audit log (`facebook.post_*`, `channel.facebook_saved`).
 
+## Draft with AI (ops, optional)
+
+A **Draft with AI** button writes a first draft into the box ops already
+edit. It's on a prospect's message box (Email, and WhatsApp while their
+24-hour window is open, since outside that the template wording is fixed).
+With **Attach the document pack** ticked, it drafts a cover note for the pack.
+It's also on the Facebook composer: **Shout-out to a client**, which drafts a
+thank-you post about an approved client. Code: `app/collections/ai_drafts.py`
+and `api/ops_ai.py`; UI in `assets/ops.js`.
+
+- **A person sends, never the AI.** The endpoints only return text. After a
+  draft, Send / Publish / Send for approval stay off until the operator
+  changes the text. The normal send endpoints then apply every usual rule
+  and add the footer as always.
+- **What the model sees**: only fields already on the record, which are the
+  organisation name, city, segment and (for prospects) "why they fit". It
+  never sees contact names, emails, phones, notes, history or anything about
+  debtors. A fixed system prompt (`ai_drafts.SYSTEM_PROMPT`) sets Waterline's
+  conduct rules: no threats, no shaming, no debtor names, and the footer is
+  ours and stays.
+- **Output check**: a draft with enforcement, threat or "tell others"
+  wording, or the name or phone number of anyone in our debtor records
+  (`facebook.check_safe`), is refused and not shown.
+- **Model**: the blog's OpenRouter client and free fallback chain
+  (`OPENROUTER_API_KEY`, `OPENROUTER_WRITER_MODEL`), 45 s per model. There is
+  no paid provider. If the key isn't set in the server `.env`, or every free
+  model fails, ops see a clear error and the box is left unchanged.
+- **Logged**: each draft is `ai.drafted` (or `ai.draft_refused`) in the
+  audit log with the record, kind and model, but not the text. Sends and
+  posts that started from a draft carry `"ai_assisted": true` in
+  `prospect.emailed`, `prospect.whatsapp_sent` and `facebook.post_created` /
+  `facebook.post_edited`.
+
 ## Inbox and Channels (ops)
 
 - **Channels** (Admin only): enter the collections mailbox login

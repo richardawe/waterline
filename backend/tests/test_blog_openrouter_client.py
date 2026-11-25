@@ -115,3 +115,12 @@ def test_default_chain_ends_in_the_free_router():
     otherwise the chain has the same single-point-of-failure it replaced."""
     assert Settings().openrouter_writer_models[-1] == "openrouter/free"
     assert Settings().openrouter_qa_models[-1] == "openrouter/free"
+
+
+def test_timeout_defaults_to_120s_and_can_be_shortened():
+    """The blog keeps its long per-model timeout; the ops console's "Draft
+    with AI" asks for a shorter one so an operator isn't left waiting."""
+    with patch.object(openrouter_client.httpx, "post", return_value=_response(200)) as mock_post:
+        chat_completion_with_fallback(["a:free"], "sys", "user")
+        chat_completion_with_fallback(["a:free"], "sys", "user", timeout=45)
+    assert [c.kwargs["timeout"] for c in mock_post.call_args_list] == [120, 45]

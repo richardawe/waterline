@@ -1103,6 +1103,7 @@ class ProspectEmailIn(BaseModel):
     template_key: str = "custom"
     attach_pack: bool = False  # the document pack as a PDF attachment
     include_link: bool = False  # a line with the organisation's pack link
+    ai_assisted: bool = False  # the text started as a "Draft with AI" draft (then edited by ops)
 
 
 @router.post("/prospects/{prospect_id}/email")
@@ -1112,7 +1113,8 @@ def email_prospect(prospect_id: str, body: ProspectEmailIn, ctx: OpsContext = De
                           key=body.template_key[:20], ops_user_id=ctx.user.id, attach_pack=body.attach_pack,
                           include_link=body.include_link)
     audit.record(db, ctx.actor, "prospect.emailed", "Prospect", p.id,
-                 after={"subject": touch.subject, "pack_attached": body.attach_pack, "pack_link": body.include_link})
+                 after={"subject": touch.subject, "pack_attached": body.attach_pack, "pack_link": body.include_link,
+                        "ai_assisted": body.ai_assisted})
     db.commit()
     return {"touch_id": touch.id, "status": p.status}
 
@@ -1122,6 +1124,7 @@ class ProspectWhatsAppIn(BaseModel):
     template_key: str = "custom"
     attach_pack: bool = False  # outside the 24-hour window: the approved document-pack template
     include_link: bool = False  # only inside the window (typed text)
+    ai_assisted: bool = False  # the typed text started as a "Draft with AI" draft
 
 
 @router.post("/prospects/{prospect_id}/whatsapp")
@@ -1135,7 +1138,8 @@ def prospect_whatsapp(prospect_id: str, body: ProspectWhatsAppIn, ctx: OpsContex
                           include_link=body.include_link)
     audit.record(db, ctx.actor, "prospect.whatsapp_sent", "Prospect", p.id,
                  after={"touch": touch.id, "wa_message": touch.wa_message_id, "template": touch.template_key,
-                        "pack_attached": body.attach_pack, "pack_link": body.include_link})
+                        "pack_attached": body.attach_pack, "pack_link": body.include_link,
+                        "ai_assisted": body.ai_assisted})
     db.commit()
     return {"touch_id": touch.id, "status": p.status}
 
