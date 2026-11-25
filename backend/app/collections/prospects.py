@@ -8,6 +8,15 @@ window) must be one of our approved MARKETING templates,
 wl_prospect_<school|estate>_<intro|follow_up>_v1, built from TEMPLATES below
 plus the footer. Typed (custom) text is only allowed while the window is open.
 
+The organisation's sales document pack (sales_docs) can go with a message:
+- Email: attached as a PDF, and/or a line with the personal pack link.
+- WhatsApp, first contact (outside the window): the pack template,
+  wl_prospect_<segment>_pack_v1, whose header is the PDF (uploaded for each
+  send; the media id goes in the header). Its wording is fixed, so no link.
+- WhatsApp inside the window: the typed text, with the link added and/or
+  as the caption of the PDF.
+Either way it's noted on the touch in History.
+
 Conduct rules, enforced here rather than left to habit:
 - Every message ends with who we are (company name and RC number) and how
   to opt out; ops can edit the body but not remove that footer.
@@ -135,10 +144,13 @@ def footer(db: Session, channel: str) -> str:
 def drafts(db: Session, p: Prospect, sender_name: str) -> dict:
     """Ready-to-edit wording for each template and channel (footer shown separately)."""
     f = _fields(db, p, sender_name)
-    return {
+    out = {
         key: {"subject": t["subject"].format(**f), "email": t["email"].format(**f), "whatsapp": t["whatsapp"].format(**f)}
         for key, t in TEMPLATES.items()
     } | {"footer": {"email": footer(db, "Email"), "whatsapp": footer(db, "WhatsApp")}}
+    if p.segment in WA_SEGMENTS:  # the document-pack template's fixed wording, as it will read
+        out[PACK_KEY] = {"whatsapp": PACK_WHATSAPP.format(**f)}
+    return out
 
 
 # ---------------------------------------------------------------- rules
@@ -208,12 +220,22 @@ def _clean(text: str, limit: int) -> str:
     return text
 
 
-def send_email(db: Session, p: Prospect, *, subject: str, body: str, key: str, ops_user_id: str) -> ProspectTouch:
+def send_email(db: Session, p: Prospect, *, subject: str, body: str, key: str, ops_user_id: str,
+               attach_pack: bool = False, include_link: bool = False) -> ProspectTouch:
     check_can_message(db, p, "Email")
     subject = _clean(subject, 200)
-    full = _clean(body, 6000) + footer(db, "Email")
+    body = _clean(body, 6000)
+    if include_link:
+        body = _with_link(db, p, body)
+    full = body + footer(db, "Email")
+    attachments = None
+    if attach_pack:
+        name, data = _pack_pdf(db, p)
+        attachments = [(name, data, "application/pdf")]
     row = emailer.send(db, p.email, subject, full, kind="prospect", reply_to=settings_store.get(db, "contact_email"),
-                      prospect_id=p.id, sent_by=ops_user_id)
+                      prospect_id=p.id, sent_by=ops_user_id, attachments=attachments)
+    if attachments:
+        full += _attached_note(attachments[0][0])
     if row.status != "Sent":  # "Logged" means SMTP isn't configured: nothing left the server
         error = row.error or "Email (SMTP) isn't set up on the server, so nothing was sent."
         _record(db, p, "Email", key=key, subject=subject, body=full, status="Failed", error=error, ops_user_id=ops_user_id)
@@ -225,11 +247,45 @@ def whatsapp_text(db: Session, body: str) -> str:
     return _clean(body, 1500) + footer(db, "WhatsApp")
 
 
+def _with_link(db: Session, p: Prospect, body: str) -> str:
+    """The body with the personal pack link added (unless it's already in it)."""
+    from app.collections import sales_docs
+
+    try:
+        url = sales_docs.ensure_link(db, p)
+    except sales_docs.PackError as exc:
+        raise ProspectRefused(str(exc)) from exc
+    if url in body:
+        return body
+    return body.rstrip() + "\n\n" + sales_docs.link_line(p, url)
+
+
+def _pack_pdf(db: Session, p: Prospect) -> tuple[str, bytes]:
+    from app.collections import sales_docs
+
+    try:
+        return sales_docs.prospect_pdf(db, p)
+    except sales_docs.PackError as exc:
+        raise ProspectRefused(str(exc)) from exc
+
+
+def _attached_note(filename: str) -> str:
+    return f"\n\n[Document pack attached: {filename}]"
+
+
 # ---------------------------------------------------------------- WhatsApp (Cloud API)
 
 # Segments with WhatsApp templates of their own, and the template keys.
 WA_SEGMENTS = ("school", "estate")
 WA_KEYS = ("intro", "follow_up")
+# The first message with the document pack as its header (a PDF).
+PACK_KEY = "pack"
+PACK_WHATSAPP = (
+    "{greeting}, I'm {sender_first} from Waterline Collections. We help organisations like {org_name} recover "
+    "{owed} with polite WhatsApp reminders and instalment plans, and {payers} pay straight into {account}. "
+    "There's nothing to pay upfront: just a success fee on what you recover. I've attached a short guide for "
+    "{org_name}: how it works, pricing and a sample report. Could we have a quick 15-minute call this week?"
+)
 WA_VERSION = 1
 # The template's variables: everything else (what's owed, who pays, the page
 # link) is fixed per segment and written into the approved text.
@@ -255,6 +311,9 @@ def wa_template_specs() -> list[dict]:
             body = TEMPLATES[key]["whatsapp"].format(**fields) + "\n\n" + footer_text
             specs.append({"segment": wa_segment(segment), "key": key, "version": WA_VERSION, "variant": "",
                           "body": body, "category": "MARKETING", "examples": WA_EXAMPLES})
+        specs.append({"segment": wa_segment(segment), "key": PACK_KEY, "version": WA_VERSION, "variant": "",
+                      "body": PACK_WHATSAPP.format(**fields) + "\n\n" + footer_text, "category": "MARKETING",
+                      "examples": WA_EXAMPLES, "header": "DOCUMENT", "sample_segment": segment})
     return specs
 
 
@@ -270,7 +329,7 @@ def wa_values(p: Prospect, sender_name: str) -> dict:
 
 def wa_template(db: Session, p: Prospect, key: str):
     """The approved WaTemplate for this prospect and key, or None."""
-    if p.segment not in WA_SEGMENTS or key not in WA_KEYS:
+    if p.segment not in WA_SEGMENTS or key not in (*WA_KEYS, PACK_KEY):
         return None
     return whatsapp.approved_template(db, wa_segment(p.segment), key, WA_VERSION, "")
 
@@ -283,37 +342,77 @@ def wa_status(db: Session, p: Prospect) -> dict:
     """What "Send on WhatsApp" can do right now, for the compose box."""
     number = whatsapp_number(p)
     until = whatsapp.window_until(db, number) if number else None
-    rows = {}
+    rows, pack = {}, None
     if p.segment in WA_SEGMENTS:
         have = {r.key: r.status for r in db.execute(select(WaTemplate).where(
             WaTemplate.segment == wa_segment(p.segment), WaTemplate.version == WA_VERSION)).scalars()}
         rows = {k: have.get(k, "NOT_SUBMITTED") for k in WA_KEYS}
-    return {"connected": whatsapp.connected(db), "window_until": until, "templates": rows,
+        pack = {"status": have.get(PACK_KEY, "NOT_SUBMITTED"), "name": wa_template_name(p.segment, PACK_KEY)}
+    return {"connected": whatsapp.connected(db), "window_until": until, "templates": rows, "pack": pack,
             "names": {k: wa_template_name(p.segment, k) for k in WA_KEYS} if p.segment in WA_SEGMENTS else {}}
 
 
 def _template_label(key: str) -> str:
-    return {"intro": "first message", "follow_up": "follow-up"}.get(key, key)
+    return {"intro": "first message", "follow_up": "follow-up", PACK_KEY: "document pack"}.get(key, key)
+
+
+CAPTION_LIMIT = 1024  # WhatsApp's limit on a document caption
 
 
 def send_whatsapp(db: Session, p: Prospect, *, body: str, key: str, sender_name: str,
-                  ops_user_id: str) -> ProspectTouch:
+                  ops_user_id: str, attach_pack: bool = False, include_link: bool = False) -> ProspectTouch:
     """Send from the portal. Inside the 24-hour window (they messaged us on
-    WhatsApp in the last day) the text as typed goes out, footer added.
+    WhatsApp in the last day) the text as typed goes out, footer added, with
+    the pack link and/or the pack PDF (text as its caption) if asked.
     Otherwise only an approved template can be sent: the intro or follow-up,
-    with the organisation and greeting filled in. Every attempt is kept in
+    with the organisation and greeting filled in, or with attach_pack the
+    pack template, its PDF uploaded as the header. Every attempt is kept in
     History, linked to the WhatsApp message so its delivery status shows."""
     check_can_message(db, p, "WhatsApp")
     if not whatsapp.connected(db):
         raise ProspectRefused("WhatsApp isn't connected yet. An Admin connects it under Channels.")
     to = whatsapp_number(p)
+    doc = None  # (filename, bytes) when the pack goes with the message
     if whatsapp.window_until(db, to):
+        if include_link:
+            body = _with_link(db, p, _clean(body, 1500))
         text = whatsapp_text(db, body)
-        send = lambda: whatsapp.send_text(db, to, text, prospect_id=p.id, sent_by=ops_user_id)  # noqa: E731
+        if attach_pack:
+            doc = _pack_pdf(db, p)
+            if len(text) > CAPTION_LIMIT:
+                raise ProspectRefused(f"With the pack attached the message is its caption, which WhatsApp limits to "
+                                      f"{CAPTION_LIMIT} characters (this one is {len(text)}, footer included). "
+                                      "Shorten it, or send the pack without editing.")
+            send = lambda: whatsapp.send_document(db, to, whatsapp.upload_media(db, doc[1], doc[0]), doc[0], text,  # noqa: E731
+                                                  prospect_id=p.id, sent_by=ops_user_id)
+        else:
+            send = lambda: whatsapp.send_text(db, to, text, prospect_id=p.id, sent_by=ops_user_id)  # noqa: E731
+    elif include_link and not attach_pack:
+        raise ProspectRefused("A link can only be added to typed text, within 24 hours of their last WhatsApp "
+                              "message. Outside that, attach the document pack instead: it goes as an approved template.")
+    elif attach_pack:
+        if p.segment not in WA_SEGMENTS:
+            raise ProspectRefused("There's no WhatsApp template for this kind of organisation yet. "
+                                  "Email them the pack, or wait until they message us on WhatsApp.")
+        tpl = wa_template(db, p, PACK_KEY)
+        if tpl is None:
+            raise ProspectRefused(f"WhatsApp hasn't approved the document pack template "
+                                  f"({wa_template_name(p.segment, PACK_KEY)}) yet. An Admin submits it under Channels, "
+                                  "then Refresh status.")
+        key = PACK_KEY
+        doc = _pack_pdf(db, p)
+        values = wa_values(p, sender_name)
+        spec = next(s for s in wa_template_specs() if (s["segment"], s["key"]) == (tpl.segment, tpl.key))
+        text = whatsapp.fill(spec["body"], values)
+
+        def send():
+            media_id = whatsapp.upload_media(db, doc[1], doc[0])
+            return whatsapp.send_template(db, to, tpl, values, body=text, prospect_id=p.id, sent_by=ops_user_id,
+                                          header={"type": "document", "document": {"id": media_id, "filename": doc[0]}})
     else:
         tpl = wa_template(db, p, key)
         if tpl is None:
-            if key not in WA_KEYS:
+            if key not in WA_KEYS or key == PACK_KEY:
                 raise ProspectRefused("A typed message can only be sent within 24 hours of their last WhatsApp "
                                       "message. Use First message or Follow-up, which are approved templates.")
             if p.segment not in WA_SEGMENTS:
@@ -327,14 +426,15 @@ def send_whatsapp(db: Session, p: Prospect, *, body: str, key: str, sender_name:
         text = whatsapp.fill(spec["body"], values)
         send = lambda: whatsapp.send_template(db, to, tpl, values, body=text, prospect_id=p.id,  # noqa: E731
                                               sent_by=ops_user_id)
+    logged = text + (_attached_note(doc[0]) if doc else "")
     try:
         msg = send()
     except whatsapp.WhatsAppError as exc:
         failed = getattr(exc, "wa_message", None)  # the failed row _send kept for the Outbox
-        _record(db, p, "WhatsApp", key=key, subject=None, body=text, status="Failed", error=str(exc)[:500],
+        _record(db, p, "WhatsApp", key=key, subject=None, body=logged, status="Failed", error=str(exc)[:500],
                 ops_user_id=ops_user_id, wa_message_id=failed.id if failed else None)
         raise ProspectRefused(f"WhatsApp didn't send it: {exc}") from exc
-    return _record(db, p, "WhatsApp", key=key, subject=None, body=text, status="Sent", ops_user_id=ops_user_id,
+    return _record(db, p, "WhatsApp", key=key, subject=None, body=logged, status="Sent", ops_user_id=ops_user_id,
                    wa_message_id=msg.id)
 
 

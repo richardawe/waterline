@@ -13,7 +13,12 @@ Sending:
   again. Only APPROVED templates are used; until one is approved the queue
   says so and that message can go by SMS or be skipped.
 - Prospects (our own sales outreach) have MARKETING templates of their own,
-  wl_prospect_<school|estate>_<intro|follow_up>_v1, defined in prospects.py.
+  wl_prospect_<school|estate>_<intro|follow_up>_v1, defined in prospects.py,
+  plus wl_prospect_<school|estate>_pack_v1 whose header is a document: the
+  organisation's sales document pack (PDF). Meta wants a sample document
+  when such a template is submitted; it goes up through the Resumable Upload
+  API, which needs the Meta app ID (Channels). When sending, the prospect's
+  own PDF is uploaded to /<phone number id>/media and its media id is used.
 - Free text is only allowed inside WhatsApp's 24-hour window after the
   person last messaged us (Inbox replies).
 
@@ -115,7 +120,7 @@ def public_settings(db: Session, request_base: str | None = None) -> dict:
     s = {**DEFAULTS, **stored(db)}
     return {
         "phone_number_id": s.get("phone_number_id") or "", "waba_id": s.get("waba_id") or "",
-        "api_version": s["api_version"], "display_number": s.get("display_number"), "verified_name": s.get("verified_name"),
+        "app_id": s.get("app_id") or "", "api_version": s["api_version"], "display_number": s.get("display_number"), "verified_name": s.get("verified_name"),
         "quality_rating": s.get("quality_rating"), "has_token": bool(s.get("access_token")),
         "has_app_secret": bool(s.get("app_secret")), "verify_token": s.get("verify_token") or "",
         "webhook_url": webhook_url(request_base), "connected": connected(db), "last_webhook_at": s.get("last_webhook_at"),
@@ -134,7 +139,7 @@ def _save(db: Session, data: dict, actor_id: str | None = None) -> None:
 
 
 SECRET_LABELS = {"access_token": "access token", "app_secret": "app secret"}
-ID_LABELS = {"phone_number_id": "phone number ID", "waba_id": "WhatsApp Business account ID"}
+ID_LABELS = {"phone_number_id": "phone number ID", "waba_id": "WhatsApp Business account ID", "app_id": "app ID"}
 
 
 def _clean_secret(value: str, label: str) -> str:
@@ -153,7 +158,7 @@ def _clean_secret(value: str, label: str) -> str:
 def save_settings(db: Session, data: dict, actor_id: str) -> None:
     """Raises WhatsAppError (nothing saved) if a value can't be valid."""
     s = stored(db)
-    for k in ("phone_number_id", "waba_id", "api_version"):
+    for k in ("phone_number_id", "waba_id", "app_id", "api_version"):
         if data.get(k) is not None:
             value = re.sub(r"\s", "", str(data[k]))[:64]
             if k in ID_LABELS and value and not (value.isascii() and value.isdigit()):
@@ -220,6 +225,79 @@ def _call(cfg: dict, method: str, path: str, payload: dict | None = None) -> dic
         return json.loads(raw.decode() or "{}")
     except ValueError as exc:
         raise WhatsAppError("WhatsApp sent back a reply we couldn't read. Try again in a minute.") from exc
+
+
+def _call_bytes(cfg: dict, path: str, data: bytes, headers: dict) -> dict:
+    """A POST with a raw (non-JSON) body: media uploads. Same error handling
+    as _call; headers are added to the Bearer token unless they set their own
+    Authorization (the Resumable Upload API wants "OAuth <token>")."""
+    url = f"{GRAPH}/{cfg['api_version']}{path}"
+    req = urllib.request.Request(url, data=data, method="POST",
+                                 headers={"Authorization": f"Bearer {cfg['access_token']}", **headers})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            raw = resp.read()
+    except urllib.error.HTTPError as exc:
+        try:
+            err = json.loads(exc.read().decode()).get("error", {})
+        except Exception:
+            err = {}
+        detail = (err.get("error_data") or {}).get("details") or err.get("error_user_msg") or err.get("message") or str(exc)
+        raise WhatsAppError(_friendly(err.get("code"), detail), err.get("code")) from exc
+    except urllib.error.URLError as exc:
+        raise WhatsAppError(f"Couldn't reach WhatsApp: {exc.reason}") from exc
+    except (TimeoutError, OSError, http.client.HTTPException) as exc:
+        raise WhatsAppError(f"Couldn't reach WhatsApp ({type(exc).__name__}). Try again in a minute.") from exc
+    except ValueError:
+        raise WhatsAppError("The saved access token or IDs contain characters that can't be sent to WhatsApp. "
+                            "Paste them in again under Channels.") from None
+    try:
+        return json.loads(raw.decode() or "{}")
+    except ValueError as exc:
+        raise WhatsAppError("WhatsApp sent back a reply we couldn't read. Try again in a minute.") from exc
+
+
+def upload_media(db: Session, data: bytes, filename: str, mime: str = "application/pdf") -> str:
+    """Upload a file for sending; returns WhatsApp's media id (kept by Meta for 30 days)."""
+    cfg = config(db)
+    if cfg is None:
+        raise WhatsAppError("WhatsApp isn't connected yet.")
+    boundary = "wl" + secrets.token_hex(12)
+    safe_name = re.sub(r'[^A-Za-z0-9._-]', "-", filename) or "document.pdf"
+    parts = []
+    for name, value in (("messaging_product", "whatsapp"), ("type", mime)):
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{safe_name}"\r\n'
+                 f'Content-Type: {mime}\r\n\r\n'.encode() + data + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    res = _call_bytes(cfg, f"/{cfg['phone_number_id']}/media", b"".join(parts),
+                      {"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    if not res.get("id"):
+        raise WhatsAppError("WhatsApp didn't return a media id for the document.")
+    return res["id"]
+
+
+NEEDS_APP_ID = ("Add the Meta app ID under Channels first: WhatsApp needs it to receive the sample document for a "
+                "template with a document header.")
+
+
+def upload_sample(cfg: dict, data: bytes, filename: str, mime: str = "application/pdf") -> str:
+    """The Resumable Upload API: a sample file for a template submission.
+    Returns the header handle Meta asks for in the template's example."""
+    app_id = cfg.get("app_id")
+    if not app_id:
+        raise WhatsAppError(NEEDS_APP_ID)
+    from urllib.parse import urlencode
+
+    query = urlencode({"file_name": filename, "file_length": len(data), "file_type": mime})
+    session = _call(cfg, "POST", f"/{app_id}/uploads?{query}")
+    upload_id = session.get("id")
+    if not upload_id:
+        raise WhatsAppError("WhatsApp didn't start the sample upload.")
+    res = _call_bytes(cfg, f"/{upload_id}", data, {"Authorization": f"OAuth {cfg['access_token']}", "file_offset": "0"})
+    if not res.get("h"):
+        raise WhatsAppError("WhatsApp didn't return a handle for the sample document.")
+    return res["h"]
 
 
 def _friendly(code, detail: str) -> str:
@@ -316,6 +394,14 @@ def _prospect_specs() -> list[dict]:
     return prospects.wa_template_specs()
 
 
+def _header_sample(db: Session, spec: dict) -> tuple[str, bytes]:
+    """The sample PDF for a document-header template: the segment's pack with
+    a placeholder organisation name (no real prospect in it)."""
+    from app.collections import sales_docs
+
+    return sales_docs.sample_pdf(db, spec["sample_segment"])
+
+
 def fill(body: str, values: dict) -> str:
     """A template's text with its {{named}} variables filled in (as the person sees it)."""
     return re.sub(r"{{\s*(\w+)\s*}}", lambda m: str(values.get(m.group(1)) or "").strip() or "-", body)
@@ -366,6 +452,14 @@ def submit_templates(db: Session) -> dict:
         if row is not None and row.status not in ("NOT_SUBMITTED", "ERROR"):
             continue
         name = _meta_name(segment, key, version, variant)
+        if t.get("header") == "DOCUMENT" and not cfg.get("app_id"):
+            # can't upload the sample document without the app ID: say so, call nothing
+            if row is None:
+                row = WaTemplate(segment=segment, key=key, version=version, variant=variant, meta_name=name)
+                db.add(row)
+            row.status, row.reason = "ERROR", NEEDS_APP_ID
+            errors.append(f"{name}: {NEEDS_APP_ID}")
+            continue
         if on_meta is None:
             on_meta = _meta_templates(cfg)
         if name in on_meta:  # already on Meta (e.g. made in WhatsApp Manager): link it, don't POST again
@@ -387,9 +481,14 @@ def submit_templates(db: Session) -> dict:
             row = WaTemplate(segment=segment, key=key, version=version, variant=variant, meta_name=name)
             db.add(row)
         try:
+            components = [component]
+            if t.get("header") == "DOCUMENT":
+                sample_name, sample = _header_sample(db, t)
+                components.insert(0, {"type": "HEADER", "format": "DOCUMENT",
+                                      "example": {"header_handle": [upload_sample(cfg, sample, sample_name)]}})
             res = _call(cfg, "POST", f"/{cfg['waba_id']}/message_templates", {
                 "name": name, "language": cfg["language"], "category": _category(t), "parameter_format": "NAMED",
-                "components": [component]})
+                "components": components})
             row.meta_id, row.status, row.reason = res.get("id"), (res.get("status") or "PENDING").upper(), None
             row.submitted_at = utcnow()
             submitted += 1
@@ -475,7 +574,9 @@ def _check_internal_recipient(db: Session, to: str, template_name: str | None) -
         raise WhatsAppError("That number isn't on the internal recipient list, so nothing was sent.")
 
 
-def send_template(db: Session, to: str, tpl: WaTemplate, values: dict, *, body: str, **links) -> WaMessage:
+def send_template(db: Session, to: str, tpl: WaTemplate, values: dict, *, body: str, header: dict | None = None,
+                  **links) -> WaMessage:
+    """header: a document header parameter, e.g. {"type": "document", "document": {"id": media_id, "filename": ...}}."""
     cfg = config(db)
     if cfg is None:
         raise WhatsAppError("WhatsApp isn't connected yet.")
@@ -484,6 +585,8 @@ def send_template(db: Session, to: str, tpl: WaTemplate, values: dict, *, body: 
     if params:
         components = [{"type": "body", "parameters": [
             {"type": "text", "parameter_name": p, "text": (str(values.get(p) or "").strip() or "-")} for p in params]}]
+    if header:
+        components.insert(0, {"type": "header", "parameters": [header]})
     payload = {"type": "template", "template": {"name": tpl.meta_name, "language": {"code": cfg["language"]},
                                                 "components": components}}
     return _send(db, cfg, to, payload, kind="template", body=body, template_name=tpl.meta_name, **links)
@@ -510,6 +613,15 @@ def send_text(db: Session, to: str, body: str, **links) -> WaMessage:
         raise WhatsAppError("WhatsApp isn't connected yet.")
     payload = {"type": "text", "text": {"preview_url": False, "body": body}}
     return _send(db, cfg, to, payload, kind="text", body=body, template_name=None, **links)
+
+
+def send_document(db: Session, to: str, media_id: str, filename: str, caption: str, **links) -> WaMessage:
+    """A document with a caption: only inside the 24-hour window, like free text."""
+    cfg = config(db)
+    if cfg is None:
+        raise WhatsAppError("WhatsApp isn't connected yet.")
+    payload = {"type": "document", "document": {"id": media_id, "filename": filename, "caption": caption}}
+    return _send(db, cfg, to, payload, kind="document", body=caption, template_name=None, **links)
 
 
 def send_test(db: Session, to: str) -> WaMessage:

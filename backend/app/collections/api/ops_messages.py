@@ -514,6 +514,7 @@ def test_email_channel(body: TestIn, ctx: OpsContext = Depends(require_ops_admin
 class WhatsAppChannelIn(BaseModel):
     phone_number_id: str | None = Field(default=None, max_length=64)
     waba_id: str | None = Field(default=None, max_length=64)
+    app_id: str | None = Field(default=None, max_length=64)
     access_token: str | None = Field(default=None, max_length=1000)
     app_secret: str | None = Field(default=None, max_length=200)
     api_version: str | None = Field(default=None, pattern=r"^v\d{2}\.\d$")

@@ -172,6 +172,49 @@ editable; edits are kept in the browser (localStorage) until "Start again".
   and in the audit log. A letter doesn't change the prospect's status or
   count towards the one-a-day / three-unanswered messaging limits.
 
+### Sales documents (document packs)
+
+Designed packs for **schools and estates**, kept in the repo under
+`backend/app/collections/sales_docs/`: `<segment>.json` (the words),
+`pack.html` + `pack.css` (layout and brand styles) and `images/*.svg` (logo
+and illustration, inlined). Four pages: a one-page introduction, how it
+works, pricing at the segment's current default success fee (Segments; 20%
+unless changed, tiered fees shown as tiers) with a worked example, and a
+sample monthly report. The report is fixed, made-up data with references
+like `P-0142` / `R-0217`: no real debtor name appears. Only the
+organisation's name and the fee are filled in from the record.
+
+- **Library**: Leads → **Sales documents** (`GET /collections/ops/sales-docs`)
+  previews each pack with a placeholder name, downloads a sample PDF and shows
+  the WhatsApp pack template's status.
+- **Per prospect**: a prospect → **Document pack** previews their copy.
+  Print / Save as PDF uses the browser (like the proposal letter); Download
+  PDF is the server-built file that gets attached. Both are noted in History
+  as a **Document** entry (not a message: no status change, no limits used).
+- **PDF**: built with the standard library (`app/collections/pdf.py`, the
+  standard Helvetica fonts, nothing embedded). Same content and layout as the
+  HTML, drawn more simply. ₦ shows as "NGN" (not in the PDF fonts).
+- **Private link**: `/collections/info/<token>` (32-character random token in
+  `cl_prospect.doc_token`; `.htaccess` rewrite, `robots.txt` disallow,
+  noindex/no-referrer). The static page fetches `GET
+  /collections/public/info/<token>` (rate-limited) and shows the pack with a
+  Print and a Download PDF button (`…/info/<token>.pdf`). Opening it sets
+  `doc_viewed_at`, shown as "Last opened". Ops make the link on the pack
+  page or by sending it; **Turn off** clears the token at once (a new
+  address is made next time).
+- **Email**: the compose box has "Attach the document pack (PDF)" and "Add
+  the pack link" (a line before the footer). The touch and the Sent log note
+  `[Document pack attached: …]`.
+- **WhatsApp**: outside the 24-hour window, "Attach" sends the MARKETING
+  template `wl_prospect_<school|estate>_pack_v1`, whose header is the PDF:
+  it's uploaded to `/<phone number id>/media` for each send and the media id
+  goes in the header parameter. Its wording is fixed, so no link. Inside the
+  window, typed text can get the link and/or go as the caption of the PDF
+  (1,024 characters max). Template submission needs a sample document, sent
+  through Meta's Resumable Upload API, which needs the **Meta app ID**
+  (Channels → WhatsApp → App ID; not a secret). Without it Submit marks the
+  pack templates "Not accepted" with that reason and submits the rest.
+
 ### Daily leads digest (internal, WhatsApp)
 
 Leads → **Send today's digest** (Ops or Admin; `GET/POST

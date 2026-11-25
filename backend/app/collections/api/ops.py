@@ -23,6 +23,7 @@ from app.collections import (
     outreach,
     proposal_letter,
     prospects,
+    sales_docs,
     segments,
     serialize,
     service,
@@ -52,6 +53,7 @@ from app.collections.models import (
     UploadBatch,
     WaitlistEntry,
     WaMessage,
+    WaTemplate,
 )
 from app.collections.passwords import hash_password, password_problem, verify_password
 from app.collections.phone import normalise_phone
@@ -798,6 +800,8 @@ def _prospect_row(db: Session, p: Prospect) -> dict:
         "whatsapp": wa, "fit": p.fit, "fit_note": p.fit_note, "source": p.source, "status": p.status,
         "notes": p.notes, "next_follow_up": p.next_follow_up, "last_contacted_at": p.last_contacted_at,
         "unanswered": prospects.unanswered_count(db, p), "created_at": p.created_at,
+        "pack_available": sales_docs.available(p.segment), "pack_url": sales_docs.link_of(p),
+        "pack_viewed_at": p.doc_viewed_at,
     }
 
 
@@ -997,18 +1001,118 @@ def prospect_letter_printed(prospect_id: str, body: LetterIn, ctx: OpsContext = 
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- sales documents (document packs)
+
+
+def _pack_segment(segment: str) -> str:
+    if not sales_docs.available(segment):
+        raise HTTPException(404, "There's no document pack for that segment.")
+    return segment
+
+
+@router.get("/sales-docs")
+def sales_docs_library(ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_db)):
+    """The document library: one pack per segment, with its fee and the
+    WhatsApp document template's approval status."""
+    have = {(r.segment, r.key): r.status for r in db.execute(select(WaTemplate)).scalars()}
+    out = []
+    for seg in sales_docs.SEGMENTS:
+        fee = sales_docs.fee_info(db, seg)
+        out.append({"segment": seg, "name": segments.get(seg).name, "pages": list(sales_docs.PAGES), "fee_text": fee["text"],
+                    "segment_status": segments.status(db, seg),
+                    "wa_template": {"name": prospects.wa_template_name(seg, prospects.PACK_KEY),
+                                    "status": have.get((prospects.wa_segment(seg), prospects.PACK_KEY), "NOT_SUBMITTED")}})
+    return {"packs": out}
+
+
+@router.get("/sales-docs/{segment}/preview")
+def sales_docs_preview(segment: str, ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_db)):
+    seg = _pack_segment(segment)
+    return {"html": sales_docs.render_html(db, seg), "title": sales_docs.title(sales_docs.SAMPLE_ORG[seg])}
+
+
+@router.get("/sales-docs/{segment}/pack.pdf")
+def sales_docs_sample_pdf(segment: str, ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_db)):
+    name, data = sales_docs.sample_pdf(db, _pack_segment(segment))
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+def _prospect_pack(db: Session, prospect_id: str) -> Prospect:
+    p = _get(db, Prospect, prospect_id)
+    if not sales_docs.available(p.segment):
+        raise HTTPException(409, "There's no document pack for this kind of organisation yet.")
+    return p
+
+
+@router.get("/prospects/{prospect_id}/pack")
+def prospect_pack(prospect_id: str, ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_db)):
+    """The pack filled in for this organisation, for the preview page."""
+    p = _prospect_pack(db, prospect_id)
+    return {"prospect": _prospect_row(db, p), "html": sales_docs.render_html(db, p.segment, p.org_name),
+            "title": sales_docs.title(p.org_name), "filename": sales_docs.filename(p.org_name),
+            "pages": list(sales_docs.PAGES), "fee_text": sales_docs.fee_info(db, p.segment)["text"]}
+
+
+@router.get("/prospects/{prospect_id}/pack.pdf")
+def prospect_pack_pdf(prospect_id: str, ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_db)):
+    """The PDF that's attached to emails and WhatsApp. Kept in History."""
+    p = _prospect_pack(db, prospect_id)
+    name, data = sales_docs.prospect_pdf(db, p)
+    sales_docs.record_printed(db, p, ctx.user.id, "Downloaded the PDF")
+    audit.record(db, ctx.actor, "prospect.pack", "Prospect", p.id, after={"format": "pdf"})
+    db.commit()
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.post("/prospects/{prospect_id}/pack/printed")
+def prospect_pack_printed(prospect_id: str, ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_db)):
+    """Printing / Save as PDF happens in the browser; this keeps a note in History."""
+    p = _prospect_pack(db, prospect_id)
+    sales_docs.record_printed(db, p, ctx.user.id, "Printed or saved as PDF")
+    audit.record(db, ctx.actor, "prospect.pack", "Prospect", p.id, after={"format": "print"})
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/prospects/{prospect_id}/pack/link")
+def prospect_pack_link(prospect_id: str, ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_db)):
+    """The organisation's unlisted link to its pack (made the first time)."""
+    p = _prospect_pack(db, prospect_id)
+    created = not p.doc_token
+    url = sales_docs.ensure_link(db, p)
+    if created:
+        audit.record(db, ctx.actor, "prospect.pack_link_created", "Prospect", p.id)
+    db.commit()
+    return {"url": url, "created": created}
+
+
+@router.delete("/prospects/{prospect_id}/pack/link")
+def prospect_pack_link_off(prospect_id: str, ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_db)):
+    """Turn the link off: it stops working at once. A new one (a different
+    address) is made the next time it's needed."""
+    p = _get(db, Prospect, prospect_id)
+    sales_docs.turn_off_link(db, p)
+    audit.record(db, ctx.actor, "prospect.pack_link_off", "Prospect", p.id)
+    db.commit()
+    return {"url": None}
+
+
 class ProspectEmailIn(BaseModel):
     subject: str
     body: str
     template_key: str = "custom"
+    attach_pack: bool = False  # the document pack as a PDF attachment
+    include_link: bool = False  # a line with the organisation's pack link
 
 
 @router.post("/prospects/{prospect_id}/email")
 def email_prospect(prospect_id: str, body: ProspectEmailIn, ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_db)):
     p = _get(db, Prospect, prospect_id)
     touch = _prospect_act(db, prospects.send_email, db, p, subject=body.subject, body=body.body,
-                          key=body.template_key[:20], ops_user_id=ctx.user.id)
-    audit.record(db, ctx.actor, "prospect.emailed", "Prospect", p.id, after={"subject": touch.subject})
+                          key=body.template_key[:20], ops_user_id=ctx.user.id, attach_pack=body.attach_pack,
+                          include_link=body.include_link)
+    audit.record(db, ctx.actor, "prospect.emailed", "Prospect", p.id,
+                 after={"subject": touch.subject, "pack_attached": body.attach_pack, "pack_link": body.include_link})
     db.commit()
     return {"touch_id": touch.id, "status": p.status}
 
@@ -1016,6 +1120,8 @@ def email_prospect(prospect_id: str, body: ProspectEmailIn, ctx: OpsContext = De
 class ProspectWhatsAppIn(BaseModel):
     body: str
     template_key: str = "custom"
+    attach_pack: bool = False  # outside the 24-hour window: the approved document-pack template
+    include_link: bool = False  # only inside the window (typed text)
 
 
 @router.post("/prospects/{prospect_id}/whatsapp")
@@ -1025,9 +1131,11 @@ def prospect_whatsapp(prospect_id: str, body: ProspectWhatsAppIn, ctx: OpsContex
     or typed text while their 24-hour window is open. Kept in History."""
     p = _get(db, Prospect, prospect_id)
     touch = _prospect_act(db, prospects.send_whatsapp, db, p, body=body.body, key=body.template_key[:20],
-                          sender_name=ctx.user.name, ops_user_id=ctx.user.id)
+                          sender_name=ctx.user.name, ops_user_id=ctx.user.id, attach_pack=body.attach_pack,
+                          include_link=body.include_link)
     audit.record(db, ctx.actor, "prospect.whatsapp_sent", "Prospect", p.id,
-                 after={"touch": touch.id, "wa_message": touch.wa_message_id, "template": touch.template_key})
+                 after={"touch": touch.id, "wa_message": touch.wa_message_id, "template": touch.template_key,
+                        "pack_attached": body.attach_pack, "pack_link": body.include_link})
     db.commit()
     return {"touch_id": touch.id, "status": p.status}
 

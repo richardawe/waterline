@@ -529,6 +529,10 @@ class Prospect(Base, TimestampMixin):
     notes: Mapped[Optional[str]] = mapped_column(Text)
     next_follow_up: Mapped[Optional[date]] = mapped_column(Date)
     last_contacted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    # The unlisted link to this organisation's sales document pack
+    # (/collections/info/<doc_token>). None until ops make one, or after they turn it off.
+    doc_token: Mapped[Optional[str]] = mapped_column(String(64), unique=True, index=True)
+    doc_viewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
 
 class ProspectTouch(Base):
@@ -538,7 +542,7 @@ class ProspectTouch(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
     prospect_id: Mapped[str] = mapped_column(ForeignKey("cl_prospect.id", ondelete="CASCADE"), nullable=False, index=True)
-    channel: Mapped[str] = mapped_column(String(10), nullable=False)  # Email / WhatsApp / Call / Note / Reply
+    channel: Mapped[str] = mapped_column(String(10), nullable=False)  # Email / WhatsApp / Call / Note / Reply / Letter / Document
     template_key: Mapped[Optional[str]] = mapped_column(String(20))  # intro / follow_up / custom
     subject: Mapped[Optional[str]] = mapped_column(String(300))
     body: Mapped[Optional[str]] = mapped_column(Text)
