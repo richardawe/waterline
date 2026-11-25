@@ -36,7 +36,7 @@ def test_seven_areas_in_order():
     pages = {label: [p[0] for p in ps] for label, ps in _areas().items()}
     assert pages["Collection"] == ["queue", "clients", "proofs"]
     assert pages["Money"] == ["invoices", "fees", "expenses"]
-    assert pages["Publish"] == ["facebook"]
+    assert pages["Publish"] == ["facebook", "shoutouts"]
     assert pages["Settings"] == ["channels", "templates", "segments", "config", "team", "audit", "account"]
 
 

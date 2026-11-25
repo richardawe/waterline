@@ -602,6 +602,58 @@ days overdue flags the client, and ops decide whether to suspend.
   Meta before a first message can go; on the test number recipients must
   also be on its allowed list.
 
+## School and estate shoutouts (ops)
+
+Ops → Publish → **Shoutouts** (`#shoutouts`; code: `app/collections/shoutouts.py`,
+`api/ops_shoutouts.py`, tables `cl_shoutout` and `cl_client_consent`,
+migration `d4f1b7c9e2a6`). Public thank-you/welcome posts about approved
+**school and estate** clients.
+
+1. **Pick a client** (approved, school or estate segment).
+2. **Draft the post** in the editor, optionally with **Draft with AI**
+   (the same `/facebook/ai-shoutout` endpoint; Save stays off until the AI
+   text is changed, and the shoutout is marked AI-assisted).
+3. **Generate the share image and caption.** The 1080×1080 PNG is drawn in
+   the browser (canvas: headline, optional quote, optional client logo and
+   photo, Waterline footer) and uploaded; an own JPG/PNG can be uploaded
+   instead. No server image library is needed (standard library only). The
+   caption starts as the post text plus the school or estate page link and
+   stays editable.
+4. **Approve.** A person clicks Approve on the exact text, image and caption.
+   Same rule as Facebook posts: Admins always; Ops only when Config →
+   `facebook_posts_need_approval` is false. Approve posts nothing. Editing an
+   approved shoutout sends it back to Draft.
+5. **Publish to Facebook** goes through the existing Page flow: a
+   `cl_fb_post` is created (with its own copy of the image, the shoutout's
+   approver as its approver) and published by `ops_facebook._do_publish`,
+   so it also appears in the Facebook tab. A Facebook failure marks the
+   shoutout Failed; retrying reuses the same post.
+6. **Download pack (WhatsApp)**: a zip of the image, `caption.txt` and
+   `how-to-post.txt`, for posting by hand to WhatsApp Status or the WhatsApp
+   Channel. The WhatsApp Cloud API can't post to Status or Channels, so
+   there is no API path for them. Only approved or published shoutouts can
+   be downloaded; downloads are logged.
+
+**Consent record** (client card → Shoutouts & permission, or from the
+composer): who agreed, their role, the date, how (email, WhatsApp, signed
+form…), and whether the **name, logo, quote or photo** may be used. The
+newest record is in force; withdraw by recording one with nothing ticked.
+It **never blocks** anything: a shoutout can be drafted, approved and
+published without one. Instead the page always shows "get the school's or
+estate's permission before posting", and each shoutout lists reminders (no
+record, or a record that doesn't cover the name, logo, quote or photo it
+uses); Approve and Publish confirmations repeat them. The audit log records
+whether consent was on file at approval.
+
+**Refused copy** (post, headline, quote, quote-by and caption, on every
+save, approval, publish and pack download): the Facebook check
+(`facebook.check_safe`: a debtor's name or phone number), plus any phone
+number other than Waterline's own (`contact_whatsapp`). Images can't be
+checked automatically.
+
+The client card shows the shoutout history (`GET /clients/{id}/shoutouts`).
+Not in scope: LinkedIn posting and any WhatsApp Status/Channel API.
+
 ## Ops console layout
 
 The menu (`AREAS` in `assets/ops.js`) has seven areas; areas with more than
@@ -614,7 +666,7 @@ one page show them as a second row.
 | Inbox | Conversations (`#inbox`), with Needs reply, All conversations, Not matched, Sent log and Logged replies |
 | Collection | Outreach queue (`#queue`), Clients (`#clients`, "Waiting for approval" is a filter: `?f=Pending`), Payment proofs & disputes (`#proofs`, was Follow-ups) |
 | Money | Invoices, Fee proposals, Expenses |
-| Publish | Facebook posts (`#facebook`) |
+| Publish | Facebook posts (`#facebook`), Shoutouts (`#shoutouts`) |
 | Settings | Channels (Admin), Templates, Segments, Config, Team (Admin), Audit, My account |
 
 Old addresses still work (`MOVED` in `ops.js`): `#approvals` →
