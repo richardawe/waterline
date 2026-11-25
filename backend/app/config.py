@@ -33,8 +33,8 @@ class Settings(BaseSettings):
     # and QA roles by design, independently env-configurable in case that
     # ever needs to change.
     openrouter_api_key: str | None = None
-    openrouter_writer_model: str = "google/gemma-4-31b-it:free,nvidia/nemotron-3-super-120b-a12b:free,openrouter/free"
-    openrouter_qa_model: str = "google/gemma-4-31b-it:free,nvidia/nemotron-3-super-120b-a12b:free,openrouter/free"
+    openrouter_writer_model: str = "google/gemma-4-31b-it:free,nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-26b-a4b-it:free,openrouter/free"
+    openrouter_qa_model: str = "google/gemma-4-31b-it:free,nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-26b-a4b-it:free,openrouter/free"
 
     # Blog pipeline
     blog_site_base_url: str = "https://waterline.ng"
