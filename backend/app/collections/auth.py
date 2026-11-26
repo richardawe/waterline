@@ -1,7 +1,8 @@
 """Sessions, role dependencies and rate limiting for Collections.
 
 Auth is a bearer token in the Authorization header (kept in the browser's
-sessionStorage), never a cookie: the static pages at waterline.ng call the
+sessionStorage, or localStorage for a non-admin Ops user's 30-day session),
+never a cookie: the static pages at waterline.ng call the
 API at api.waterline.ng, and a header that browsers never attach on their
 own makes cross-site request forgery structurally impossible, which is how
 this satisfies the CSRF requirement without a token dance."""
@@ -22,7 +23,17 @@ from app.collections.timeutil import utcnow
 from app.db import get_db
 
 CLIENT_SESSION_TTL = timedelta(days=7)
-OPS_SESSION_TTL = timedelta(hours=12)
+OPS_SESSION_TTL = timedelta(hours=12)  # Admin (and any role other than plain "Ops"): unchanged
+# Non-admin Ops users (e.g. the account an automated daily-leads run signs in
+# with) get a "remember me" session: 30 days, renewed while it's being used.
+OPS_PERSISTENT_SESSION_TTL = timedelta(days=30)
+# Sliding renewal writes at most once an hour per session, not on every request.
+OPS_RENEW_EVERY = timedelta(hours=1)
+
+
+def ops_session_ttl(role: str | None) -> timedelta:
+    """Only the plain "Ops" role gets the long session; Admin and anything else keep 12 hours."""
+    return OPS_PERSISTENT_SESSION_TTL if role == "Ops" else OPS_SESSION_TTL
 
 
 def client_ip(request: Request) -> str | None:
@@ -31,7 +42,11 @@ def client_ip(request: Request) -> str | None:
 
 def create_session(db: Session, actor_type: str, actor_id: str, ip: str | None) -> str:
     token = crypto.new_token()
-    ttl = OPS_SESSION_TTL if actor_type == "ops" else CLIENT_SESSION_TTL
+    if actor_type == "ops":
+        user = db.get(OpsUser, actor_id)
+        ttl = ops_session_ttl(user.role if user else None)
+    else:
+        ttl = CLIENT_SESSION_TTL
     db.add(AuthSession(token_hash=crypto.hash_token(token), actor_type=actor_type, actor_id=actor_id,
                        expires_at=utcnow() + ttl, ip=ip))
     return token
@@ -102,6 +117,17 @@ def require_ops(request: Request, db: Session = Depends(get_db)) -> OpsContext:
     user = db.get(OpsUser, row.actor_id)
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Please log in.")
+    now = utcnow()
+    ttl = ops_session_ttl(user.role)
+    if row.expires_at > now + ttl:
+        # Issued as a long Ops session, but the user has since been made Admin:
+        # don't let it outlive the Admin limit. They sign in again.
+        db.delete(row)
+        db.commit()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Your session has ended. Please log in again.")
+    if ttl == OPS_PERSISTENT_SESSION_TTL and now + ttl - row.expires_at >= OPS_RENEW_EVERY:
+        row.expires_at = now + ttl  # sliding renewal
+        db.commit()
     return OpsContext(actor=Actor(type="ops", id=user.id, ip=client_ip(request), role=user.role), user=user)
 
 

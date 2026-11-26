@@ -3,12 +3,28 @@
   var API = (window.WATERLINE_API_BASE || 'http://localhost:8001').replace(/\/$/, '');
   var KEYS = { client: 'wlc_client_token', ops: 'wlc_ops_token' };
 
-  function store(kind) {
-    // ops sessions die with the tab; client sessions persist on this device
-    try { return kind === 'ops' ? window.sessionStorage : window.localStorage; } catch (e) { return null; }
+  function local() { try { return window.localStorage; } catch (e) { return null; } }
+  function tabOnly() { try { return window.sessionStorage; } catch (e) { return null; } }
+  // Client sessions persist on this device. Ops sessions die with the tab, except a
+  // non-admin Ops user's 30-day session (the login says persistent), which is kept in
+  // localStorage so it survives a browser restart.
+  function getToken(kind) {
+    try {
+      var s = tabOnly(), l = local();
+      if (kind === 'ops') return (s && s.getItem(KEYS.ops)) || (l && l.getItem(KEYS.ops)) || null;
+      return l ? l.getItem(KEYS[kind]) : null;
+    } catch (e) { return null; }
   }
-  function getToken(kind) { try { var s = store(kind); return s ? s.getItem(KEYS[kind]) : null; } catch (e) { return null; } }
-  function setToken(kind, t) { try { var s = store(kind); if (s) { t ? s.setItem(KEYS[kind], t) : s.removeItem(KEYS[kind]); } } catch (e) {} }
+  function setToken(kind, t, persist) {
+    try {
+      var s = tabOnly(), l = local();
+      if (kind !== 'ops') { if (l) { t ? l.setItem(KEYS[kind], t) : l.removeItem(KEYS[kind]); } return; }
+      if (s) s.removeItem(KEYS.ops);
+      if (l) l.removeItem(KEYS.ops);
+      var target = persist ? l : s;
+      if (t && target) target.setItem(KEYS.ops, t);
+    } catch (e) {}
+  }
 
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {

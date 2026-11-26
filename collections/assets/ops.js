@@ -48,7 +48,7 @@
     CL.$('#ol').onsubmit = function (e) {
       e.preventDefault();
       CL.api('/collections/public/ops-login', { json: CL.formJSON(e.target) }).then(function (r) {
-        CL.setToken('ops', r.token); start();
+        CL.setToken('ops', r.token, r.persistent); start();
       }).catch(function (err) { CL.$('#m').innerHTML = '<div class="banner bad">' + esc(err.message) + '</div>'; });
     };
   }
