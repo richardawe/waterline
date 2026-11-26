@@ -381,7 +381,8 @@ def ops_login(body: OpsLoginIn, request: Request, db: Session = Depends(get_db))
     token = create_session(db, "ops", user.id, client_ip(request))
     audit.record(db, Actor(type="ops", id=user.id, ip=client_ip(request)), "ops.logged_in", "OpsUser", user.id)
     db.commit()
-    return {"token": token, "name": user.name, "role": user.role}
+    # persistent: the browser may keep this token past the tab (30-day Ops session)
+    return {"token": token, "name": user.name, "role": user.role, "persistent": user.role == "Ops"}
 
 
 # ---------------------------------------------------------------- a prospect's document pack (unlisted link)

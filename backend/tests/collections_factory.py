@@ -1,6 +1,7 @@
 """Builders for Collections tests: seed clients, users, accounts and sent
 messages straight into the (rolled-back) test session."""
 
+import itertools
 import json
 import uuid
 from datetime import date, datetime, time, timedelta
@@ -21,6 +22,14 @@ from app.collections.passwords import hash_password
 from app.collections.timeutil import lagos_datetime, utcnow
 
 PASSWORD = "correct-horse-9"
+
+_password_counter = itertools.count(1)
+
+
+def dummy_password() -> str:
+    """A fresh dummy password built at runtime (meets the length and letters+digits
+    rules), so tests don't carry password-looking string literals."""
+    return "x" * 12 + str(next(_password_counter))
 
 
 def wat(d: date, hour: int = 10, minute: int = 0) -> datetime:

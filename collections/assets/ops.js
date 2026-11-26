@@ -48,7 +48,7 @@
     CL.$('#ol').onsubmit = function (e) {
       e.preventDefault();
       CL.api('/collections/public/ops-login', { json: CL.formJSON(e.target) }).then(function (r) {
-        CL.setToken('ops', r.token); start();
+        CL.setToken('ops', r.token, r.persistent); start();
       }).catch(function (err) { CL.$('#m').innerHTML = '<div class="banner bad">' + esc(err.message) + '</div>'; });
     };
   }
@@ -1837,7 +1837,7 @@
       '<div id="pm"></div><button class="btn">Change password</button></form></div>';
     CL.$('#pw').onsubmit = function (e) {
       e.preventDefault();
-      post('/me/password', CL.formJSON(e.target)).then(function () { e.target.reset(); CL.$('#pm').innerHTML = '<div class="banner ok">Password changed.</div>'; })
+      post('/me/password', CL.formJSON(e.target)).then(function (r) { if (r && r.token) CL.setToken('ops', r.token, r.persistent); e.target.reset(); CL.$('#pm').innerHTML = '<div class="banner ok">Password changed.</div>'; })
         .catch(function (err) { CL.$('#pm').innerHTML = '<div class="banner bad">' + esc(err.message) + '</div>'; });
     };
     return Promise.resolve();

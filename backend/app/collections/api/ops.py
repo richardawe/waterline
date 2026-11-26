@@ -32,7 +32,7 @@ from app.collections import (
     totp,
     whatsapp,
 )
-from app.collections.auth import OpsContext, end_all_sessions, end_session, require_ops, require_ops_admin
+from app.collections.auth import OpsContext, create_session, end_all_sessions, end_session, require_ops, require_ops_admin
 from app.collections.models import (
     AuditLog,
     Client,
@@ -173,9 +173,15 @@ def change_my_password(body: OpsPasswordIn, ctx: OpsContext = Depends(require_op
     if problem:
         raise HTTPException(422, problem)
     ctx.user.password_hash = hash_password(body.new_password)
+    # A password change ends every existing session for this user (other browsers,
+    # long-lived Ops sessions, this one too). The caller gets a fresh session so the
+    # tab they changed it from stays signed in.
+    end_all_sessions(db, "ops", ctx.user.id)
+    db.flush()
+    token = create_session(db, "ops", ctx.user.id, ctx.actor.ip)
     audit.record(db, ctx.actor, "ops_user.password_changed", "OpsUser", ctx.user.id)
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "token": token, "persistent": ctx.user.role == "Ops"}
 
 
 @router.post("/logout")
