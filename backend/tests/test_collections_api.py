@@ -26,6 +26,7 @@ from app.collections.models import (
 from app.collections.timeutil import lagos_date, utcnow
 from tests.collections_factory import (
     PASSWORD,
+    dummy_password,
     a_weekday,
     add_sent,
     client_headers,
@@ -146,7 +147,8 @@ def test_admin_adds_ops_user_without_2fa_who_can_log_in_without_a_code(cl_api, c
 
     # she can change her own password, but can't manage the team
     assert cl_api.post("/collections/ops/me/password", json={"current_password": "nope-123", "new_password": "fresh-pass-456"}, headers=h).status_code == 403
-    r = cl_api.post("/collections/ops/me/password", json={"current_password": "starter-pass-123", "new_password": "fresh-pass-456"}, headers=h)
+    changed_to = dummy_password()
+    r = cl_api.post("/collections/ops/me/password", json={"current_password": login["password"], "new_password": changed_to}, headers=h)
     assert r.status_code == 200
     assert cl_api.get("/collections/ops/me", headers=h).status_code == 401  # old session ended by the change
     h = {"Authorization": f"Bearer {r.json()['token']}"}
@@ -157,7 +159,7 @@ def test_admin_adds_ops_user_without_2fa_who_can_log_in_without_a_code(cl_api, c
     uid = next(u["id"] for u in cl_api.get("/collections/ops/team", headers=admin_h).json() if u["email"] == "tosin@example.com")
     assert cl_api.put(f"/collections/ops/team/{uid}/active", json={"is_active": False}, headers=admin_h).status_code == 200
     assert cl_api.get("/collections/ops/me", headers=h).status_code == 401
-    assert cl_api.post("/collections/public/ops-login", json={**login, "password": "fresh-pass-456"}).status_code == 401
+    assert cl_api.post("/collections/public/ops-login", json={**login, "password": changed_to}).status_code == 401
     actions = {a.action for a in cl_db.query(AuditLog).filter(AuditLog.entity_id == uid)}
     assert {"ops_user.created", "ops_user.password_changed", "ops_user.deactivated"} <= actions
 

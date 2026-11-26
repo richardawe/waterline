@@ -11,7 +11,7 @@ from app.collections import crypto
 from app.collections.auth import OPS_PERSISTENT_SESSION_TTL, OPS_SESSION_TTL
 from app.collections.models import AuthSession
 from app.collections.timeutil import utcnow
-from tests.collections_factory import PASSWORD, make_ops
+from tests.collections_factory import PASSWORD, make_ops, dummy_password as new_password
 from tests.conftest import requires_db
 
 pytestmark = requires_db
@@ -119,7 +119,7 @@ def test_client_sessions_unchanged(cl_db):
 
 def _change_password(api, h):
     return api.post("/collections/ops/me/password", headers=h,
-                    json={"current_password": PASSWORD, "new_password": "fresh-pass-456"})
+                    json={"current_password": PASSWORD, "new_password": new_password()})
 
 
 @pytest.mark.parametrize("role", ["Ops", "Admin"])
@@ -149,6 +149,6 @@ def test_password_change_ends_all_existing_sessions(cl_api, cl_db, role):
 def test_wrong_current_password_ends_no_sessions(cl_api, cl_db):
     user, _ = make_ops(cl_db, role="Ops")
     h = {"Authorization": f"Bearer {_login(cl_api, user)['token']}"}
-    r = cl_api.post("/collections/ops/me/password", headers=h, json={"current_password": "nope-123", "new_password": "fresh-pass-456"})
+    r = cl_api.post("/collections/ops/me/password", headers=h, json={"current_password": new_password(), "new_password": new_password()})
     assert r.status_code == 403
     assert cl_api.get("/collections/ops/me", headers=h).status_code == 200
