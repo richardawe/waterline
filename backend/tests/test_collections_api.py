@@ -146,7 +146,10 @@ def test_admin_adds_ops_user_without_2fa_who_can_log_in_without_a_code(cl_api, c
 
     # she can change her own password, but can't manage the team
     assert cl_api.post("/collections/ops/me/password", json={"current_password": "nope-123", "new_password": "fresh-pass-456"}, headers=h).status_code == 403
-    assert cl_api.post("/collections/ops/me/password", json={"current_password": "starter-pass-123", "new_password": "fresh-pass-456"}, headers=h).status_code == 200
+    r = cl_api.post("/collections/ops/me/password", json={"current_password": "starter-pass-123", "new_password": "fresh-pass-456"}, headers=h)
+    assert r.status_code == 200
+    assert cl_api.get("/collections/ops/me", headers=h).status_code == 401  # old session ended by the change
+    h = {"Authorization": f"Bearer {r.json()['token']}"}
     assert cl_api.get("/collections/ops/team", headers=h).status_code == 403
     assert cl_api.post("/collections/ops/team", json={**body, "email": "x@example.com"}, headers=h).status_code == 403
 

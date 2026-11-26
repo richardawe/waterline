@@ -3,6 +3,8 @@ Admins keep the 12-hour one, and logout / deactivation still end it at once."""
 
 from datetime import timedelta
 
+import pytest
+
 from sqlalchemy import select
 
 from app.collections import crypto
@@ -113,3 +115,40 @@ def test_client_sessions_unchanged(cl_db):
     token = create_session(cl_db, "client", user.id, None)
     cl_db.flush()
     assert timedelta(days=7) - SLACK < _left(cl_db, token) <= timedelta(days=7)
+
+
+def _change_password(api, h):
+    return api.post("/collections/ops/me/password", headers=h,
+                    json={"current_password": PASSWORD, "new_password": "fresh-pass-456"})
+
+
+@pytest.mark.parametrize("role", ["Ops", "Admin"])
+def test_password_change_ends_all_existing_sessions(cl_api, cl_db, role):
+    user, _ = make_ops(cl_db, role=role)
+    first = {"Authorization": f"Bearer {_login(cl_api, user)['token']}"}
+    second = {"Authorization": f"Bearer {_login(cl_api, user)['token']}"}  # e.g. another browser
+    assert cl_api.get("/collections/ops/me", headers=second).status_code == 200
+
+    r = _change_password(cl_api, first)
+    assert r.status_code == 200, r.text
+    assert r.json()["persistent"] is (role == "Ops")
+
+    # every session that existed before the change is gone, including the one used to change it
+    assert cl_api.get("/collections/ops/me", headers=first).status_code == 401
+    assert cl_api.get("/collections/ops/me", headers=second).status_code == 401
+    assert cl_db.execute(select(AuthSession).where(AuthSession.actor_id == user.id)).scalars().all() == [
+        _row(cl_db, r.json()["token"])]
+
+    # the caller's replacement session works and keeps the role's normal length
+    fresh = {"Authorization": f"Bearer {r.json()['token']}"}
+    assert cl_api.get("/collections/ops/me", headers=fresh).status_code == 200
+    ttl = OPS_PERSISTENT_SESSION_TTL if role == "Ops" else OPS_SESSION_TTL
+    assert ttl - SLACK < _left(cl_db, r.json()["token"]) <= ttl
+
+
+def test_wrong_current_password_ends_no_sessions(cl_api, cl_db):
+    user, _ = make_ops(cl_db, role="Ops")
+    h = {"Authorization": f"Bearer {_login(cl_api, user)['token']}"}
+    r = cl_api.post("/collections/ops/me/password", headers=h, json={"current_password": "nope-123", "new_password": "fresh-pass-456"})
+    assert r.status_code == 403
+    assert cl_api.get("/collections/ops/me", headers=h).status_code == 200
