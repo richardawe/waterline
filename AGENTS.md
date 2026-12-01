@@ -4,7 +4,7 @@ Read this before touching deploy config, `admin.html`, or the frontend↔backend
 wiring. It's the operational context a fresh session/agent won't have —
 architecture is easy to re-derive by reading code; the state below isn't.
 
-Last updated: 2026-11-13.
+Last updated: 2026-11-30.
 
 ## What this is
 
@@ -123,19 +123,31 @@ backend.
   - **Email:** ops → Channels holds the collections@waterline.ng mailbox
     login. Portal mail is sent through it, and replies are read over IMAP
     into the Inbox. Inbox → Sent log (the old Outbox) lists everything sent.
-  - **WhatsApp:** Meta Cloud API, connected from ops → Channels. Owner
-    portfolio "3d7 Technologies"; Meta's **test number** +1 555 058 4319
-    (phone number ID 1335405489665397, WhatsApp Business account
-    2151893508741594). Not public secrets, but the token and app secret are
-    only ever entered by the owner in the portal; never ask for them in
-    chat.
+  - **WhatsApp:** Meta Cloud API, connected from ops → Channels. Since
+    2026-11-08 the portal is on the **live number +234 911 310 4482**
+    (verified name "Waterline"; phone number ID 1405717812630116, WhatsApp
+    Business account 197998776723610, app 1135652565604978, portfolio
+    "3d7 Technologies" 704327953862393). Meta's test number
+    (+1 555 058 4319) is no longer used. IDs aren't secrets, but the token
+    and app secret are only ever entered by the owner in the portal; never
+    ask for them in chat. Templates are linked to `cl_wa_template` by
+    Channels → Refresh status (also imports ones made by hand in WhatsApp
+    Manager and marks ones Meta no longer has `NOT_ON_META`) or Submit
+    templates; each row keeps its own language, which sends use.
+  - **WhatsApp billing (2026-11-30):** the WhatsApp Business account has no
+    usable payment method (an INR account from AiSensy; Meta support ticket
+    #153734184). Since 2026-10-01 every delivered template is charged, so
+    any send will fail with error **131042** until billing is fixed in
+    Meta Business Suite → Billing & payments. The portal records it and
+    shows a red banner in Channels. Nothing has ever been sent from the
+    portal yet (`cl_wa_message` was empty on 2026-11-30).
   - **Expenses:** team members claim money they spent. Admins approve and
     mark claims paid in ops → Expenses.
-  - **Owner's open to-dos:** enter the mailbox password and WhatsApp token
-    and secret in Channels, configure the Meta webhook, submit templates,
-    finish Meta business verification and get a **new SIM** for the portal
-    (then swap the phone number ID in Channels), and check
-    `waterline_bank_details` in Config. Whether the daily-job cron was ever
+  - **Owner's open to-dos:** fix **Meta billing** (131042 risk; INR/AiSensy
+    account, ticket #153734184), enter the **app ID** in Channels, press
+    Refresh status, then Submit templates for the prospect, document-pack
+    and leads-digest templates; enter the mailbox password in Channels, and
+    check `waterline_bank_details` in Config. Whether the daily-job cron was ever
     set up is unknown; until confirmed, an Admin uses "Run daily jobs now".
 
 - **Collections additions (2026-11-12/13), all live; details in
@@ -144,7 +156,7 @@ backend.
     New prospects on WhatsApp (template `wl_internal_leads_digest_v1`) only
     to Config → `leads_digest_recipients` (Admin-edited). Owner's number
     is on the list; the template still needs submitting/approval in
-    Channels, and on Meta's test number recipients must be on its allowed list.
+    Channels (the old v1 row was never approved).
   - **Proposal letters:** a prospect → "Proposal letter": pre-filled,
     editable, Word (.docx via stdlib) or print/Save as PDF; kept in History.
   - **Facebook Page posts:** Facebook tab (write, link, image, now or
@@ -205,9 +217,9 @@ backend.
     Earlier numbers: +234 903 410 4100 (until 2026-11-13), +234 809 410
     4100 (wrong). The earlier number was kept on the phone app and **not
     moved to the WhatsApp API** (coexistence reportedly isn't available for
-    Nigerian numbers, so moving is one-way). Whether that applies to the new
-    number hasn't been confirmed: ask before moving it. The portal's API
-    number is separate (still Meta's test number).
+    Nigerian numbers, so moving is one-way). The new number **is** on the
+    WhatsApp API: the portal has used it since 2026-11-08 (see Collections
+    ops state).
   - **Outreach limits stay as they are** (1 a day, 2 a week per debtor). The
     owner asked to remove them, then said "leave for now" after hearing the
     WhatsApp-ban and harassment-rule risks. Inbox replies to someone who

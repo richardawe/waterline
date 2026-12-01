@@ -236,8 +236,8 @@ logged in Inbox → Sent log as "Daily leads digest".
   `wl_internal_*` template to a number not on its list, before calling Meta.
 - A recipient who already got today's digest is skipped; the UI asks before
   re-sending. Nothing is sent when there are no new prospects or the template
-  isn't approved yet. On Meta's test number, recipients must also be on its
-  allowed list.
+  isn't approved yet. (Only if the portal is ever back on Meta's test
+  number must recipients also be on its allowed list.)
 
 ## Facebook Page posts (ops)
 
@@ -350,21 +350,47 @@ and `api/ops_ai.py`; UI in `assets/ops.js`.
   WhatsApp Business account ID, a permanent system-user token and the app
   secret under Channels. The token and secret are encrypted in `cl_channel`
   and never returned. "Save and check" asks Meta for the number to prove
-  they work. As of 2026-11-02 it is Meta's **test number** (+1 555 058 4319,
-  phone number ID 1335405489665397, account 2151893508741594), which can
-  only message numbers on its allowed list. The site number (now +234 911 310
-  4482, Config → `contact_whatsapp`) is separate from the portal's API
-  number; the earlier site number was kept on the phone app (owner
-  decision). The portal will get its own number.
+  they work. Since 2026-11-08 it is the **live number +234 911 310 4482**
+  (verified name "Waterline"; phone number ID 1405717812630116, WhatsApp
+  Business account 197998776723610, app 1135652565604978, portfolio 3d7
+  Technologies 704327953862393), the same number as the site's
+  (Config → `contact_whatsapp`). Meta's test number (+1 555 058 4319, phone
+  number ID 1335405489665397) is no longer used. Channels shows which kind
+  of number is connected (`number_mode`: test if the display number starts
+  +1 555 or the phone number ID is a known test one, live otherwise,
+  unknown until Save and check), and a hint when the app ID is empty.
+  - **Billing (131042):** since 2026-10-01 Meta charges every delivered
+    template, and the account has no usable payment method (INR account
+    from AiSensy, ticket #153734184). A send refused with **131042** shows
+    plain-English text ("…no working payment method (Meta billing)…
+    Nothing was sent."), is kept failed in Inbox → Sent log, and sets
+    `billing_blocked_at` in `cl_channel.state` (also from a failed
+    delivery status on the webhook). Channels shows a red banner until the
+    next successful send clears it. 131049 (Meta limiting marketing to that
+    person) and 132001 (template not in this language) have friendly text
+    too.
   - **Templates:** "Submit templates" sends each live segment's active
     templates to Meta as `wl_<segment>_<key>_v<version>` (UTILITY, except
     `PLAN_OFFER` which is MARKETING; named parameters = our placeholders).
     WhatsApp refuses empty parameters, so a template with `{{discount_line}}`
     also gets an `_nd` variant without it. A name Meta already has (e.g.
     made by hand in WhatsApp Manager) is linked into `cl_wa_template` with
-    its id and status instead of being submitted again. Statuses are kept in
-    `cl_wa_template` ("Refresh status" pulls them). Editing a template makes
-    a new version that has to be submitted again.
+    its id, status and language instead of being submitted again. Editing a
+    template makes a new version that has to be submitted again.
+  - **Refresh status** reads every page of the account's templates (name,
+    status, reason, id, language, category). For each template we use with
+    no `cl_wa_template` row it **imports** the one Meta has; existing rows
+    get status, reason, id and language updated; a row whose name Meta no
+    longer has becomes `NOT_ON_META` ("Not found on WhatsApp (deleted or
+    never created)"), except rows already `NOT_SUBMITTED` or `ERROR`, which
+    keep their own reason. Submit treats `NOT_ON_META` like
+    `NOT_SUBMITTED`. Templates we don't use (e.g. `hello_world`) are never
+    imported. When a name exists in several languages, the approved one is
+    preferred, then `en`, `en_GB`, `en_US`.
+  - **Language:** each `cl_wa_template` row has its own `language` (alembic
+    `e7a3c5d9b2f8`; NULL = the channel default `en`). Sends use it, so a
+    template made by hand in WhatsApp Manager as `en_US` is sent as
+    `en_US`. Channels lists the language and flags any that isn't `en`.
   - **Version 2 (Nov 2026):** Meta deleted the 12 English v1 templates and
     blocks those names until about 8 Dec 2026. The same wording was
     resubmitted in WhatsApp Manager as `wl_{school,estate}_{intro,reminder,
@@ -594,13 +620,13 @@ days overdue flags the client, and ops decide whether to suspend.
   client name).
 - The Terms, DPA and Privacy text are drafts pending legal review.
 - Only English templates (`LANGUAGES = {"en"}`).
-- WhatsApp runs on Meta's test number until business verification and a
-  portal number are done. It can only message numbers on its allowed list.
+- WhatsApp is on the live number (+234 911 310 4482) but can't send until
+  Meta billing is fixed (error 131042; see Inbox and Channels).
 - Photos and PDFs sent on WhatsApp or by email aren't downloaded into the
   portal. The Inbox notes them; email attachments stay in webmail.
 - Prospect WhatsApp needs `wl_prospect_*_v1` submitted and approved by
-  Meta before a first message can go; on the test number recipients must
-  also be on its allowed list.
+  Meta before a first message can go (the pack templates also need the app
+  ID in Channels).
 
 ## School and estate shoutouts (ops)
 

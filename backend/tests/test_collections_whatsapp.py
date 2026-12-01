@@ -130,7 +130,8 @@ def test_templates_submitted_with_named_params_and_no_discount_variant(cl_api, c
     FakeGraph.names = ["wl_school_intro_v2"]
     rows = cl_api.post("/collections/ops/channels/whatsapp/templates/sync", headers=admin_h).json()["templates"]
     assert next(t for t in rows if t["name"] == "wl_school_intro_v2")["status"] == "APPROVED"
-    assert next(t for t in rows if t["name"] == "wl_school_reminder_v2")["status"] == "PENDING"
+    # one Meta no longer lists (this fake only has intro) is marked as gone, not left PENDING
+    assert next(t for t in rows if t["name"] == "wl_school_reminder_v2")["status"] == "NOT_ON_META"
 
 
 def test_submit_links_templates_already_on_meta_instead_of_posting(cl_api, cl_db, monkeypatch):
@@ -392,3 +393,160 @@ def test_unhandled_collections_errors_are_json_with_cors(cl_api, cl_db, monkeypa
     r = cl_api.get("/collections/public/config", headers={"Origin": origin})
     assert r.status_code == 500 and r.headers["access-control-allow-origin"] == origin
     assert "internal detail" not in r.text and "Reference" in r.json()["detail"]
+
+
+# ---------------------------------------------------------------- Refresh status imports and reconciles
+
+
+class MetaTemplates(FakeGraph):
+    """Meta's message_templates listing as full dicts (language, category),
+    optionally split over pages linked by paging.next."""
+
+    def __init__(self, pages: list[list[dict]], fail_sends_with: int | None = None):
+        super().__init__()
+        self.pages, self.fail_sends_with = pages, fail_sends_with
+
+    def __call__(self, cfg, method, path, payload=None):
+        if "/message_templates" in path and method == "GET":
+            self.calls.append((method, path, payload))
+            i = int(path.split("after=p")[1].split("&")[0]) if "after=p" in path else 0
+            res = {"data": self.pages[i]}
+            if i + 1 < len(self.pages):
+                res["paging"] = {"cursors": {"after": f"p{i + 1}"}, "next": (
+                    f"https://graph.facebook.com/v23.0/{cfg['waba_id']}/message_templates"
+                    f"?fields=name,status&limit=250&after=p{i + 1}")}
+            return res
+        if path.endswith("/messages") and self.fail_sends_with:
+            self.calls.append((method, path, payload))
+            raise whatsapp.WhatsAppError(whatsapp._friendly(self.fail_sends_with, "(#131042) Business eligibility payment issue"),
+                                         self.fail_sends_with)
+        return super().__call__(cfg, method, path, payload)
+
+
+def _meta(name, status="APPROVED", language="en", id="m-" + "x", category="UTILITY"):
+    return {"name": name, "status": status, "language": language, "id": id, "category": category}
+
+
+def _use(monkeypatch, fake):
+    monkeypatch.setattr(whatsapp, "_call", fake)
+    return fake
+
+
+def test_refresh_imports_an_approved_v2_template_made_in_whatsapp_manager(cl_api, cl_db, monkeypatch):
+    _connect(cl_db, monkeypatch)
+    _use(monkeypatch, MetaTemplates([[_meta("wl_school_intro_v2", language="en_US", id="m1"),
+                                      _meta("hello_world", language="en_US", id="m0")]]))
+    _, admin_h = make_ops(cl_db, role="Admin")
+    assert whatsapp.approved_template(cl_db, "school", "INTRO", 2, "") is None
+    r = cl_api.post("/collections/ops/channels/whatsapp/templates/sync", headers=admin_h)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["imported"] == 1 and out["updated"] == 0 and out["missing"] == 0
+    row = next(t for t in out["templates"] if t["name"] == "wl_school_intro_v2")
+    assert row["status"] == "APPROVED" and row["language"] == "en_US"
+    tpl = whatsapp.approved_template(cl_db, "school", "INTRO", 2, "")
+    assert tpl is not None and tpl.meta_id == "m1" and tpl.language == "en_US"
+    # templates we don't use (hello_world) are not imported
+    names = {t.meta_name for t in cl_db.execute(select(WaTemplate)).scalars()}
+    assert names == {"wl_school_intro_v2"}
+    # a second refresh changes nothing
+    again = cl_api.post("/collections/ops/channels/whatsapp/templates/sync", headers=admin_h).json()
+    assert (again["imported"], again["updated"], again["missing"]) == (0, 0, 0)
+    dumped = json.dumps(out) + json.dumps(cl_api.get("/collections/ops/channels", headers=admin_h).json())
+    assert "EAAG-secret-token" not in dumped and "appsecret123" not in dumped
+
+
+def test_refresh_marks_templates_gone_from_meta_and_submit_resubmits_them(cl_api, cl_db, monkeypatch):
+    _connect(cl_db, monkeypatch)
+    cl_db.add(WaTemplate(segment="school", key="INTRO", version=1, variant="", meta_name="wl_school_intro_v1",
+                         status="PENDING"))
+    cl_db.add(WaTemplate(segment="school", key="REMINDER", version=2, variant="", meta_name="wl_school_reminder_v2",
+                         status="PENDING"))
+    cl_db.add(WaTemplate(segment="school", key="PLAN_OFFER", version=2, variant="", meta_name="wl_school_plan_offer_v2",
+                         status="ERROR", reason="Meta said no"))
+    cl_db.flush()
+    fake = _use(monkeypatch, MetaTemplates([[]]))
+    _, admin_h = make_ops(cl_db, role="Admin")
+    out = cl_api.post("/collections/ops/channels/whatsapp/templates/sync", headers=admin_h).json()
+    assert out["missing"] == 2
+    rows = {t.meta_name: t for t in cl_db.execute(select(WaTemplate)).scalars()}
+    assert rows["wl_school_intro_v1"].status == rows["wl_school_reminder_v2"].status == "NOT_ON_META"
+    assert rows["wl_school_reminder_v2"].reason == "Not found on WhatsApp (deleted or never created)"
+    assert rows["wl_school_plan_offer_v2"].status == "ERROR"  # a failed submission keeps its own reason
+    # marked only once
+    assert cl_api.post("/collections/ops/channels/whatsapp/templates/sync", headers=admin_h).json()["missing"] == 0
+
+    r = cl_api.post("/collections/ops/channels/whatsapp/templates/submit", headers=admin_h)
+    assert r.status_code == 200, r.text
+    posted = {c[2]["name"] for c in fake.calls if c[0] == "POST" and "message_templates" in c[1]}
+    assert "wl_school_reminder_v2" in posted and "wl_school_intro_v1" not in posted
+    cl_db.refresh(rows["wl_school_reminder_v2"])
+    assert rows["wl_school_reminder_v2"].status == "PENDING" and rows["wl_school_reminder_v2"].language == "en"
+
+
+def test_language_pick_and_sends_use_the_template_language(cl_db, monkeypatch):
+    pick = whatsapp._pick
+    assert pick([_meta("a", "PENDING", "en"), _meta("a", "APPROVED", "en_US")])["language"] == "en_US"
+    assert pick([_meta("a", "APPROVED", "en_US"), _meta("a", "APPROVED", "en_GB"), _meta("a", "APPROVED", "en")])["language"] == "en"
+    assert pick([_meta("a", "APPROVED", "fr"), _meta("a", "APPROVED", "en_GB")])["language"] == "en_GB"
+    assert pick([_meta("a", "APPROVED", "fr"), _meta("a", "APPROVED", "pt_BR")])["language"] == "fr"
+
+    fake = _connect(cl_db, monkeypatch)
+    _use(monkeypatch, MetaTemplates([[_meta("wl_school_intro_v2", "PENDING", "en", id="m-en"),
+                                      _meta("wl_school_intro_v2", "APPROVED", "en_US", id="m-us")]]))
+    whatsapp.sync_templates(cl_db)
+    tpl = whatsapp.approved_template(cl_db, "school", "INTRO", 2, "")
+    assert tpl.language == "en_US" and tpl.meta_id == "m-us"
+    values = {"debtor_first_name": "Adaeze", "client_name": "Greenfield", "description": "Fees", "balance": "₦1",
+              "link": "https://x"}
+    _use(monkeypatch, fake)
+    whatsapp.send_template(cl_db, PHONE, tpl, values, body="hi")
+    assert fake.calls[-1][2]["template"]["language"]["code"] == "en_US"
+    tpl.language = None  # rows from before per-template language: the channel default
+    whatsapp.send_template(cl_db, PHONE, tpl, values, body="hi")
+    assert fake.calls[-1][2]["template"]["language"]["code"] == "en"
+
+
+def test_refresh_reads_every_page_of_templates(cl_db, monkeypatch):
+    _connect(cl_db, monkeypatch)
+    fake = _use(monkeypatch, MetaTemplates([[_meta("wl_school_intro_v2", id="a")],
+                                            [_meta("wl_estate_intro_v2", id="b")]]))
+    out = whatsapp.sync_templates(cl_db)
+    gets = [c[1] for c in fake.calls if c[0] == "GET"]
+    assert len(gets) == 2 and gets[1].startswith("/2151893508741594/message_templates?") and "after=p1" in gets[1]
+    assert "fields=name,status,rejected_reason,id,language,category" in gets[0]
+    assert out["imported"] == 2
+    assert whatsapp.approved_template(cl_db, "estate", "INTRO", 2, "").meta_id == "b"
+
+
+def test_billing_error_131042_is_explained_and_shown_until_a_send_works(cl_api, cl_db, monkeypatch):
+    _connect(cl_db, monkeypatch)
+    _use(monkeypatch, MetaTemplates([[]], fail_sends_with=131042))
+    _, admin_h = make_ops(cl_db, role="Admin")
+    r = cl_api.post("/collections/ops/channels/whatsapp/test", headers=admin_h, json={"to": "08031234567"})
+    assert r.status_code == 502 and "payment method" in r.json()["detail"] and "Nothing was sent" in r.json()["detail"]
+    wa = cl_db.execute(select(WaMessage).order_by(WaMessage.created_at.desc())).scalars().first()
+    assert wa.status == "failed" and "Billing & payments" in wa.error
+    out = cl_api.get("/collections/ops/outbox?channel=WhatsApp", headers=admin_h).json()
+    assert "payment method" in json.dumps(out)
+    ch = cl_api.get("/collections/ops/channels", headers=admin_h).json()["whatsapp"]
+    blocked_at = ch["billing_blocked_at"]
+    assert blocked_at
+    state = json.loads(cl_db.execute(text("SELECT state FROM cl_channel WHERE key = 'whatsapp'")).scalar_one())
+    assert state["billing_error_code"] == 131042
+    # a later successful send clears it
+    _use(monkeypatch, FakeGraph())
+    assert cl_api.post("/collections/ops/channels/whatsapp/test", headers=admin_h, json={"to": "08031234567"}).status_code == 200
+    assert cl_api.get("/collections/ops/channels", headers=admin_h).json()["whatsapp"]["billing_blocked_at"] is None
+
+
+def test_number_mode_test_live_or_unknown(cl_api, cl_db, monkeypatch):
+    mode = whatsapp.number_mode
+    assert mode({"display_number": "+1 555-058-4319", "phone_number_id": "1405717812630116"}) == "test"
+    assert mode({"display_number": None, "phone_number_id": "1335405489665397"}) == "test"
+    assert mode({"display_number": "+234 911 310 4482", "phone_number_id": "1405717812630116"}) == "live"
+    assert mode({"display_number": None, "phone_number_id": "1405717812630116"}) == "unknown"
+    assert mode({}) == "unknown"
+    _connect(cl_db, monkeypatch)
+    _, admin_h = make_ops(cl_db, role="Admin")
+    assert cl_api.get("/collections/ops/channels", headers=admin_h).json()["whatsapp"]["number_mode"] == "test"

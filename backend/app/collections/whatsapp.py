@@ -10,8 +10,14 @@ Sending:
   approval (category UTILITY, or MARKETING for PLAN_OFFER; named parameters
   that match our {{placeholders}}). A name that already exists on Meta (for
   example created by hand in WhatsApp Manager) is linked, not submitted
-  again. Only APPROVED templates are used; until one is approved the queue
+  again. "Refresh status" (sync_templates) also imports templates we use
+  that Meta has but we have no row for, and marks rows Meta no longer has
+  NOT_ON_META. Each row keeps the language Meta has it in; sends use it.
+  Only APPROVED templates are used; until one is approved the queue
   says so and that message can go by SMS or be skipped.
+- Error 131042 (no working payment method on the WhatsApp Business account)
+  is recorded in cl_channel.state as billing_blocked_at; Channels shows a
+  banner until a send goes through again.
 - Prospects (our own sales outreach) have MARKETING templates of their own,
   wl_prospect_<school|estate>_<intro|follow_up>_v1, defined in prospects.py,
   plus wl_prospect_<school|estate>_pack_v1 whose header is a document: the
@@ -67,6 +73,12 @@ DEFAULTS = {"api_version": "v23.0", "language": "en"}
 WINDOW = timedelta(hours=24)
 STATUS_RANK = {"failed": -1, "accepted": 0, "sent": 1, "delivered": 2, "read": 3}
 TEST_TEMPLATE = ("hello_world", "en_US")  # every new WhatsApp account has it
+# Meta's sandbox numbers: only numbers on their allowed list can receive messages.
+KNOWN_TEST_PHONE_IDS = {"1335405489665397"}
+BILLING_ERROR = 131042  # the WhatsApp Business account has no working payment method
+NOT_ON_META = "NOT_ON_META"
+NOT_ON_META_REASON = "Not found on WhatsApp (deleted or never created)"
+PICK_LANGUAGES = ("en", "en_GB", "en_US")  # preference when a name exists in several languages
 
 EXAMPLES = {
     "debtor_first_name": "Adaeze", "client_name": "Greenfield Academy", "description": "School fees, 2nd term 2025/26",
@@ -116,9 +128,43 @@ def webhook_url(request_base: str | None = None) -> str:
     return base + "/collections/whatsapp/webhook"
 
 
+def state(db: Session) -> dict:
+    """Non-secret bookkeeping in cl_channel.state (e.g. a Meta billing block)."""
+    row = _row(db)
+    try:
+        return json.loads(row.state) if row and row.state else {}
+    except ValueError:
+        return {}
+
+
+def _merge_state(db: Session, **changes) -> None:
+    """Merge into cl_channel.state; a value of None removes that key."""
+    row = _row(db)
+    if row is None:
+        return
+    current = state(db)
+    for k, v in changes.items():
+        if v is None:
+            current.pop(k, None)
+        else:
+            current[k] = v
+    row.state = json.dumps(current, default=str)
+
+
+def number_mode(s: dict) -> str:
+    """"test" for Meta's sandbox number, "live" for a real one, "unknown"
+    until Save and check has asked Meta about the number."""
+    digits = re.sub(r"\D", "", s.get("display_number") or "")
+    if digits.startswith("1555") or (s.get("phone_number_id") or "") in KNOWN_TEST_PHONE_IDS:
+        return "test"
+    return "live" if digits else "unknown"
+
+
 def public_settings(db: Session, request_base: str | None = None) -> dict:
     s = {**DEFAULTS, **stored(db)}
+    st = state(db)
     return {
+        "number_mode": number_mode(s), "billing_blocked_at": st.get("billing_blocked_at"),
         "phone_number_id": s.get("phone_number_id") or "", "waba_id": s.get("waba_id") or "",
         "app_id": s.get("app_id") or "", "api_version": s["api_version"], "display_number": s.get("display_number"), "verified_name": s.get("verified_name"),
         "quality_rating": s.get("quality_rating"), "has_token": bool(s.get("access_token")),
@@ -306,7 +352,11 @@ def _friendly(code, detail: str) -> str:
         131030: "This number isn't on the test number's allowed list. Add it under API Setup in Meta, or wait for the real number.",
         131047: "More than 24 hours have passed since they last messaged, so only an approved template can be sent.",
         131026: "WhatsApp couldn't deliver to this number (it may not be on WhatsApp).",
-        132001: "WhatsApp doesn't have this template (or it isn't approved yet).",
+        132001: "WhatsApp doesn't have this template in this language (or it isn't approved yet).",
+        131042: ("WhatsApp refused to send because the WhatsApp Business account has no working payment method "
+                 "(Meta billing). Richard needs to fix billing in Meta Business Suite → Billing & payments. "
+                 "Nothing was sent."),
+        131049: "Meta limited marketing messages to this person for now, so it wasn't delivered. Try again in a few days.",
         131056: "Too many messages to this number in a short time. Try again later.",
     }
     return hints.get(code, detail)
@@ -414,7 +464,8 @@ def template_rows(db: Session) -> list[dict]:
         r = have.get((t["segment"], t["key"], t["version"], t["variant"]))
         out.append({"segment": t["segment"], "key": t["key"], "version": t["version"], "variant": t["variant"],
                     "name": _meta_name(t["segment"], t["key"], t["version"], t["variant"]),
-                    "status": r.status if r else "NOT_SUBMITTED", "reason": r.reason if r else None})
+                    "status": r.status if r else "NOT_SUBMITTED", "reason": r.reason if r else None,
+                    "language": (r.language if r else None) or None})
     return sorted(out, key=lambda x: (x["segment"] == INTERNAL, x["segment"].startswith("prospect_"), x["segment"],
                                       x["key"], x["variant"]))
 
@@ -428,15 +479,56 @@ def _category(spec: dict) -> str:
     return "MARKETING" if spec["key"] in MARKETING_KEYS else "UTILITY"
 
 
-def _meta_templates(cfg: dict) -> dict[str, dict]:
-    res = _call(cfg, "GET", f"/{cfg['waba_id']}/message_templates?fields=name,status,rejected_reason,id&limit=250")
-    return {t["name"]: t for t in res.get("data", [])}
+MAX_TEMPLATE_PAGES = 10
+
+
+def _next_path(next_url: str | None) -> str | None:
+    """Meta's paging.next is a full Graph URL; _call wants the part after the version."""
+    if not next_url:
+        return None
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(next_url)
+    if parts.netloc and parts.netloc != urlsplit(GRAPH).netloc:
+        return None  # only ever follow Graph API links
+    path = re.sub(r"^/v\d+(\.\d+)?(?=/)", "", parts.path)
+    return path + (f"?{parts.query}" if parts.query else "")
+
+
+def _meta_templates(cfg: dict) -> dict[str, list[dict]]:
+    """Every template on the WhatsApp Business account, by name. A name can
+    exist in more than one language, so each maps to a list."""
+    out: dict[str, list[dict]] = {}
+    path = f"/{cfg['waba_id']}/message_templates?fields=name,status,rejected_reason,id,language,category&limit=250"
+    for _ in range(MAX_TEMPLATE_PAGES):
+        res = _call(cfg, "GET", path)
+        for t in res.get("data") or []:
+            if t.get("name"):
+                out.setdefault(t["name"], []).append(t)
+        path = _next_path((res.get("paging") or {}).get("next"))
+        if not path or not res.get("data"):
+            break
+    return out
+
+
+def _pick(ts: list[dict]) -> dict:
+    """The one to use when a name exists in several languages: approved
+    first, then en, en_GB, en_US, then whatever came first."""
+    def rank(t: dict) -> tuple:
+        lang = t.get("language") or ""
+        return ((t.get("status") or "").upper() != "APPROVED",
+                PICK_LANGUAGES.index(lang) if lang in PICK_LANGUAGES else len(PICK_LANGUAGES))
+    return min(ts, key=rank)  # min is stable: ties keep Meta's order
+
+
+def _reason(t: dict) -> str | None:
+    return t.get("rejected_reason") if t.get("rejected_reason") not in (None, "NONE") else None
 
 
 def _apply_meta(row: WaTemplate, t: dict) -> None:
-    reason = t.get("rejected_reason") if t.get("rejected_reason") not in (None, "NONE") else None
     row.status = (t.get("status") or "").upper() or row.status
-    row.reason, row.meta_id = reason, t.get("id") or row.meta_id
+    row.reason, row.meta_id = _reason(t), t.get("id") or row.meta_id
+    row.language = t.get("language") or row.language
 
 
 def submit_templates(db: Session) -> dict:
@@ -449,7 +541,7 @@ def submit_templates(db: Session) -> dict:
     for t in _wanted_specs(db):
         segment, key, version, variant = t["segment"], t["key"], t["version"], t["variant"]
         row = have.get((segment, key, version, variant))
-        if row is not None and row.status not in ("NOT_SUBMITTED", "ERROR"):
+        if row is not None and row.status not in ("NOT_SUBMITTED", "ERROR", NOT_ON_META):
             continue
         name = _meta_name(segment, key, version, variant)
         if t.get("header") == "DOCUMENT" and not cfg.get("app_id"):
@@ -466,7 +558,7 @@ def submit_templates(db: Session) -> dict:
             if row is None:
                 row = WaTemplate(segment=segment, key=key, version=version, variant=variant, meta_name=name)
                 db.add(row)
-            _apply_meta(row, on_meta[name])
+            _apply_meta(row, _pick(on_meta[name]))
             linked += 1
             continue
         body = t["body"]
@@ -490,6 +582,7 @@ def submit_templates(db: Session) -> dict:
                 "name": name, "language": cfg["language"], "category": _category(t), "parameter_format": "NAMED",
                 "components": components})
             row.meta_id, row.status, row.reason = res.get("id"), (res.get("status") or "PENDING").upper(), None
+            row.language = cfg["language"]
             row.submitted_at = utcnow()
             submitted += 1
         except WhatsAppError as exc:
@@ -503,19 +596,42 @@ def sync_templates(db: Session) -> dict:
     cfg = config(db)
     if cfg is None or not cfg.get("waba_id"):
         raise WhatsAppError("Save the WhatsApp Business account ID and access token first.")
-    by_name = _meta_templates(cfg)
-    updated = 0
-    for row in db.execute(select(WaTemplate)).scalars():
-        t = by_name.get(row.meta_name)
-        if t is None:
+    on_meta = _meta_templates(cfg)
+    rows = list(db.execute(select(WaTemplate)).scalars())
+    have = {(r.segment, r.key, r.version, r.variant) for r in rows}
+    names = {r.meta_name for r in rows}
+    updated = imported = missing = 0
+    for row in rows:
+        ts = on_meta.get(row.meta_name)
+        if not ts:
+            # Meta deleted it (or it never got there). A failed or never-sent
+            # submission keeps its own status and reason: both can be submitted.
+            if row.status not in (NOT_ON_META, "NOT_SUBMITTED", "ERROR"):
+                row.status, row.reason = NOT_ON_META, NOT_ON_META_REASON
+                missing += 1
             continue
-        status = (t.get("status") or "").upper()
-        reason = t.get("rejected_reason") if t.get("rejected_reason") not in (None, "NONE") else None
-        if status and (status != row.status or reason != row.reason):
-            row.status, row.reason, row.meta_id = status, reason, t.get("id") or row.meta_id
+        t = _pick(ts)
+        status, reason, language = (t.get("status") or "").upper(), _reason(t), t.get("language")
+        if status and (status != row.status or reason != row.reason or (language and language != row.language)):
+            _apply_meta(row, t)
             updated += 1
+    # Templates we use that were made on Meta (e.g. by hand in WhatsApp
+    # Manager) but have no row yet: import them. Others (hello_world) are ignored.
+    for spec in _wanted_specs(db):
+        ident = (spec["segment"], spec["key"], spec["version"], spec["variant"])
+        name = _meta_name(*ident)
+        if ident in have or name in names or not on_meta.get(name):
+            continue
+        t = _pick(on_meta[name])
+        row = WaTemplate(segment=spec["segment"], key=spec["key"], version=spec["version"], variant=spec["variant"],
+                         meta_name=name)
+        _apply_meta(row, t)
+        db.add(row)
+        have.add(ident)
+        names.add(name)
+        imported += 1
     db.flush()
-    return {"updated": updated}
+    return {"updated": updated, "imported": imported, "missing": missing}
 
 
 def approved_template(db: Session, segment: str, key: str, version: int, variant: str) -> WaTemplate | None:
@@ -555,9 +671,19 @@ def _send(db: Session, cfg: dict, to: str, payload: dict, *, kind: str, body: st
     except WhatsAppError as exc:
         exc.wa_message = _record(db, to=to, kind=kind, body=body, template_name=template_name, wamid=None,
                                  status="failed", error=str(exc)[:500], **links)
+        if exc.code == BILLING_ERROR:
+            _note_billing_blocked(db)
         raise
+    if state(db).get("billing_blocked_at"):
+        _merge_state(db, billing_blocked_at=None, billing_error_code=None)  # sending works again
     wamid = ((res.get("messages") or [{}])[0]).get("id")
     return _record(db, to=to, kind=kind, body=body, template_name=template_name, wamid=wamid, status="sent", **links)
+
+
+def _note_billing_blocked(db: Session) -> None:
+    """Meta refused a send for lack of billing: Channels shows a red banner
+    until a send goes through again."""
+    _merge_state(db, billing_blocked_at=utcnow().isoformat(), billing_error_code=BILLING_ERROR)
 
 
 def _check_internal_recipient(db: Session, to: str, template_name: str | None) -> None:
@@ -587,7 +713,8 @@ def send_template(db: Session, to: str, tpl: WaTemplate, values: dict, *, body: 
             {"type": "text", "parameter_name": p, "text": (str(values.get(p) or "").strip() or "-")} for p in params]}]
     if header:
         components.insert(0, {"type": "header", "parameters": [header]})
-    payload = {"type": "template", "template": {"name": tpl.meta_name, "language": {"code": cfg["language"]},
+    language = tpl.language or cfg["language"]  # the language Meta has this template in
+    payload = {"type": "template", "template": {"name": tpl.meta_name, "language": {"code": language},
                                                 "components": components}}
     return _send(db, cfg, to, payload, kind="template", body=body, template_name=tpl.meta_name, **links)
 
@@ -752,6 +879,8 @@ def _status(db: Session, st: dict) -> bool:
     if status == "failed":
         err = (st.get("errors") or [{}])[0]
         row.status = "failed"
+        if err.get("code") == BILLING_ERROR:
+            _note_billing_blocked(db)
         row.error = _friendly(err.get("code"), (err.get("error_data") or {}).get("details") or err.get("title") or "Failed")[:500]
     elif STATUS_RANK[status] > STATUS_RANK.get(row.status, 0):
         row.status = status

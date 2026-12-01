@@ -570,8 +570,11 @@ class WaTemplate(Base):
     variant: Mapped[str] = mapped_column(String(10), nullable=False, default="")
     meta_name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
     meta_id: Mapped[Optional[str]] = mapped_column(String(64))
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="NOT_SUBMITTED")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="NOT_SUBMITTED")  # or NOT_ON_META
     reason: Mapped[Optional[str]] = mapped_column(Text)
+    # The language Meta has it in (e.g. "en_US" for one made by hand in
+    # WhatsApp Manager). NULL means the channel's default language.
+    language: Mapped[Optional[str]] = mapped_column(String(15))
     submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
