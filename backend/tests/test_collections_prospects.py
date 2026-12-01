@@ -111,7 +111,8 @@ def test_prospect_templates_are_marketing_and_submitted_with_the_rest(cl_api, cl
     rows = {t["name"]: t for t in cl_api.post("/collections/ops/channels/whatsapp/templates/sync",
                                               headers=admin_h).json()["templates"]}
     assert rows["wl_prospect_school_intro_v1"]["status"] == "APPROVED"
-    assert rows["wl_prospect_school_follow_up_v1"]["status"] == "PENDING"
+    # this fake Meta lists only the intro, so Refresh marks the follow-up as gone from WhatsApp
+    assert rows["wl_prospect_school_follow_up_v1"]["status"] == "NOT_ON_META"
     FakeGraph.names = []
 
 

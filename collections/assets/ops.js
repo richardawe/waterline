@@ -1367,7 +1367,7 @@
 
   var CFG_HINTS = {
     facebook_posts_need_approval: 'true: Ops send Facebook posts to an Admin for approval. false: Ops publish directly. Admins can always publish.',
-    leads_digest_recipients: 'Team WhatsApp numbers that get the daily leads digest (Leads → Send today\'s digest). The digest is never sent to any other number. Example: ["+2348031234567"], or just the numbers, one per line. While on Meta\'s test number, each must also be on its allowed list.'
+    leads_digest_recipients: 'Team WhatsApp numbers that get the daily leads digest (Leads → Send today\'s digest). The digest is never sent to any other number. Example: ["+2348031234567"], or just the numbers, one per line. If you\'re on Meta\'s test number, each must also be on its allowed list.'
   };
 
   R.config = function () {
@@ -1621,13 +1621,19 @@
   };
 
   var TPL_STATUS = { APPROVED: ['Approved', 'green'], PENDING: ['In review', 'amber'], REJECTED: ['Rejected', 'red'], ERROR: ['Not accepted', 'red'],
-    NOT_SUBMITTED: ['Not submitted', ''], PAUSED: ['Paused', 'amber'], DISABLED: ['Disabled', 'red'], IN_APPEAL: ['In appeal', 'amber'] };
+    NOT_SUBMITTED: ['Not submitted', ''], NOT_ON_META: ['Not on WhatsApp', 'red'], PAUSED: ['Paused', 'amber'], DISABLED: ['Disabled', 'red'], IN_APPEAL: ['In appeal', 'amber'] };
   function copyBtn(id) { return '<button type="button" class="btn sm ghost" data-copy="' + id + '">Copy</button>'; }
   function renderWhatsApp(w) {
     var box = CL.$('#wacard');
     var pill = w.connected ? (w.display_number ? ['green', 'Connected · ' + w.display_number] : ['amber', 'Saved, not checked']) : ['red', 'Not connected'];
     var approved = w.templates.filter(function (t) { return t.status === 'APPROVED'; }).length;
+    var mode = w.number_mode === 'live' ? '<div class="banner ok">Live number ' + esc(w.display_number) + (w.verified_name ? ' (' + esc(w.verified_name) + ')' : '') + '</div>'
+      : w.number_mode === 'test' ? '<div class="banner warn">Meta\'s test number: only numbers on its allowed list can receive messages.</div>'
+      : w.connected ? '<div class="banner info">We don\'t know yet whether this is the live number or Meta\'s test number. Press Save and check.</div>' : '';
     box.innerHTML = '<div class="card"><div class="row-btns" style="align-items:center;justify-content:space-between"><h2 style="margin:0">WhatsApp</h2><span class="pill ' + pill[0] + '">' + esc(pill[1]) + '</span></div>' +
+      (w.billing_blocked_at ? '<div class="banner bad"><b>WhatsApp messages are being refused: Meta billing.</b> On ' + CL.datetime(w.billing_blocked_at) + ' WhatsApp refused to send because the WhatsApp Business account has no working payment method. Nothing was sent. Richard needs to fix billing in Meta Business Suite → Billing &amp; payments. This warning goes away after the next message that sends.</div>' : '') +
+      mode +
+      (w.connected && !w.app_id ? '<p class="small muted">App ID needed to submit the two document-pack templates.</p>' : '') +
       '<p class="small muted">Copy these from Meta: <b>developers.facebook.com → your app → WhatsApp → API Setup</b> (phone number ID and WhatsApp Business account ID), <b>business.facebook.com → Settings → System users</b> (permanent access token) and <b>App settings → Basic</b> (app secret). The token and app secret are stored encrypted and never shown again.</p>' +
       (w.verified_name ? '<p class="small">Meta name: ' + esc(w.verified_name) + (w.quality_rating ? ' · quality ' + esc(w.quality_rating) : '') + '</p>' : '') +
       '<form id="waf"><div class="field"><label for="wpn">Phone number ID</label><input id="wpn" name="phone_number_id" type="text" inputmode="numeric" value="' + esc(w.phone_number_id) + '" required></div>' +
@@ -1641,15 +1647,16 @@
         '<div class="copy-row"><div><div class="tiny muted">Callback URL</div><span class="mono small" id="wcu" style="word-break:break-all">' + esc(w.webhook_url) + '</span></div>' + copyBtn('wcu') + '</div>' +
         '<div class="copy-row"><div><div class="tiny muted">Verify token</div><span class="mono small" id="wvt" style="word-break:break-all">' + esc(w.verify_token) + '</span></div>' + copyBtn('wvt') + '</div>' +
         '<p class="small">' + (w.last_webhook_at ? 'Last message from Meta: ' + CL.datetime(w.last_webhook_at) : 'Nothing received from Meta yet.') + '</p></div>' : '') +
-      (w.connected ? '<div class="card"><h2>Send a test</h2><p class="small muted">Sends WhatsApp\'s built-in “hello world” message. While you\'re on Meta\'s test number, only numbers on its allowed list (API Setup → To) can receive it.</p>' +
+      (w.connected ? '<div class="card"><h2>Send a test</h2><p class="small muted">Sends WhatsApp\'s built-in “hello world” message. If you\'re on Meta\'s test number, only numbers on its allowed list (API Setup → To) can receive it.</p>' +
         '<div class="row-btns"><input id="wtt" type="tel" placeholder="0803 123 4567" aria-label="Send the test to" style="max-width:220px"><button class="btn ghost" id="wtb">Send test</button></div><div id="wtr" style="margin-top:10px"></div></div>' +
         '<div class="card"><div class="row-btns" style="align-items:center;justify-content:space-between"><h2 style="margin:0">Message templates</h2><span class="small muted">' + approved + ' of ' + w.templates.length + ' approved</span></div>' +
-        '<p class="small muted">WhatsApp only delivers messages we start if Meta has approved the wording. Submit sends every live segment\'s current template, plus the prospect first message, follow-up and document pack (marketing; the pack has the PDF as its header), for review (usually minutes to a day). An edited template needs submitting again.</p>' +
+        '<p class="small muted">WhatsApp only delivers messages we start if Meta has approved the wording. Submit sends every live segment\'s current template, plus the prospect first message, follow-up and document pack (marketing; the pack has the PDF as its header), for review (usually minutes to a day). An edited template needs submitting again. <b>Refresh status</b> asks WhatsApp for the latest status, also imports templates created by hand in WhatsApp Manager, and marks ones WhatsApp no longer has as “Not on WhatsApp” (Submit can then send them again). Each template is sent in the language WhatsApp has it in.</p>' +
         '<div class="row-btns" style="margin-bottom:10px"><button class="btn" id="wts">Submit templates</button><button class="btn ghost" id="wtr2">Refresh status</button></div>' +
-        '<div class="table-wrap"><table><thead><tr><th>Segment</th><th>Message</th><th>Status</th></tr></thead><tbody>' + w.templates.map(function (t) {
+        '<div class="table-wrap"><table><thead><tr><th>Segment</th><th>Message</th><th>Status</th><th>Language</th></tr></thead><tbody>' + w.templates.map(function (t) {
           var st = TPL_STATUS[t.status] || [t.status, ''];
           return '<tr><td class="small">' + esc(t.segment === 'internal' ? 'Internal (team)' : t.segment.indexOf('prospect_') === 0 ? 'Prospects: ' + (SEG_NAMES[t.segment.slice(9)] || t.segment.slice(9)) + ' (marketing)' : (SEG_NAMES[t.segment] || t.segment)) + '</td><td class="small">' + esc(t.key.replace(/_/g, ' ').toLowerCase()) + (t.variant === 'nd' ? ' (no discount line)' : '') + ' <span class="tiny muted mono">' + esc(t.name) + '</span></td>' +
-            '<td><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span>' + (t.reason ? '<div class="tiny muted" style="max-width:280px">' + esc(t.reason) + '</div>' : '') + '</td></tr>';
+            '<td><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span>' + (t.reason ? '<div class="tiny muted" style="max-width:280px">' + esc(t.reason) + '</div>' : '') + '</td>' +
+            '<td class="small">' + (t.language ? esc(t.language) + (t.language !== 'en' ? ' <span class="tiny muted">(not “en”: sent in this language)</span>' : '') : '<span class="muted">—</span>') + '</td></tr>';
         }).join('') + '</tbody></table></div></div>' : '');
 
     CL.$('#waf').onsubmit = function (ev) {
@@ -1688,7 +1695,10 @@
     var tr = CL.$('#wtr2');
     if (tr) tr.onclick = function () {
       tr.disabled = true;
-      post('/channels/whatsapp/templates/sync').then(function (r) { CL.toast(r.updated + ' updated'); R.channels(); }).catch(function (err) { fail(err); R.channels(); });
+      post('/channels/whatsapp/templates/sync').then(function (r) {
+        CL.toast(r.updated + ' updated' + (r.imported ? ', ' + r.imported + ' imported from WhatsApp' : '') + (r.missing ? ', ' + r.missing + ' no longer on WhatsApp' : ''));
+        R.channels();
+      }).catch(function (err) { fail(err); R.channels(); });
     };
   }
 
