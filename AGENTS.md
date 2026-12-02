@@ -4,7 +4,7 @@ Read this before touching deploy config, `admin.html`, or the frontend↔backend
 wiring. It's the operational context a fresh session/agent won't have —
 architecture is easy to re-derive by reading code; the state below isn't.
 
-Last updated: 2026-11-30.
+Last updated: 2026-12-02.
 
 ## What this is
 
@@ -179,6 +179,19 @@ backend.
     plain numbers.
   - Facebook page images (profile, cover, intro post) were made for the
     owner in a session scratchpad; they aren't in the repo.
+
+- **WhatsApp test button and pack templates (2026-12-02, branch
+  `collections-wa-test-and-pack-fix`, PR only, not deployed):** "Send a
+  test" now sends an approved template of ours (estate intro first) with
+  test values instead of `hello_world`, which this account doesn't have.
+  The two `wl_prospect_*_pack_v1` templates were rejected by Meta because
+  `{{org_name}}` appeared twice; the text now uses it once. Submit
+  templates only POSTs rows not on Meta (NOT_SUBMITTED, ERROR,
+  NOT_ON_META) and reports the rest as skipped. Live state that day: 12
+  segment templates APPROVED, 4 prospect intro/follow-up and the leads
+  digest PENDING, both packs ERROR. After deploy the owner must save the
+  Meta **App ID** in Channels before pressing Submit templates (the packs
+  need it for the sample PDF upload).
 
 - **`CREATE EXTENSION vector;` unresolved, deliberately deprioritized.**
   Failed via phpPgAdmin's query box (it wraps every query in

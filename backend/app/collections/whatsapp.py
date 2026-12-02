@@ -72,7 +72,16 @@ GRAPH = "https://graph.facebook.com"
 DEFAULTS = {"api_version": "v23.0", "language": "en"}
 WINDOW = timedelta(hours=24)
 STATUS_RANK = {"failed": -1, "accepted": 0, "sent": 1, "delivered": 2, "read": 3}
-TEST_TEMPLATE = ("hello_world", "en_US")  # every new WhatsApp account has it
+# "Send a test" uses one of our own APPROVED templates (Meta's stock
+# hello_world isn't on every WhatsApp Business account), filled with these
+# obviously-test values, never a real debtor's data.
+TEST_PREFERENCE = (("estate", "INTRO"), ("school", "INTRO"))
+TEST_VALUES = {
+    "debtor_first_name": "Test", "client_name": "Waterline test message", "description": "Test message, please ignore",
+    "balance": "₦0.00", "link": "https://waterline.ng", "instalment_amount": "₦0.00", "discount_line": "Test",
+}
+NO_TEST_TEMPLATE = ("No approved WhatsApp template yet, so a test can't be sent. Press Submit templates, then "
+                    "Refresh status, and try again when at least one shows APPROVED.")
 # Meta's sandbox numbers: only numbers on their allowed list can receive messages.
 KNOWN_TEST_PHONE_IDS = {"1335405489665397"}
 BILLING_ERROR = 131042  # the WhatsApp Business account has no working payment method
@@ -323,8 +332,9 @@ def upload_media(db: Session, data: bytes, filename: str, mime: str = "applicati
     return res["id"]
 
 
-NEEDS_APP_ID = ("Add the Meta app ID under Channels first: WhatsApp needs it to receive the sample document for a "
-                "template with a document header.")
+NEEDS_APP_ID = ("Add the Meta app ID under Channels (the App ID shown at the top of the Waterline app's dashboard in "
+                "Meta for Developers) and press Submit templates again: WhatsApp needs it to receive the sample "
+                "document for a template with a document header.")
 
 
 def upload_sample(cfg: dict, data: bytes, filename: str, mime: str = "application/pdf") -> str:
@@ -352,7 +362,8 @@ def _friendly(code, detail: str) -> str:
         131030: "This number isn't on the test number's allowed list. Add it under API Setup in Meta, or wait for the real number.",
         131047: "More than 24 hours have passed since they last messaged, so only an approved template can be sent.",
         131026: "WhatsApp couldn't deliver to this number (it may not be on WhatsApp).",
-        132001: "WhatsApp doesn't have this template in this language (or it isn't approved yet).",
+        132001: ("WhatsApp doesn't have this template in this language (or it isn't approved yet). "
+                 "Press Refresh status under Channels and check it shows APPROVED."),
         131042: ("WhatsApp refused to send because the WhatsApp Business account has no working payment method "
                  "(Meta billing). Richard needs to fix billing in Meta Business Suite → Billing & payments. "
                  "Nothing was sent."),
@@ -531,65 +542,128 @@ def _apply_meta(row: WaTemplate, t: dict) -> None:
     row.language = t.get("language") or row.language
 
 
+VAR_RE = re.compile(r"{{\s*(\w+)\s*}}")
+DEFAULT_EXAMPLE = "Example"
+# Rows Submit templates may POST: never created on Meta, or gone from it.
+SUBMITTABLE = ("NOT_SUBMITTED", "ERROR", NOT_ON_META)
+REJECTED_HINT = ("Meta rejected this name and won't take a new submission with the same name. Edit it in "
+                 "WhatsApp Manager, or delete it there, press Refresh status, then Submit templates.")
+
+
+def template_body_component(spec: dict) -> dict:
+    """The BODY component for a template spec. Every {{variable}} gets a
+    named example (the spec's own, then EXAMPLES, then a safe default), one
+    per variable in order of first appearance. A variable used twice is
+    refused: Meta counts each placeholder but takes one example per name, so
+    it rejects the template ("BODY is missing expected field(s) (example)")."""
+    found = VAR_RE.findall(spec["body"])
+    params = list(dict.fromkeys(found))
+    repeated = [p for p in params if found.count(p) > 1]
+    if repeated:
+        raise WhatsAppError("{{" + repeated[0] + "}} appears more than once in the text. WhatsApp needs each "
+                            "variable once, so this template can't be submitted as it is.")
+    component = {"type": "BODY", "text": VAR_RE.sub(r"{{\1}}", spec["body"])}
+    if params:
+        sources = (spec.get("examples") or {}, EXAMPLES, {p: DEFAULT_EXAMPLE for p in params})
+        named = []
+        for p in params:
+            value = next((str(src[p]).strip() for src in sources if str(src.get(p) or "").strip()), "")
+            if not value:
+                raise WhatsAppError(f"No example value for {{{{{p}}}}}, so WhatsApp would refuse the template.")
+            named.append({"param_name": p, "example": value})
+        component["example"] = {"body_text_named_params": named}
+    return component
+
+
+def build_template_payload(cfg: dict, spec: dict, name: str, category: str, header_handle: str | None = None) -> dict:
+    """What Submit templates POSTs to /<waba>/message_templates. Pure: no
+    database, no network. A DOCUMENT header needs the sample's upload handle."""
+    components = [template_body_component(spec)]
+    if spec.get("header") == "DOCUMENT":
+        if not header_handle:
+            raise WhatsAppError("A template with a document header needs its sample document uploaded first.")
+        components.insert(0, {"type": "HEADER", "format": "DOCUMENT", "example": {"header_handle": [header_handle]}})
+    return {"name": name, "language": cfg["language"], "category": category, "parameter_format": "NAMED",
+            "components": components}
+
+
+def payload_shape(payload: dict) -> str:
+    """What was sent, for a rejection's reason: component types and variable
+    names only, never values."""
+    parts = []
+    for c in payload.get("components") or []:
+        if c.get("type") == "BODY":
+            named = (c.get("example") or {}).get("body_text_named_params") or []
+            parts.append("BODY with examples for " + ", ".join(e["param_name"] for e in named) if named
+                         else "BODY without examples")
+        else:
+            label = c.get("type", "?") + (f" ({c['format']})" if c.get("format") else "")
+            parts.append(label + (" with sample" if (c.get("example") or {}).get("header_handle") else ""))
+    return "Sent: " + "; ".join(parts) + "."
+
+
+def _new_row(db: Session, spec: dict, name: str) -> WaTemplate:
+    row = WaTemplate(segment=spec["segment"], key=spec["key"], version=spec["version"], variant=spec["variant"],
+                     meta_name=name)
+    db.add(row)
+    return row
+
+
 def submit_templates(db: Session) -> dict:
+    """Submit only what isn't on Meta. Rows already there (APPROVED, PENDING,
+    IN_APPEAL, PAUSED and so on) are left alone; a REJECTED name can't be
+    POSTed again (Meta refuses an existing name), so its reason says what to
+    do instead. A name Meta already has is linked, never POSTed."""
     cfg = config(db)
     if cfg is None or not cfg.get("waba_id"):
         raise WhatsAppError("Save the WhatsApp Business account ID and access token first.")
     have = {(r.segment, r.key, r.version, r.variant): r for r in db.execute(select(WaTemplate)).scalars()}
-    submitted, linked, errors = 0, 0, []
+    submitted, linked, skipped, errors = 0, 0, 0, []
     on_meta = None  # fetched once, only if something needs submitting
     for t in _wanted_specs(db):
         segment, key, version, variant = t["segment"], t["key"], t["version"], t["variant"]
         row = have.get((segment, key, version, variant))
-        if row is not None and row.status not in ("NOT_SUBMITTED", "ERROR", NOT_ON_META):
+        if row is not None and row.status not in SUBMITTABLE:
+            if row.status == "REJECTED" and REJECTED_HINT not in (row.reason or ""):
+                row.reason = ((row.reason + ". ") if row.reason else "") + REJECTED_HINT
+            skipped += 1
             continue
         name = _meta_name(segment, key, version, variant)
         if t.get("header") == "DOCUMENT" and not cfg.get("app_id"):
             # can't upload the sample document without the app ID: say so, call nothing
-            if row is None:
-                row = WaTemplate(segment=segment, key=key, version=version, variant=variant, meta_name=name)
-                db.add(row)
+            row = row or _new_row(db, t, name)
             row.status, row.reason = "ERROR", NEEDS_APP_ID
             errors.append(f"{name}: {NEEDS_APP_ID}")
             continue
         if on_meta is None:
             on_meta = _meta_templates(cfg)
         if name in on_meta:  # already on Meta (e.g. made in WhatsApp Manager): link it, don't POST again
-            if row is None:
-                row = WaTemplate(segment=segment, key=key, version=version, variant=variant, meta_name=name)
-                db.add(row)
+            row = row or _new_row(db, t, name)
             _apply_meta(row, _pick(on_meta[name]))
             linked += 1
             continue
-        body = t["body"]
-        params = list(dict.fromkeys(re.findall(r"{{\s*(\w+)\s*}}", body)))
-        body = re.sub(r"{{\s*(\w+)\s*}}", r"{{\1}}", body)
-        component = {"type": "BODY", "text": body}
-        if params:
-            examples = {**EXAMPLES, **(t.get("examples") or {})}
-            component["example"] = {"body_text_named_params": [{"param_name": p, "example": examples.get(p, "example")}
-                                                                for p in params]}
-        if row is None:
-            row = WaTemplate(segment=segment, key=key, version=version, variant=variant, meta_name=name)
-            db.add(row)
+        row = row or _new_row(db, t, name)
+        payload = None
         try:
-            components = [component]
+            template_body_component(t)  # checked before uploading anything
+            handle = None
             if t.get("header") == "DOCUMENT":
                 sample_name, sample = _header_sample(db, t)
-                components.insert(0, {"type": "HEADER", "format": "DOCUMENT",
-                                      "example": {"header_handle": [upload_sample(cfg, sample, sample_name)]}})
-            res = _call(cfg, "POST", f"/{cfg['waba_id']}/message_templates", {
-                "name": name, "language": cfg["language"], "category": _category(t), "parameter_format": "NAMED",
-                "components": components})
+                handle = upload_sample(cfg, sample, sample_name)
+            payload = build_template_payload(cfg, t, name, _category(t), handle)
+            res = _call(cfg, "POST", f"/{cfg['waba_id']}/message_templates", payload)
             row.meta_id, row.status, row.reason = res.get("id"), (res.get("status") or "PENDING").upper(), None
             row.language = cfg["language"]
             row.submitted_at = utcnow()
             submitted += 1
         except WhatsAppError as exc:
-            row.status, row.reason = "ERROR", str(exc)[:500]
+            reason = str(exc)[:600]
+            if payload is not None:  # Meta refused the template itself: keep what we sent, for diagnosis
+                reason += " " + payload_shape(payload)
+            row.status, row.reason = "ERROR", reason[:1000]
             errors.append(f"{name}: {exc}")
     db.flush()
-    return {"submitted": submitted, "linked": linked, "errors": errors}
+    return {"submitted": submitted, "linked": linked, "skipped": skipped, "errors": errors}
 
 
 def sync_templates(db: Session) -> dict:
@@ -751,13 +825,49 @@ def send_document(db: Session, to: str, media_id: str, filename: str, caption: s
     return _send(db, cfg, to, payload, kind="document", body=caption, template_name=None, **links)
 
 
+def pick_test_template(db: Session) -> tuple[WaTemplate, str] | None:
+    """The APPROVED template "Send a test" uses, with its text: the estate
+    intro, then the school intro, then any other approved debtor template
+    (not internal, not prospect, no variant). None if none is approved."""
+    rows = db.execute(select(WaTemplate).where(WaTemplate.status == "APPROVED", WaTemplate.variant == "")).scalars().all()
+    rows = [r for r in rows if r.segment != INTERNAL and not r.segment.startswith("prospect_")]
+    preferred = {pair: i for i, pair in enumerate(TEST_PREFERENCE)}
+    rows.sort(key=lambda r: (preferred.get((r.segment, r.key), len(preferred)), -r.version, r.segment, r.key))
+    for r in rows:
+        text = _template_text(db, r)
+        if text:  # we know its wording, so we know its variables
+            return r, text
+    return None
+
+
+def normalise_test_number(raw: str) -> str:
+    """The number typed for a test, in E.164: a Nigerian number typed
+    locally (0803…) gets +234; anything else is taken as typed."""
+    from app.collections.phone import normalise_phone
+
+    try:
+        return normalise_phone(raw)
+    except ValueError:
+        return to_e164(raw)
+
+
 def send_test(db: Session, to: str) -> WaMessage:
+    """Sends an approved template of ours, filled with test values, to the
+    number the Admin typed. Raises WhatsAppError naming the template on failure."""
     cfg = config(db)
     if cfg is None:
         raise WhatsAppError("Save the phone number ID and access token first.")
-    name, lang = TEST_TEMPLATE
-    payload = {"type": "template", "template": {"name": name, "language": {"code": lang}}}
-    return _send(db, cfg, to, payload, kind="template", body="WhatsApp test message (hello_world)", template_name=name)
+    picked = pick_test_template(db)
+    if picked is None:
+        raise WhatsAppError(NO_TEST_TEMPLATE)
+    tpl, text = picked
+    values = {p: TEST_VALUES.get(p, "Test") for p in dict.fromkeys(VAR_RE.findall(text))}
+    try:
+        return send_template(db, normalise_test_number(to), tpl, values, body="Test: " + fill(text, values))
+    except WhatsAppError as exc:
+        err = WhatsAppError(f"Test failed using {tpl.meta_name}: {exc}", exc.code)
+        err.wa_message = getattr(exc, "wa_message", None)
+        raise err from exc
 
 
 def window_until(db: Session, phone: str) -> datetime | None:
