@@ -9,6 +9,7 @@ import json
 import time
 from datetime import timedelta
 
+import pytest
 from sqlalchemy import select, text
 
 from app.collections import outreach, templates, whatsapp
@@ -50,6 +51,17 @@ def _connect(db, monkeypatch) -> FakeGraph:
                                 "access_token": "EAAG-secret-token", "app_secret": "appsecret123"}, "admin")
     db.flush()
     return fake
+
+
+def _approve(db, segment: str, key: str = "INTRO", version: int = 2, variant: str = "", language: str | None = "en"):
+    """An APPROVED row for one of our debtor templates, with its wording in place."""
+    if not segment.startswith("prospect_"):
+        templates.ensure_defaults(db, segment)
+    row = WaTemplate(segment=segment, key=key, version=version, variant=variant, status="APPROVED", language=language,
+                     meta_name=f"wl_{segment}_{key.lower()}_v{version}" + (f"_{variant}" if variant else ""))
+    db.add(row)
+    db.flush()
+    return row
 
 
 def _signed(payload: dict, secret="appsecret123") -> tuple[bytes, dict]:
@@ -98,10 +110,13 @@ def test_channel_settings_are_admin_only_and_secrets_never_returned(cl_api, cl_d
     cl_api.put("/collections/ops/channels/whatsapp", headers=admin_h, json={"waba_id": "2151893508741594"})
     assert whatsapp.config(cl_db)["access_token"] == "EAAG-secret-token"
 
+    _approve(cl_db, "estate")
     r = cl_api.post("/collections/ops/channels/whatsapp/test", headers=admin_h, json={"to": "08031234567"})
     assert r.status_code == 200, r.text
+    assert r.json()["template"] == "wl_estate_intro_v2"
     method, path, payload = fake.calls[-1]
-    assert path == "/1335405489665397/messages" and payload["template"]["name"] == "hello_world"
+    assert path == "/1335405489665397/messages" and payload["template"]["name"] == "wl_estate_intro_v2"
+    assert payload["to"] == "2348031234567"  # typed locally, sent with the country code
 
 
 def test_templates_submitted_with_named_params_and_no_discount_variant(cl_api, cl_db, monkeypatch):
@@ -522,9 +537,11 @@ def test_refresh_reads_every_page_of_templates(cl_db, monkeypatch):
 def test_billing_error_131042_is_explained_and_shown_until_a_send_works(cl_api, cl_db, monkeypatch):
     _connect(cl_db, monkeypatch)
     _use(monkeypatch, MetaTemplates([[]], fail_sends_with=131042))
+    _approve(cl_db, "estate")
     _, admin_h = make_ops(cl_db, role="Admin")
     r = cl_api.post("/collections/ops/channels/whatsapp/test", headers=admin_h, json={"to": "08031234567"})
     assert r.status_code == 502 and "payment method" in r.json()["detail"] and "Nothing was sent" in r.json()["detail"]
+    assert r.json()["detail"].startswith("Test failed using wl_estate_intro_v2: ")
     wa = cl_db.execute(select(WaMessage).order_by(WaMessage.created_at.desc())).scalars().first()
     assert wa.status == "failed" and "Billing & payments" in wa.error
     out = cl_api.get("/collections/ops/outbox?channel=WhatsApp", headers=admin_h).json()
@@ -550,3 +567,257 @@ def test_number_mode_test_live_or_unknown(cl_api, cl_db, monkeypatch):
     _connect(cl_db, monkeypatch)
     _, admin_h = make_ops(cl_db, role="Admin")
     assert cl_api.get("/collections/ops/channels", headers=admin_h).json()["whatsapp"]["number_mode"] == "test"
+
+
+# ---------------------------------------------------------------- Send a test uses an approved template
+
+
+def _test_send(cl_api, admin_h):
+    return cl_api.post("/collections/ops/channels/whatsapp/test", headers=admin_h, json={"to": "08031234567"})
+
+
+def test_send_a_test_prefers_the_estate_intro_with_test_values(cl_api, cl_db, monkeypatch):
+    fake = _connect(cl_db, monkeypatch)
+    _, admin_h = make_ops(cl_db, role="Admin")
+    _approve(cl_db, "school")
+    _approve(cl_db, "estate", "REMINDER")
+    _approve(cl_db, "estate", language="en_GB")
+    _approve(cl_db, "prospect_estate", "intro", version=1)
+    r = _test_send(cl_api, admin_h)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"ok": True, "to": "+2348031234567", "template": "wl_estate_intro_v2"}
+    _, path, payload = fake.calls[-1]
+    tpl = payload["template"]
+    assert tpl["name"] == "wl_estate_intro_v2" and tpl["language"] == {"code": "en_GB"}  # the row's own language
+    params = {x["parameter_name"]: x["text"] for x in tpl["components"][0]["parameters"]}
+    assert params["debtor_first_name"] == "Test" and params["client_name"] == "Waterline test message"
+    assert params["description"] == "Test message, please ignore" and params["link"] == "https://waterline.ng"
+    msg = cl_db.execute(select(WaMessage).order_by(WaMessage.created_at.desc())).scalars().first()
+    assert msg.template_name == "wl_estate_intro_v2" and msg.body.startswith("Test: ") and "Waterline test message" in msg.body
+    assert not any("hello_world" in json.dumps(c) for c in fake.calls)
+
+
+def test_send_a_test_falls_back_to_school_then_any_approved_debtor_template(cl_api, cl_db, monkeypatch):
+    fake = _connect(cl_db, monkeypatch)
+    _, admin_h = make_ops(cl_db, role="Admin")
+    _approve(cl_db, "school", "REMINDER", variant="nd")  # variants aren't used for a test
+    _approve(cl_db, "school", "PLAN_OFFER")
+    assert _test_send(cl_api, admin_h).json()["template"] == "wl_school_plan_offer_v2"
+    _approve(cl_db, "school")
+    assert _test_send(cl_api, admin_h).json()["template"] == "wl_school_intro_v2"
+    assert fake.calls[-1][2]["template"]["name"] == "wl_school_intro_v2"
+
+
+def test_send_a_test_without_an_approved_template_calls_nothing(cl_api, cl_db, monkeypatch):
+    fake = _connect(cl_db, monkeypatch)
+    _, admin_h = make_ops(cl_db, role="Admin")
+    # only internal, prospect and pending rows: none of them may be used for a test
+    cl_db.add(WaTemplate(segment="internal", key="leads_digest", version=1, variant="", status="APPROVED",
+                         meta_name="wl_internal_leads_digest_v1"))
+    cl_db.add(WaTemplate(segment="prospect_school", key="intro", version=1, variant="", status="APPROVED",
+                         meta_name="wl_prospect_school_intro_v1"))
+    cl_db.add(WaTemplate(segment="estate", key="INTRO", version=2, variant="", status="PENDING",
+                         meta_name="wl_estate_intro_v2"))
+    cl_db.flush()
+    n = len(fake.calls)
+    r = _test_send(cl_api, admin_h)
+    assert r.status_code == 502 and r.json()["detail"] == whatsapp.NO_TEST_TEMPLATE
+    assert "Submit templates" in r.json()["detail"] and "Refresh status" in r.json()["detail"]
+    assert len(fake.calls) == n
+    assert cl_db.execute(select(WaMessage)).first() is None
+
+
+def test_send_a_test_failure_names_the_template(cl_api, cl_db, monkeypatch):
+    _connect(cl_db, monkeypatch)
+    _approve(cl_db, "estate")
+    _, admin_h = make_ops(cl_db, role="Admin")
+
+    def refuse(cfg, method, path, payload=None):
+        raise whatsapp.WhatsAppError(whatsapp._friendly(132001, "(#132001) Template name does not exist"), 132001)
+
+    monkeypatch.setattr(whatsapp, "_call", refuse)
+    r = _test_send(cl_api, admin_h)
+    detail = r.json()["detail"]
+    assert r.status_code == 502 and detail.startswith("Test failed using wl_estate_intro_v2: ")
+    assert "Refresh status" in detail
+    msg = cl_db.execute(select(WaMessage)).scalar_one()
+    assert msg.status == "failed" and msg.template_name == "wl_estate_intro_v2"
+    assert cl_api.get("/collections/ops/channels", headers=admin_h).json()["whatsapp"]["billing_blocked_at"] is None
+
+
+# ---------------------------------------------------------------- template payloads
+
+
+CFG = {"language": "en"}
+
+
+def _named(component):
+    return [(e["param_name"], e["example"]) for e in component["example"]["body_text_named_params"]]
+
+
+def test_every_wanted_template_payload_has_one_example_per_variable(cl_db):
+    import re
+
+    specs = whatsapp._wanted_specs(cl_db)
+    names = {whatsapp._meta_name(s["segment"], s["key"], s["version"], s["variant"]) for s in specs}
+    assert {"wl_internal_leads_digest_v1", "wl_estate_intro_v2", "wl_school_reminder_v2_nd"} <= names
+    assert {f"wl_prospect_{s}_{k}_v1" for s in ("school", "estate") for k in ("intro", "follow_up", "pack")} <= names
+    for spec in specs:
+        name = whatsapp._meta_name(spec["segment"], spec["key"], spec["version"], spec["variant"])
+        payload = whatsapp.build_template_payload(CFG, spec, name, whatsapp._category(spec), header_handle="4::H")
+        assert payload["parameter_format"] == "NAMED" and payload["name"] == name
+        for c in payload["components"]:
+            if c["type"] != "BODY":
+                continue
+            found = re.findall(r"{{(\w+)}}", c["text"])
+            assert found, name
+            assert len(found) == len(set(found)), f"{name} repeats a variable"
+            named = _named(c)
+            assert [p for p, _ in named] == list(dict.fromkeys(found)), name
+            assert all(v.strip() for _, v in named), name
+        assert sum(c["type"] == "BODY" for c in payload["components"]) == 1
+
+
+def test_pack_payloads_have_a_document_header_and_body_examples(cl_db):
+    packs = [s for s in whatsapp._wanted_specs(cl_db) if s["key"] == "pack"]
+    assert {s["segment"] for s in packs} == {"prospect_school", "prospect_estate"}
+    for spec in packs:
+        name = whatsapp._meta_name(spec["segment"], spec["key"], spec["version"], spec["variant"])
+        payload = whatsapp.build_template_payload(CFG, spec, name, "MARKETING", header_handle="4::HANDLE")
+        header, body = payload["components"]
+        assert header == {"type": "HEADER", "format": "DOCUMENT", "example": {"header_handle": ["4::HANDLE"]}}
+        assert body["type"] == "BODY" and body["text"].count("{{org_name}}") == 1
+        assert _named(body) == [("recipient", "Head of School"), ("sender_first", "Tosin"),
+                                ("org_name", "Greenfield Academy")]
+        assert whatsapp.payload_shape(payload) == ("Sent: HEADER (DOCUMENT) with sample; "
+                                                   "BODY with examples for recipient, sender_first, org_name.")
+        with pytest.raises(whatsapp.WhatsAppError):  # no sample uploaded, no payload
+            whatsapp.build_template_payload(CFG, spec, name, "MARKETING")
+
+
+def test_payload_builder_refuses_a_repeated_variable_and_fills_missing_examples():
+    spec = {"body": "Dear {{ recipient }}, a guide for {{org_name}} from {{org_name}}.", "examples": {}}
+    with pytest.raises(whatsapp.WhatsAppError, match="org_name"):
+        whatsapp.build_template_payload(CFG, spec, "x", "MARKETING")
+    spec = {"body": "Dear {{ recipient }}, about {{balance}} and {{brand_new}}.", "examples": {"recipient": " "}}
+    body = whatsapp.build_template_payload(CFG, spec, "x", "UTILITY")["components"][0]
+    assert body["text"] == "Dear {{recipient}}, about {{balance}} and {{brand_new}}."
+    assert _named(body) == [("recipient", "Example"), ("balance", whatsapp.EXAMPLES["balance"]), ("brand_new", "Example")]
+    assert "example" not in whatsapp.build_template_payload(CFG, {"body": "No variables."}, "x", "UTILITY")["components"][0]
+
+
+# ---------------------------------------------------------------- resubmission touches only what isn't on Meta
+
+
+LIVE_APPROVED = [f"wl_{s}_{k}_v2" for s in ("estate", "school")
+                 for k in ("intro", "reminder", "reminder_v2_nd", "plan_offer", "instalment_due", "dispute_resolved")]
+
+
+def _seed_live_state(db):
+    """Production on 2 Dec 2026: 12 approved, 5 in review, both packs ERROR."""
+    rows = {}
+    for spec in whatsapp._wanted_specs(db):
+        name = whatsapp._meta_name(spec["segment"], spec["key"], spec["version"], spec["variant"])
+        if spec["segment"] in ("school", "estate"):
+            status = "APPROVED"
+        elif spec["key"] == "pack":
+            status = "ERROR"
+        else:
+            status = "PENDING"
+        row = WaTemplate(segment=spec["segment"], key=spec["key"], version=spec["version"], variant=spec["variant"],
+                         meta_name=name, status=status, meta_id=f"id-{name}" if status != "ERROR" else None,
+                         language="en", reason="component of type BODY is missing expected field(s) (example)"
+                         if status == "ERROR" else None)
+        db.add(row)
+        rows[name] = row
+    db.flush()
+    return rows
+
+
+class PackGraph(FakeGraph):
+    """Meta with the 17 live templates listed; the pack sample upload works."""
+
+    def __init__(self, listed):
+        super().__init__()
+        self.listed = listed
+
+    def __call__(self, cfg, method, path, payload=None):
+        if "/message_templates" in path and method == "GET":
+            self.calls.append((method, path, payload))
+            return {"data": [{"name": n, "status": s, "id": f"id-{n}", "language": "en"} for n, s in self.listed.items()]}
+        if "/uploads?" in path:
+            self.calls.append((method, path, payload))
+            return {"id": "upload:S1"}
+        return super().__call__(cfg, method, path, payload)
+
+
+def test_second_press_posts_only_the_two_pack_templates(cl_api, cl_db, monkeypatch):
+    _connect(cl_db, monkeypatch)
+    whatsapp.save_settings(cl_db, {"app_id": "1234567890"}, "admin")
+    rows = _seed_live_state(cl_db)
+    statuses = {n: r.status for n, r in rows.items()}
+    assert list(statuses.values()).count("APPROVED") == 12 and list(statuses.values()).count("PENDING") == 5
+    assert list(statuses.values()).count("ERROR") == 2
+    before = {n: (r.status, r.meta_id, r.language, r.reason) for n, r in rows.items() if r.status == "APPROVED"}
+    fake = PackGraph({n: s for n, s in statuses.items() if s != "ERROR"})
+    monkeypatch.setattr(whatsapp, "_call", fake)
+    monkeypatch.setattr(whatsapp, "_call_bytes", lambda cfg, path, data, headers: {"h": "4::HANDLE"})
+    _, admin_h = make_ops(cl_db, role="Admin")
+    r = cl_api.post("/collections/ops/channels/whatsapp/templates/submit", headers=admin_h)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    posts = [c[2]["name"] for c in fake.calls if c[0] == "POST" and c[1].endswith("/message_templates")]
+    assert sorted(posts) == ["wl_prospect_estate_pack_v1", "wl_prospect_school_pack_v1"]
+    assert out["submitted"] == 2 and out["skipped"] == 17 and out["linked"] == 0 and out["errors"] == []
+    for name, was in before.items():
+        cl_db.refresh(rows[name])
+        assert (rows[name].status, rows[name].meta_id, rows[name].language, rows[name].reason) == was
+    assert rows["wl_prospect_school_pack_v1"].status == "PENDING" and rows["wl_prospect_school_pack_v1"].reason is None
+    # pressing again: nothing is left to send
+    n = len(fake.calls)
+    out = cl_api.post("/collections/ops/channels/whatsapp/templates/submit", headers=admin_h).json()
+    assert len(fake.calls) == n and out["submitted"] == 0 and out["skipped"] == 19
+
+
+def test_resubmit_posts_only_error_rows_and_explains_meta_rejections(cl_api, cl_db, monkeypatch):
+    _connect(cl_db, monkeypatch)
+    whatsapp.save_settings(cl_db, {"app_id": "1234567890"}, "admin")
+    rows = _seed_live_state(cl_db)
+    rows["wl_estate_plan_offer_v2"].status = "REJECTED"
+    rows["wl_estate_plan_offer_v2"].reason = "INVALID_FORMAT"
+    rows["wl_internal_leads_digest_v1"].status = "NOT_SUBMITTED"
+    cl_db.flush()
+
+    class Refusing(PackGraph):
+        def __call__(self, cfg, method, path, payload=None):
+            if method == "POST" and path.endswith("/message_templates") and "pack" in payload["name"]:
+                self.calls.append((method, path, payload))
+                raise whatsapp.WhatsAppError("component of type BODY is missing expected field(s) (example)", 100)
+            return super().__call__(cfg, method, path, payload)
+
+    fake = Refusing({})
+    monkeypatch.setattr(whatsapp, "_call", fake)
+    monkeypatch.setattr(whatsapp, "_call_bytes", lambda cfg, path, data, headers: {"h": "4::HANDLE"})
+    out = whatsapp.submit_templates(cl_db)
+    posts = [c[2]["name"] for c in fake.calls if c[0] == "POST" and c[1].endswith("/message_templates")]
+    assert sorted(posts) == ["wl_internal_leads_digest_v1", "wl_prospect_estate_pack_v1", "wl_prospect_school_pack_v1"]
+    assert out["submitted"] == 1 and len(out["errors"]) == 2
+    reason = rows["wl_prospect_estate_pack_v1"].reason
+    assert reason.startswith("component of type BODY is missing expected field(s) (example)")
+    assert "Sent: HEADER (DOCUMENT) with sample; BODY with examples for recipient, sender_first, org_name." in reason
+    assert "EAAG" not in reason and "4::HANDLE" not in reason and "Tosin" not in reason
+    rejected = rows["wl_estate_plan_offer_v2"]
+    assert rejected.status == "REJECTED" and "WhatsApp Manager" in rejected.reason and rejected.reason.startswith("INVALID_FORMAT")
+    whatsapp.submit_templates(cl_db)  # the hint isn't added twice
+    assert rejected.reason.count("WhatsApp Manager") == 1
+
+
+def test_packs_without_an_app_id_say_where_to_add_it(cl_db, monkeypatch):
+    _connect(cl_db, monkeypatch)
+    rows = _seed_live_state(cl_db)
+    fake = PackGraph({})
+    monkeypatch.setattr(whatsapp, "_call", fake)
+    out = whatsapp.submit_templates(cl_db)
+    assert out["submitted"] == 0 and len(out["errors"]) == 2 and not fake.calls
+    reason = rows["wl_prospect_school_pack_v1"].reason
+    assert reason == whatsapp.NEEDS_APP_ID and "Channels" in reason and "Submit templates again" in reason

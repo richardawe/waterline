@@ -284,8 +284,12 @@ PACK_WHATSAPP = (
     "{greeting}, I'm {sender_first} from Waterline Collections. We help organisations like {org_name} recover "
     "{owed} with polite WhatsApp reminders and instalment plans, and {payers} pay straight into {account}. "
     "There's nothing to pay upfront: just a success fee on what you recover. I've attached a short guide for "
-    "{org_name}: how it works, pricing and a sample report. Could we have a quick 15-minute call this week?"
+    "you: how it works, pricing and a sample report. Could we have a quick 15-minute call this week?"
 )
+# Each {{variable}} may appear only once in a WhatsApp template's text: Meta
+# counts every placeholder but takes one example per named variable, so a
+# repeated one is refused ("component of type BODY is missing expected
+# field(s) (example)"). That is why the pack says "a short guide for you".
 WA_VERSION = 1
 # The template's variables: everything else (what's owed, who pays, the page
 # link) is fixed per segment and written into the approved text.

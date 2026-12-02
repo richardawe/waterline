@@ -214,6 +214,11 @@ organisation's name and the fee are filled in from the record.
   through Meta's Resumable Upload API, which needs the **Meta app ID**
   (Channels → WhatsApp → App ID; not a secret). Without it Submit marks the
   pack templates "Not accepted" with that reason and submits the rest.
+  The pack's text names `{{org_name}}` only once ("a short guide for
+  you"): Meta rejected the first version, which used it twice, with
+  "component of type BODY is missing expected field(s) (example)" (it counts
+  every placeholder but takes one example per named variable). The payload
+  builder now refuses any template that repeats a variable.
 
 ### Daily leads digest (internal, WhatsApp)
 
@@ -377,6 +382,30 @@ and `api/ops_ai.py`; UI in `assets/ops.js`.
     made by hand in WhatsApp Manager) is linked into `cl_wa_template` with
     its id, status and language instead of being submitted again. Editing a
     template makes a new version that has to be submitted again.
+    Pressing Submit again only POSTs rows that aren't on Meta
+    (`NOT_SUBMITTED`, `ERROR`, `NOT_ON_META`); everything else (APPROVED,
+    PENDING, IN_APPEAL, PAUSED…) is left alone and counted as "skipped" in
+    the result and toast. A `REJECTED` name can't be POSTed again (Meta
+    refuses an existing name): its reason says to edit or delete it in
+    WhatsApp Manager first. The payload is built by
+    `whatsapp.build_template_payload` (pure, unit-tested): every BODY with
+    `{{variables}}` carries `example.body_text_named_params`, one per
+    variable in order of first appearance (the spec's example, then
+    `EXAMPLES`, then "Example"); a DOCUMENT header carries
+    `example.header_handle`. When Meta refuses a submission, the row's
+    reason keeps Meta's message plus what was sent (component types and
+    variable names only, never values).
+  - **Send a test** (Admin) sends one of our own APPROVED templates, not
+    Meta's `hello_world` (this account doesn't have it: error 132001). It
+    picks `wl_estate_intro_v2`, then `wl_school_intro_v2`, then any other
+    approved debtor template without a variant (never internal or
+    prospect ones), in the row's own language, filled with obvious test
+    values ("Test", "Waterline test message", "₦0.00",
+    https://waterline.ng). A number typed as 0803… gets +234. With no
+    approved template nothing is sent and it says to press Submit
+    templates, then Refresh status. A failure says which template was used
+    ("Test failed using wl_estate_intro_v2: …"); 131042 still sets the
+    billing banner and a later successful send clears it.
   - **Refresh status** reads every page of the account's templates (name,
     status, reason, id, language, category). For each template we use with
     no `cl_wa_template` row it **imports** the one Meta has; existing rows
@@ -384,7 +413,7 @@ and `api/ops_ai.py`; UI in `assets/ops.js`.
     longer has becomes `NOT_ON_META` ("Not found on WhatsApp (deleted or
     never created)"), except rows already `NOT_SUBMITTED` or `ERROR`, which
     keep their own reason. Submit treats `NOT_ON_META` like
-    `NOT_SUBMITTED`. Templates we don't use (e.g. `hello_world`) are never
+    `NOT_SUBMITTED`. Templates we don't use (e.g. Meta's `hello_world`) are never
     imported. When a name exists in several languages, the approved one is
     preferred, then `en`, `en_GB`, `en_US`.
   - **Language:** each `cl_wa_template` row has its own `language` (alembic

@@ -1647,7 +1647,7 @@
         '<div class="copy-row"><div><div class="tiny muted">Callback URL</div><span class="mono small" id="wcu" style="word-break:break-all">' + esc(w.webhook_url) + '</span></div>' + copyBtn('wcu') + '</div>' +
         '<div class="copy-row"><div><div class="tiny muted">Verify token</div><span class="mono small" id="wvt" style="word-break:break-all">' + esc(w.verify_token) + '</span></div>' + copyBtn('wvt') + '</div>' +
         '<p class="small">' + (w.last_webhook_at ? 'Last message from Meta: ' + CL.datetime(w.last_webhook_at) : 'Nothing received from Meta yet.') + '</p></div>' : '') +
-      (w.connected ? '<div class="card"><h2>Send a test</h2><p class="small muted">Sends WhatsApp\'s built-in “hello world” message. If you\'re on Meta\'s test number, only numbers on its allowed list (API Setup → To) can receive it.</p>' +
+      (w.connected ? '<div class="card"><h2>Send a test</h2><p class="small muted">Sends one of our approved templates (the estate or school first message) filled with test values, never a real debtor\'s details. It needs at least one template showing APPROVED below. If you\'re on Meta\'s test number, only numbers on its allowed list (API Setup → To) can receive it.</p>' +
         '<div class="row-btns"><input id="wtt" type="tel" placeholder="0803 123 4567" aria-label="Send the test to" style="max-width:220px"><button class="btn ghost" id="wtb">Send test</button></div><div id="wtr" style="margin-top:10px"></div></div>' +
         '<div class="card"><div class="row-btns" style="align-items:center;justify-content:space-between"><h2 style="margin:0">Message templates</h2><span class="small muted">' + approved + ' of ' + w.templates.length + ' approved</span></div>' +
         '<p class="small muted">WhatsApp only delivers messages we start if Meta has approved the wording. Submit sends every live segment\'s current template, plus the prospect first message, follow-up and document pack (marketing; the pack has the PDF as its header), for review (usually minutes to a day). An edited template needs submitting again. <b>Refresh status</b> asks WhatsApp for the latest status, also imports templates created by hand in WhatsApp Manager, and marks ones WhatsApp no longer has as “Not on WhatsApp” (Submit can then send them again). Each template is sent in the language WhatsApp has it in.</p>' +
@@ -1681,14 +1681,14 @@
     if (tb) tb.onclick = function () {
       tb.disabled = true;
       post('/channels/whatsapp/test', { to: CL.$('#wtt').value }).then(function (r) {
-        tb.disabled = false; CL.$('#wtr').innerHTML = '<div class="banner ok">Sent to ' + esc(r.to) + '. Check that phone\'s WhatsApp.</div>';
+        tb.disabled = false; CL.$('#wtr').innerHTML = '<div class="banner ok">Sent the approved template ' + esc(r.template) + ' to ' + esc(r.to) + '. Check that phone\'s WhatsApp.</div>';
       }).catch(function (err) { tb.disabled = false; CL.$('#wtr').innerHTML = '<div class="banner bad">' + esc(err.message) + '</div>'; });
     };
     var ts = CL.$('#wts');
     if (ts) ts.onclick = function () {
       ts.disabled = true; ts.textContent = 'Submitting…';
       post('/channels/whatsapp/templates/submit').then(function (r) {
-        CL.toast(r.submitted + ' submitted' + (r.linked ? ', ' + r.linked + ' already on WhatsApp (linked)' : '') + (r.errors.length ? ', ' + r.errors.length + ' not accepted' : ''));
+        CL.toast(r.submitted + ' submitted' + (r.linked ? ', ' + r.linked + ' already on WhatsApp (linked)' : '') + (r.skipped ? ', ' + r.skipped + ' left alone (already on WhatsApp)' : '') + (r.errors.length ? ', ' + r.errors.length + ' not accepted' : ''));
         R.channels();
       }).catch(function (err) { fail(err); R.channels(); });
     };

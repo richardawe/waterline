@@ -253,7 +253,7 @@ def test_whatsapp_first_contact_sends_the_pack_template_with_uploaded_media(cl_a
     p = _prospect(cl_db, email=None, org_name="Greenfield Academy")
     d = cl_api.get(f"/collections/ops/prospects/{p.id}", headers=h).json()
     assert d["whatsapp"]["pack"] == {"status": "NOT_SUBMITTED", "name": "wl_prospect_school_pack_v1"}
-    assert "attached a short guide for Greenfield Academy" in d["drafts"]["pack"]["whatsapp"]
+    assert "attached a short guide for you" in d["drafts"]["pack"]["whatsapp"]
     r = cl_api.post(f"/collections/ops/prospects/{p.id}/whatsapp", headers=h,
                     json={"body": "x", "template_key": "intro", "attach_pack": True})
     assert r.status_code == 409 and "wl_prospect_school_pack_v1" in r.json()["detail"]
