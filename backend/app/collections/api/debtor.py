@@ -3,13 +3,15 @@ link each message carries; anything wrong with the token is a plain 404,
 indistinguishable from a token that never existed."""
 
 from datetime import date
+from html import escape
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.collections import serialize, service, storage
+from app.collections import crypto, serialize, service, storage
 from app.collections.audit import Actor
 from app.collections.auth import client_ip, rate_limit
 from app.collections.models import (
@@ -157,3 +159,60 @@ def opt_out(token: str, request: Request, db: Session = Depends(get_db)):
     service.opt_out(db, account, _actor(request, account), via="debtor page")
     db.commit()
     return _view(db, account)
+
+
+# ---------------------------------------------------------------- email List-Unsubscribe
+# Linked from the List-Unsubscribe header of debtor outreach email. The signed
+# path is the authorisation (no login, no cookie, no CSRF token): mail
+# providers POST to it for one-click unsubscribe (RFC 8058). GET only shows a
+# confirm page, because link scanners fetch GET URLs; only POST opts out.
+
+_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{title} | Waterline</title>
+<style>body{{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1.25rem;
+color:#1a1a1a;line-height:1.5}}h1{{font-size:1.4rem}}button{{font:inherit;padding:.6rem 1.2rem;border:0;border-radius:6px;
+background:#1a1a1a;color:#fff;cursor:pointer}}</style>
+</head><body><h1>{title}</h1>{body}</body></html>"""
+
+_HEADERS = {"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+
+
+def _unsubscribe_account(db: Session, account_id: str, sig: str) -> DebtorAccount:
+    if len(account_id) > 64 or len(sig) > 128 or not crypto.verify_unsubscribe_sig(account_id, sig):
+        raise HTTPException(404, NOT_FOUND)
+    account = db.get(DebtorAccount, account_id)
+    if account is None:
+        raise HTTPException(404, NOT_FOUND)
+    return account
+
+
+def _unsubscribed_page() -> HTMLResponse:
+    body = "<p>You won't get any more messages about this balance from Waterline.</p>"
+    return HTMLResponse(_PAGE.format(title="You're unsubscribed", body=body), headers=_HEADERS)
+
+
+@router.get("/unsubscribe/{account_id}/{sig}", response_class=HTMLResponse)
+def unsubscribe_confirm(account_id: str, sig: str, db: Session = Depends(get_db)):
+    account = _unsubscribe_account(db, account_id, sig)
+    if account.opted_out_at:
+        return _unsubscribed_page()
+    action = escape(f"/collections/d/unsubscribe/{account_id}/{sig}", quote=True)
+    body = (
+        "<p>Press the button to stop all messages from Waterline about this balance.</p>"
+        f'<form method="post" action="{action}">'
+        '<input type="hidden" name="List-Unsubscribe" value="One-Click">'
+        '<button type="submit">Stop messages</button></form>'
+    )
+    return HTMLResponse(_PAGE.format(title="Stop messages?", body=body), headers=_HEADERS)
+
+
+@router.post("/unsubscribe/{account_id}/{sig}", response_class=HTMLResponse)
+def unsubscribe(account_id: str, sig: str, request: Request, db: Session = Depends(get_db)):
+    account = _unsubscribe_account(db, account_id, sig)
+    if not account.opted_out_at:
+        service.opt_out(db, account, _actor(request, account), via="email unsubscribe")
+        db.commit()
+    return _unsubscribed_page()

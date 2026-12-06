@@ -102,5 +102,19 @@ def verify_signature(payload: str, exp: int, sig: str) -> bool:
     return hmac.compare_digest(sign(payload, exp), sig)
 
 
+def unsubscribe_sig(account_id: str) -> str:
+    """Signature for an outreach email's List-Unsubscribe link. It never
+    expires on purpose: people unsubscribe from old emails, and mailbox
+    providers keep the URL they were given."""
+    key = _secret("collections_signing_key").encode()
+    return hmac.new(key, b"unsub:" + str(account_id).encode(), hashlib.sha256).hexdigest()
+
+
+def verify_unsubscribe_sig(account_id: str, sig: str) -> bool:
+    if not account_id or not sig:
+        return False
+    return hmac.compare_digest(unsubscribe_sig(account_id), sig)
+
+
 def file_sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
