@@ -549,6 +549,18 @@ have tightened it (see Segments).
 - **Email fallback**: when ops skip a phone send and the debtor has an email
   address, the same text goes by email and counts as that day's message.
   Turn this off with `email_fallback_enabled`.
+- **List-Unsubscribe** (approved 2026-12-06): outreach email (the
+  `debtor_outreach` fallback above) carries `List-Unsubscribe` with a signed
+  one-click link plus `mailto:collections@waterline.ng?subject=unsubscribe`,
+  and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058). The
+  link is on the API: `/collections/d/unsubscribe/<account id>/<sig>`, an
+  HMAC of the account id with the collections signing key that never
+  expires. GET only shows a "Stop messages?" confirm page (link scanners
+  fetch GET URLs); POST opts the debtor account out exactly like STOP
+  (`service.opt_out`, audit `via: "email unsubscribe"`). A bad signature is
+  404. Opt-out is per debtor account; no new column. Transactional mail
+  (receipts, ops alerts, approvals, password resets, expenses) has no such
+  headers.
 - Templates must contain `{{client_name}}`, "via Waterline", `{{link}}` and
   "Reply STOP to stop messages." Threats, enforcement, blacklisting,
   exams/results/exclusion, shaming and third-party disclosure are rejected.

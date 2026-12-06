@@ -24,8 +24,14 @@ from app.collections.timeutil import utcnow
 logger = logging.getLogger(__name__)
 
 
-def _deliver(cfg: dict, to: str, subject: str, body: str, *, message_id: str, reply_to: str | None = None,
-             in_reply_to: str | None = None, attachments: list[tuple[str, bytes, str]] | None = None) -> None:
+UNSUBSCRIBE_MAILTO = "mailto:collections@waterline.ng?subject=unsubscribe"
+
+
+def build_message(cfg: dict, to: str, subject: str, body: str, *, message_id: str, reply_to: str | None = None,
+                  in_reply_to: str | None = None, attachments: list[tuple[str, bytes, str]] | None = None,
+                  list_unsubscribe: str | None = None) -> MimeMessage:
+    """list_unsubscribe: the signed one-click https URL. Only debtor outreach
+    passes it (RFC 2369 / RFC 8058 headers); transactional mail never does."""
     msg = MimeMessage()
     msg["From"] = cfg["from"]
     msg["To"] = to
@@ -36,10 +42,21 @@ def _deliver(cfg: dict, to: str, subject: str, body: str, *, message_id: str, re
     if in_reply_to:
         msg["In-Reply-To"] = in_reply_to
         msg["References"] = in_reply_to
+    if list_unsubscribe:
+        msg["List-Unsubscribe"] = f"<{list_unsubscribe}>, <{UNSUBSCRIBE_MAILTO}>"
+        msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     msg.set_content(body)
     for filename, data, mime in attachments or ():
         maintype, _, subtype = mime.partition("/")
         msg.add_attachment(data, maintype=maintype, subtype=subtype or "octet-stream", filename=filename)
+    return msg
+
+
+def _deliver(cfg: dict, to: str, subject: str, body: str, *, message_id: str, reply_to: str | None = None,
+             in_reply_to: str | None = None, attachments: list[tuple[str, bytes, str]] | None = None,
+             list_unsubscribe: str | None = None) -> None:
+    msg = build_message(cfg, to, subject, body, message_id=message_id, reply_to=reply_to, in_reply_to=in_reply_to,
+                        attachments=attachments, list_unsubscribe=list_unsubscribe)
     smtp_cls = smtplib.SMTP_SSL if cfg["smtp_ssl"] else smtplib.SMTP
     with smtp_cls(cfg["smtp_host"], int(cfg["smtp_port"]), timeout=20) as smtp:
         if not cfg["smtp_ssl"]:
@@ -52,8 +69,10 @@ def _deliver(cfg: dict, to: str, subject: str, body: str, *, message_id: str, re
 def send(db: Session, to: str | None, subject: str, body: str, *, kind: str, client_id: str | None = None,
          reply_to: str | None = None, account_id: str | None = None, prospect_id: str | None = None,
          in_reply_to: str | None = None, sent_by: str | None = None,
-         attachments: list[tuple[str, bytes, str]] | None = None) -> EmailMessage | None:
-    """attachments: (filename, bytes, mime type). The log keeps their names, not the files."""
+         attachments: list[tuple[str, bytes, str]] | None = None,
+         list_unsubscribe: str | None = None) -> EmailMessage | None:
+    """attachments: (filename, bytes, mime type). The log keeps their names, not the files.
+    list_unsubscribe: signed one-click unsubscribe URL; debtor outreach only."""
     if not to:
         return None
     to = to.strip()
@@ -70,7 +89,8 @@ def send(db: Session, to: str | None, subject: str, body: str, *, kind: str, cli
         return row
     try:
         _deliver(cfg, to, subject, body, message_id=message_id, reply_to=reply_to, in_reply_to=in_reply_to,
-                 **({"attachments": attachments} if attachments else {}))
+                 **({"attachments": attachments} if attachments else {}),
+                 **({"list_unsubscribe": list_unsubscribe} if list_unsubscribe else {}))
         row.status, row.sent_at = "Sent", utcnow()
     except Exception as exc:  # a mail outage must not roll back the business action
         row.status, row.error = "Failed", str(exc)[:500]

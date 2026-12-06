@@ -30,7 +30,7 @@ from urllib.parse import quote
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.collections import audit, emailer, segments, service, settings_store, templates
+from app.collections import audit, crypto, emailer, segments, service, settings_store, templates
 from app.collections.audit import Actor
 from app.collections.models import (
     AccountStatus,
@@ -225,6 +225,15 @@ def render_for(db: Session, account: DebtorAccount, client: Client, key: str, ru
 
 def debtor_link(account: DebtorAccount) -> str:
     return emailer.site_url(f"/collections/p/{account.access_token}")
+
+
+def unsubscribe_url(account: DebtorAccount) -> str:
+    """One-click unsubscribe link for outreach email. On the API, not the
+    static site, because mail providers POST to it (RFC 8058)."""
+    from app.config import get_settings
+
+    base = get_settings().collections_api_base_url.rstrip("/")
+    return f"{base}/collections/d/unsubscribe/{account.id}/{crypto.unsubscribe_sig(account.id)}"
 
 
 # ---------------------------------------------------------------- building the queue
@@ -429,7 +438,8 @@ def skip(db: Session, item: OutreachItem, reason: str, note: str | None, actor: 
             pass
         else:
             emailer.send(db, account.email, f"A message from {client.business_name} via Waterline", item.rendered_text,
-                         kind="debtor_outreach", client_id=client.id, account_id=account.id, sent_by=actor.id)
+                         kind="debtor_outreach", client_id=client.id, account_id=account.id, sent_by=actor.id,
+                         list_unsubscribe=unsubscribe_url(account))
             item.skip_reason = f"Phone skipped ({full_reason}); sent by email"
             _record_sent(db, item, account, "Email", actor, now)
             return item
