@@ -136,3 +136,54 @@ def test_collections_cta_only_on_fee_and_service_charge_articles():
         "https://waterline.ng",
     )
     assert 'class="collections-cta"' in fees and 'href="/collections/"' in fees
+
+
+def test_sitemap_has_yyyy_mm_dd_lastmod_on_every_url():
+    import re
+
+    posts = [
+        _post(slug="older", published_at=datetime(2026, 8, 1, tzinfo=timezone.utc)),
+        _post(slug="newer", published_at=datetime(2026, 9, 3, 15, 30, tzinfo=timezone.utc)),
+    ]
+    posts[1].updated_at = datetime(2026, 9, 10, tzinfo=timezone.utc)
+    xml = build_blog_static._build_sitemap(posts, "https://waterline.ng")
+    assert xml.count("<lastmod>") == xml.count("<loc>") == 8
+    assert all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) for d in re.findall(r"<lastmod>([^<]*)</lastmod>", xml))
+    # posts use updated_at (same as Article dateModified); /blog/ uses the newest post
+    assert "<loc>https://waterline.ng/blog/newer/</loc><lastmod>2026-09-10</lastmod>" in xml
+    assert "<loc>https://waterline.ng/blog/older/</loc><lastmod>2026-08-01</lastmod>" in xml
+    assert "<loc>https://waterline.ng/blog/</loc><lastmod>2026-09-10</lastmod>" in xml
+
+
+def test_leading_body_h1_is_demoted_so_article_has_one_h1():
+    html = build_blog_static._build_article(
+        _post(content_html='\n <h1 id="t">Same Title</h1><p>Body.</p><h1>Later</h1>'), "https://waterline.ng"
+    )
+    body = html.split('<div class="article-body">')[1]
+    assert body.startswith('\n <h2 id="t">Same Title</h2>')
+    assert "<h1>Later</h1>" in body  # only the leading heading is touched
+    single = build_blog_static._build_article(_post(), "https://waterline.ng")
+    assert single.count("<h1") == 1
+
+
+def test_segment_and_pricing_internal_links_in_collections_cta():
+    def cta(slug):
+        html = build_blog_static._build_article(
+            _post(slug=slug, title="Recovering unpaid fees", tags_json=json.dumps(["arrears"])), "https://waterline.ng"
+        )
+        return html.split('<div class="collections-cta">')[1].split("</div>")[0]
+
+    assert 'href="/collections/schools/"' in cta(
+        "how-schools-in-nigeria-can-recover-unpaid-fees-without-embarrassing-parents")
+    assert 'href="/collections/estates/"' in cta(
+        "how-to-collect-unpaid-estate-service-charges-fairly-a-guide-for-residents-associations-and-facility-managers")
+    pricing = cta("success-fee-debt-recovery-explained-how-no-recovery-no-fee-collection-works")
+    assert '<a href="/collections/recovery-cost/">what Waterline charges</a>' in pricing
+    other = cta("old-arrears-why-balances-from-past-terms-are-still-worth-following-up")
+    assert 'href="/collections/"' in other and "recovery-cost" not in other
+
+
+def test_blog_nav_has_no_preview_link():
+    assert "/preview/" not in build_blog_static.NAV
+    assert "/preview/" not in build_blog_static._build_index([_post()], "https://waterline.ng")
+    assert "/preview/" not in build_blog_static._build_article(_post(), "https://waterline.ng")

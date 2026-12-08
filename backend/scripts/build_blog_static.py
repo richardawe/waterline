@@ -20,6 +20,7 @@ Run from `backend/`: `python scripts/build_blog_static.py`.
 import html as html_lib
 import json
 import os
+import re
 import sys
 from datetime import datetime
 from email.utils import format_datetime
@@ -39,7 +40,7 @@ NAV = (
     '<nav><div class="nav-inner"><a class="brand" href="/"><span class="brand-mark">W</span>Waterline</a>'
     '<button class="nav-toggle" id="nav-toggle" aria-label="Open navigation" aria-expanded="false">☰</button>'
     '<div class="nav-links" id="nav-links"><a href="/blog/">Blog</a><a href="/#access">Request access</a>'
-    '<a href="/preview/">Enter preview</a></div></div></nav>'
+    '</div></div></nav>'
 )
 NAV_SCRIPT = (
     "<script>const toggle=document.getElementById('nav-toggle'),links=document.getElementById('nav-links');"
@@ -152,10 +153,36 @@ def _collections_cta(post: BlogPost, tags: list[str]) -> str:
     text = " ".join([post.title or "", " ".join(tags)]).lower()
     if not any(term in text for term in _COLLECTIONS_TERMS):
         return ""
+    href = _CTA_SEGMENT_LINKS.get(post.slug, "/collections/")
+    pricing = (' See <a href="/collections/recovery-cost/">what Waterline charges</a>.'
+               if post.slug in _CTA_PRICING_LINK_SLUGS else "")
     return ('<div class="collections-cta"><strong>Run a school or an estate?</strong> '
-            '<a href="/collections/">Waterline Collections</a> follows up unpaid fees and service charges for you '
+            f'<a href="{href}">Waterline Collections</a> follows up unpaid fees and service charges for you '
             'with polite WhatsApp reminders and instalment plans, and payments go straight into your account. '
-            'No upfront cost: you only pay when they pay.</div>')
+            f'No upfront cost: you only pay when they pay.{pricing}</div>')
+
+
+# Posts whose CTA points at a segment page instead of /collections/
+# (internal linking for SEO, 2026-12-08).
+_CTA_SEGMENT_LINKS = {
+    "how-schools-in-nigeria-can-recover-unpaid-fees-without-embarrassing-parents": "/collections/schools/",
+    "how-to-collect-unpaid-estate-service-charges-fairly-a-guide-for-residents-associations-and-facility-managers":
+        "/collections/estates/",
+}
+# Posts whose CTA also links to the pricing page.
+_CTA_PRICING_LINK_SLUGS = frozenset({
+    "success-fee-debt-recovery-explained-how-no-recovery-no-fee-collection-works",
+})
+
+_LEADING_H1 = re.compile(r"\A(\s*)<h1(\b[^>]*)>(.*?)</h1>", re.IGNORECASE | re.DOTALL)
+
+
+def _demote_leading_h1(content_html: str) -> str:
+    """The page template already renders the title as the article's <h1>;
+    some posts' content also opens with it as an <h1>. Demote only that
+    leading heading to <h2> (text and attributes kept) so each page has
+    exactly one <h1>."""
+    return _LEADING_H1.sub(r"\1<h2\2>\3</h2>", content_html, count=1)
 
 
 def _build_article(post: BlogPost, base_url: str) -> str:
@@ -217,7 +244,7 @@ def _build_article(post: BlogPost, base_url: str) -> str:
 <div class="article-tags">{tag_chips}</div>
 <div class="article-disclosure">Drafted with AI assistance and reviewed by an automated fact-check pass against curated reference data and recent news — not personalized financial or legal advice. Verify current rates and regulations independently before relying on this for a decision.</div>
 </div>
-<div class="article-body">{post.content_html or ""}</div>
+<div class="article-body">{_demote_leading_h1(post.content_html or "")}</div>
 {f'<div class="faq-block"><h2>FAQ</h2>{faq_html}</div>' if faq else ''}
 {f'<div class="sources-block"><strong>Sources</strong><ul>{sources_html}</ul></div>' if news_refs else ''}
 {_collections_cta(post, tags)}
@@ -226,9 +253,34 @@ def _build_article(post: BlogPost, base_url: str) -> str:
     return _page_shell(f"{post.title} — Waterline Blog", post.meta_description, canonical, extra_head, body)
 
 
+# <lastmod> for the hand-written pages in the sitemap: the date of the last
+# commit that changed each page's file. Hard-coded because CI checks out with
+# depth 1, where git log can't see real history. Bump the date when you edit
+# one of these pages.
+STATIC_PAGE_LASTMOD = {
+    "/": "2026-11-30",
+    "/collections/": "2026-11-30",
+    "/collections/schools/": "2026-11-30",
+    "/collections/estates/": "2026-11-30",
+    "/collections/recovery-cost/": "2026-11-30",
+}
+
+
+def _post_lastmod(post: BlogPost) -> str:
+    """Same source as the Article JSON-LD's dateModified."""
+    dt = post.updated_at or post.published_at
+    return dt.date().isoformat() if dt else ""
+
+
 def _build_sitemap(posts: list[BlogPost], base_url: str) -> str:
-    urls = [f"{base_url}/", f"{base_url}/blog/", f"{base_url}/collections/", f"{base_url}/collections/schools/", f"{base_url}/collections/estates/", f"{base_url}/collections/recovery-cost/"] + [f"{base_url}/blog/{p.slug}/" for p in posts]
-    entries = "".join(f"<url><loc>{_escape(u)}</loc></url>" for u in urls)
+    post_entries = [(f"{base_url}/blog/{p.slug}/", _post_lastmod(p)) for p in posts]
+    blog_lastmod = max((lm for _, lm in post_entries if lm), default=STATIC_PAGE_LASTMOD["/"])
+    lastmods = {**STATIC_PAGE_LASTMOD, "/blog/": blog_lastmod}
+    paths = ["/", "/blog/", "/collections/", "/collections/schools/", "/collections/estates/", "/collections/recovery-cost/"]
+    urls = [(f"{base_url}{p}", lastmods[p]) for p in paths] + post_entries
+    entries = "".join(
+        f"<url><loc>{_escape(u)}</loc>" + (f"<lastmod>{lm}</lastmod>" if lm else "") + "</url>" for u, lm in urls
+    )
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{entries}</urlset>\n'
 
 
