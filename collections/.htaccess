@@ -18,3 +18,10 @@ RewriteRule ^app/accounts/[0-9a-f-]{36}/?$ app/accounts/view/index.html [L]
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>
+
+# Short public cache for the /collections/ landing page only (not subfolders).
+<IfModule mod_headers.c>
+  <If "%{REQUEST_URI} =~ m#^/collections/(index\.html)?$#">
+    Header set Cache-Control "public, max-age=600"
+  </If>
+</IfModule>

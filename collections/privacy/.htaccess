@@ -1,0 +1,6 @@
+# Public Collections page: short cache (overrides no-cache from /collections/.htaccess).
+<IfModule mod_headers.c>
+  <FilesMatch "^index\.html$">
+    Header set Cache-Control "public, max-age=600"
+  </FilesMatch>
+</IfModule>
