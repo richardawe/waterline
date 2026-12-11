@@ -884,10 +884,25 @@
         (f.page_link ? '<p class="small"><a href="' + esc(f.page_link) + '" target="_blank" rel="noopener">Open the Page on Facebook</a></p>' : '') +
         '<form id="fbf"><div class="field"><label for="fbp">Page ID</label><input id="fbp" name="page_id" type="text" inputmode="numeric" value="' + esc(f.page_id) + '"></div>' +
         '<div class="field"><label for="fbt">Page access token</label><input id="fbt" name="access_token" type="password" autocomplete="off" placeholder="' + (f.has_token ? 'Saved. Leave blank to keep it.' : 'Paste the token from Meta') + '"></div>' +
-        '<div id="fbm"></div><button class="btn">Save and check</button></form></div>';
+        '<div class="field"><label for="fbs">App secret (for Page messages)</label><input id="fbs" name="app_secret" type="password" autocomplete="off" placeholder="' + (f.has_app_secret ? 'Saved. Leave blank to keep it.' : 'App settings → Basic → App secret') + '"></div>' +
+        '<div id="fbm"></div><button class="btn">Save and check</button></form>' +
+        '<h3 style="margin-top:18px">Page messages (Messenger)</h3>' +
+        '<p class="small muted">Messages people send the Page appear in the Inbox next to WhatsApp and email, and someone in ops can reply from there. We never message anyone who hasn\'t written to the Page first. Replies go within 24 hours of their last message; from 24 hours to 7 days only a personal reply with Messenger\'s human agent tag (no promotion). The token needs <b>pages_messaging</b> and <b>pages_manage_metadata</b> too, and replies after 24 hours need Meta\'s Human Agent permission (App Review).</p>' +
+        '<p class="small">In the Meta app\'s Messenger → Webhooks, use this callback URL and verify token, and subscribe to <span class="mono">messages</span>, <span class="mono">messaging_postbacks</span>, <span class="mono">message_deliveries</span> and <span class="mono">message_reads</span>:</p>' +
+        '<div class="field"><label>Callback URL</label><input type="text" readonly value="' + esc(f.messenger_webhook_url || '') + '"></div>' +
+        '<div class="field"><label>Verify token</label><input type="text" readonly class="mono" value="' + esc(f.verify_token || '') + '"></div>' +
+        '<p class="small">' + (f.messenger_subscribed_at ? 'Page subscribed to messages ' + CL.datetime(f.messenger_subscribed_at) + '. ' : 'The Page isn\'t subscribed to messages yet. ') +
+        (f.messenger_last_webhook_at ? 'Last event from Facebook ' + CL.datetime(f.messenger_last_webhook_at) + '.' : 'No events from Facebook yet.') + '</p>' +
+        '<div id="fbsm"></div><button type="button" class="btn ghost" id="fbsub"' + (f.messenger_ready ? '' : ' disabled title="Connect the Page and save the app secret first"') + '>' + (f.messenger_subscribed_at ? 'Subscribe the Page again' : 'Subscribe the Page to messages') + '</button></div>';
+      CL.$('#fbsub').onclick = function () {
+        var b = CL.$('#fbsub'); CL.busy(b, true, 'Subscribing…');
+        post('/channels/facebook/messenger/subscribe').then(function () {
+          renderFacebookChannel().then(function () { CL.$('#fbsm').innerHTML = '<div class="banner ok">The Page is subscribed. New messages will appear in the Inbox.</div>'; });
+        }).catch(function (err) { CL.busy(b, false); CL.$('#fbsm').innerHTML = '<div class="banner bad">' + esc(err.message) + '</div>'; });
+      };
       CL.$('#fbf').onsubmit = function (ev) {
         ev.preventDefault();
-        var body = CL.formJSON(ev.target); if (!body.access_token) delete body.access_token;
+        var body = CL.formJSON(ev.target); if (!body.access_token) delete body.access_token; if (!body.app_secret) delete body.app_secret;
         var b = CL.$('#fbf button'); CL.busy(b, true, 'Checking…');
         put('/channels/facebook', body).then(function (r) {
           renderFacebookChannel().then(function () {
@@ -1460,7 +1475,7 @@
           '<span class="small muted">' + esc(v.kind) + (v.client_name ? ' · ' + esc(v.client_name) : '') + (chan ? ' · ' + esc(chan) : '') + ' · ' + CL.datetime(v.last_at || v.received_at) + '</span>' +
           '<span class="small">' + (v.last_direction === 'out' ? '<span class="muted">You: </span>' : '') + esc(v.auto_action ? (AUTO[v.auto_action] || v.auto_action) : v.preview) + '</span></button>';
       }).join('') : '<p class="muted" style="padding:14px">' + (INBOX_VIEW === 'needs_reply' ? 'Nothing waiting for a reply.' : 'No messages.') + '</p>') + '</div>' +
-        '<div class="ib-thread" id="ibt">' + (selId ? '<p class="muted">Loading…</p>' : '<div class="card"><p class="muted">Pick a conversation to see everything sent to and received from that person, on WhatsApp and email, and to reply.</p></div>') + '</div></div>';
+        '<div class="ib-thread" id="ibt">' + (selId ? '<p class="muted">Loading…</p>' : '<div class="card"><p class="muted">Pick a conversation to see everything sent to and received from that person, on WhatsApp, Messenger and email, and to reply.</p></div>') + '</div></div>';
       CL.$$('[data-ct]').forEach(function (b) { b.onclick = function () { location.hash = '#inbox/' + b.dataset.ct + '/' + b.dataset.ci; }; });
       if (selId) loadThread(selType, selId);
     });
@@ -1482,7 +1497,7 @@
         var q = m.direction === 'in' ? splitQuoted(m.body) : [m.body, ''];
         var who = m.direction === 'in' ? esc(m.from || '') : (m.by ? esc(m.by) : 'Waterline');
         var status = m.direction !== 'out' || !m.status ? ''
-          : m.channel === 'WhatsApp' && WA_LABEL[m.status] ? ' · ' + waPill(m.status)
+          : (m.channel === 'WhatsApp' || m.channel === 'Messenger') && WA_LABEL[m.status] ? ' · ' + waPill(m.status) + (m.kind === 'HUMAN_AGENT' ? ' <span class="tiny muted">human agent tag</span>' : '')
           : m.status !== 'Sent' ? ' · <span class="pill' + (m.status === 'Marked sent' ? '' : ' red') + '">' + esc(m.status === 'Logged' ? 'Not sent' : m.status) + '</span>' : '';
         return '<div class="ib-b ' + m.direction + '"><span class="meta">' + who + ' · ' + esc(m.channel) + ' · ' + CL.datetime(m.at) + status +
           (m.subject ? '<br><b>' + esc(m.subject) + '</b>' : '') + '</span>' + esc(q[0]) +
@@ -1495,7 +1510,19 @@
       var chans = [];
       if (rp.whatsapp_connected && rp.whatsapp_number) chans.push('WhatsApp');
       if (rp.email) chans.push('Email');
-      var chan = waOpen ? 'WhatsApp' : (rp.email ? 'Email' : chans[0]);
+      // Messenger: only people who messaged the Page (rp.messenger), and only while a reply window is open.
+      var fbOk = rp.messenger_connected && rp.messenger, fbAgent = fbOk && !rp.messenger_until && rp.messenger_human_agent_until;
+      if (fbOk) chans.unshift('Messenger');
+      var fbOpen = fbOk && (rp.messenger_until || rp.messenger_human_agent_until);
+      var chan = waOpen ? 'WhatsApp' : fbOpen ? 'Messenger' : (rp.email ? 'Email' : chans[0]);
+      var LABEL = { WhatsApp: ['Reply by WhatsApp', 'Send on WhatsApp'], Messenger: ['Reply on Messenger', 'Send on Messenger'], Email: ['Reply by email', 'Send email'] };
+      function fbHint() {
+        if (rp.messenger_until) return 'Messenger chat open until ' + CL.datetime(rp.messenger_until) + '.';
+        if (fbAgent) return 'Their last message was more than 24 hours ago. Until ' + CL.datetime(rp.messenger_human_agent_until) +
+          ' you can still reply yourself with Messenger\'s human agent tag: only a personal answer to what they asked, with no promotion, offers or reminders.' +
+          '<label class="check" style="margin-top:6px"><input type="checkbox" id="ibha"> This is my own reply to their enquiry, with no promotional content</label>';
+        return 'Their last Messenger message was more than 7 days ago, so Messenger won\'t accept a reply until they message the Page again.';
+      }
       var canReply = !p.opted_out && chans.length && t.messages.some(function (m) { return m.direction === 'in'; });
       function waHint() {
         return rp.whatsapp_until ? 'WhatsApp chat open until ' + CL.datetime(rp.whatsapp_until) + '. After that, WhatsApp only allows approved templates.'
@@ -1504,10 +1531,11 @@
       var open = p.type === 'account' ? '<a class="btn ghost" href="#clients">Find account</a>' : p.type === 'prospect' ? '<a class="btn ghost" href="#prospects/' + esc(p.id) + '">Open prospect</a>' : '';
       var compose = p.opted_out ? '<div class="banner warn">' + (p.type === 'prospect' ? 'This organisation asked not to be contacted.' : 'This person asked us to stop messaging them.') + '</div>'
         : canReply ? '<form id="ibr">' + (chans.length > 1 ? '<div class="tabs" id="ibch">' + chans.map(function (c) { return '<button type="button" data-ch="' + c + '"' + (c === chan ? ' class="on"' : '') + '>' + c + '</button>'; }).join('') + '</div>' : '') +
-          '<div class="field"><label for="ibbody" id="iblbl">Reply by ' + (chan === 'WhatsApp' ? 'WhatsApp' : 'email') + '</label><textarea id="ibbody" name="body" required maxlength="6000" placeholder="Write your reply…"></textarea>' +
+          '<div class="field"><label for="ibbody" id="iblbl">' + LABEL[chan][0] + '</label><textarea id="ibbody" name="body" required maxlength="6000" placeholder="Write your reply…"></textarea>' +
           '<p class="hint" id="ibwa"' + (chan === 'WhatsApp' ? '' : ' hidden') + '>' + waHint() + '</p>' +
+          (fbOk ? '<div class="hint" id="ibfb"' + (chan === 'Messenger' ? '' : ' hidden') + '>' + fbHint() + '</div>' : '') +
           (p.type === 'account' ? '<p class="hint">Checked for wording before it sends. Replies to people who wrote in don\'t count toward outreach limits.</p>' : '') + '</div>' +
-          '<div id="ibm"></div><div class="row-btns"><button class="btn" id="ibsend">' + (chan === 'WhatsApp' ? 'Send on WhatsApp' : 'Send email') + '</button><button type="button" class="btn ghost" id="ibdone">Mark done without replying</button>' +
+          '<div id="ibm"></div><div class="row-btns"><button class="btn" id="ibsend">' + LABEL[chan][1] + '</button><button type="button" class="btn ghost" id="ibdone">Mark done without replying</button>' +
           open + '</div></form>'
         : '<p class="small muted">' + (p.type === 'prospect' ? 'They haven\'t written back yet. Send a new message from the prospect\'s page.' : p.type === 'account' ? 'They haven\'t written back yet. New messages to debtors go out through the Outreach queue.' : 'Nothing to reply to yet.') + '</p>' +
           (open ? '<div class="row-btns">' + open + '</div>' : '');
@@ -1516,17 +1544,23 @@
       if (f) {
         f.onsubmit = function (e) {
           e.preventDefault();
+          var ha = CL.$('#ibha');
+          if (chan === 'Messenger' && !fbOpen) { CL.$('#ibm').innerHTML = '<div class="banner bad">Messenger won\'t accept a reply until they message the Page again.</div>'; return; }
+          if (chan === 'Messenger' && fbAgent && !(ha && ha.checked)) {
+            CL.$('#ibm').innerHTML = '<div class="banner bad">Tick the box to confirm this is your own reply to their enquiry, with no promotional content.</div>'; return;
+          }
           var btn = CL.$('button.btn', f); btn.disabled = true;
-          post('/inbox/reply', { type: type, id: id, channel: chan, body: CL.$('#ibbody').value }).then(function () { CL.toast('Sent'); R.inbox(); })
+          post('/inbox/reply', { type: type, id: id, channel: chan, body: CL.$('#ibbody').value, human_agent: chan === 'Messenger' && !!(ha && ha.checked) }).then(function () { CL.toast('Sent'); R.inbox(); })
             .catch(function (err) { btn.disabled = false; CL.$('#ibm').innerHTML = '<div class="banner bad">' + esc(err.message) + '</div>'; });
         };
         CL.$$('[data-ch]', f).forEach(function (b) {
           b.onclick = function () {
             chan = b.dataset.ch;
             CL.$$('[data-ch]', f).forEach(function (x) { x.classList.toggle('on', x === b); });
-            CL.$('#iblbl').textContent = 'Reply by ' + (chan === 'WhatsApp' ? 'WhatsApp' : 'email');
-            CL.$('#ibsend').textContent = chan === 'WhatsApp' ? 'Send on WhatsApp' : 'Send email';
+            CL.$('#iblbl').textContent = LABEL[chan][0];
+            CL.$('#ibsend').textContent = LABEL[chan][1];
             CL.$('#ibwa').hidden = chan !== 'WhatsApp';
+            if (CL.$('#ibfb')) CL.$('#ibfb').hidden = chan !== 'Messenger';
           };
         });
         CL.$('#ibdone').onclick = function () { post('/inbox/done', { type: type, id: id }).then(function () { CL.toast('Marked done'); location.hash = '#inbox'; }).catch(fail); };
@@ -1545,8 +1579,8 @@
         if (cls === undefined) cls = 'red';
         return '<span class="pill ' + cls + '"' + (r.error ? ' title="' + esc(r.error) + '"' : '') + '>' + esc(r.status === 'Logged' ? 'Not sent' : r.status) + '</span>';
       }
-      CL.$('#ibv').innerHTML = '<p class="muted">Everything sent from the portal. WhatsApp messages sent from the portal show Sent, Delivered or Read. SMS sent from the Waterline phone and then marked sent show “Marked sent”. Click a name to open the conversation.</p>' +
-        '<div class="tabs">' + [['', 'All'], ['Email', 'Email'], ['WhatsApp', 'WhatsApp'], ['SMS', 'SMS'], ['failed', 'Failed or not sent']].map(function (t) {
+      CL.$('#ibv').innerHTML = '<p class="muted">Everything sent from the portal. WhatsApp and Messenger messages sent from the portal show Sent, Delivered or Read. SMS sent from the Waterline phone and then marked sent show “Marked sent”. Click a name to open the conversation.</p>' +
+        '<div class="tabs">' + [['', 'All'], ['Email', 'Email'], ['WhatsApp', 'WhatsApp'], ['Messenger', 'Messenger'], ['SMS', 'SMS'], ['failed', 'Failed or not sent']].map(function (t) {
           return '<button data-of="' + t[0] + '"' + (t[0] === OUTBOX_FILTER ? ' class="on"' : '') + '>' + t[1] + '</button>';
         }).join('') + '</div>' +
         '<div class="card table-wrap"><table><thead><tr><th>When</th><th>Channel</th><th>To</th><th>What</th><th>By</th><th>Status</th></tr></thead><tbody>' +

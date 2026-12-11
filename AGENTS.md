@@ -179,6 +179,18 @@ backend.
     plain numbers.
   - Facebook page images (profile, cover, intro post) were made for the
     owner in a session scratchpad; they aren't in the repo.
+- **Facebook Page messages in the Inbox (branch `collections-messenger`, PR
+  only, not deployed, 2026-11-25):** Messenger threads next to WhatsApp and
+  email; replies only on an ops click, RESPONSE within 24 h, HUMAN_AGENT
+  (sender confirms, no promotion) up to 7 days, never first contact, no
+  other tags. Migration `f1c6b8a3e5d2` adds `cl_fb_contact` and
+  `cl_fb_message`. Details in `docs/collections.md` → Inbox and Channels.
+  **Owner to-dos before it works:** add `pages_messaging` (and
+  `pages_manage_metadata`) to the system user token and save it again;
+  enter the app secret under Channels → Facebook Page; set the Messenger
+  webhook in the Meta App Dashboard (callback URL and verify token from
+  Channels); click "Subscribe the Page to messages"; App Review (including
+  Human Agent for replies after 24 h) and Business Verification.
 
 - **WhatsApp test button and pack templates (2026-12-02, branch
   `collections-wa-test-and-pack-fix`, PR only, not deployed):** "Send a
