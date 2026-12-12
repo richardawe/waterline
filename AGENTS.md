@@ -36,6 +36,10 @@ A loan-book structured-finance platform for Nigerian lenders, in three parts:
    (loan-book securitisation, SPVs, tranches, investors). Guarantors,
    references, relatives and employers are blocked for every segment. Full
    reference: `docs/collections.md`.
+6. **School Fee Tracker** (`/fee-tracker/`, public, free) — an offline PWA
+   for school bursars with no backend: records live only in the browser
+   (IndexedDB). Optional handoff file uses the Collections school upload
+   columns. Full reference: `docs/fee-tracker.md`.
 
 ## Architecture
 
