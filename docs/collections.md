@@ -448,6 +448,40 @@ and `api/ops_ai.py`; UI in `assets/ops.js`.
     within 24 hours of the person's last WhatsApp message (Meta's rule).
     After that, reply by email or wait for the next template in the queue.
     Media (photos, PDFs) is noted in the Inbox but not downloaded yet.
+- **Facebook Page messages (Messenger)** (code: `messenger.py`,
+  `api/facebook_webhook.py`, Inbox code in `api/ops_messages.py`; tables
+  `cl_fb_contact`, `cl_fb_message`; migration `f1c6b8a3e5d2`). Branch only,
+  not deployed.
+  - **Connection** reuses Channels → Facebook Page (same `cl_channel["facebook"]`
+    row as Page posts). Added there: the app secret (encrypted, never
+    returned; checks webhook signatures), a generated verify token, the
+    callback URL to paste into Meta, and "Subscribe the Page to messages"
+    (`POST /<page id>/subscribed_apps` for `messages`, `messaging_postbacks`,
+    `message_deliveries`, `message_reads`). The token also needs
+    `pages_messaging` (and `pages_manage_metadata` to subscribe).
+  - **Webhook:** `/collections/facebook/webhook`. GET verifies with the
+    verify token; POST must carry a valid `X-Hub-Signature-256` for the app
+    secret. Only events for our Page are used; echoes of our own messages
+    are ignored. A message or button tap (postback) from a person creates or
+    updates their `cl_fb_contact` (Page-scoped ID, encrypted, blind index
+    `psid_index`; name from the User Profile API when allowed) and lands in
+    `cl_inbound` with channel `Messenger`. Threads are "Not matched"
+    conversations of kind Messenger (a PSID can't be matched to a debtor).
+    STOP opts the person out of Messenger replies; START undoes it.
+    Delivery and read receipts move `cl_fb_message` to delivered/read.
+  - **Sending** (Send API, `POST /<page id>/messages`) only happens when
+    someone in ops clicks Send in the Inbox. Nothing automated, no bulk.
+    - We never start a conversation: a reply needs a contact, and a contact
+      exists only because the person messaged the Page.
+    - Within 24 hours of their last message: `messaging_type: RESPONSE`.
+    - 24 hours to 7 days: only `MESSAGE_TAG` + `HUMAN_AGENT`, and only when
+      the sender ticks "This is my own reply to their enquiry, with no
+      promotional content" (recorded in the audit log). Needs Meta's Human
+      Agent permission for the app (App Review).
+    - After 7 days: refused until they write again.
+    - No other tag is ever sent (`messenger.ALLOWED_TAGS`). ACCOUNT_UPDATE
+      and the other tags Meta removed on 27 April 2026 fail with error 100.
+  - Sent log: filter "Messenger"; failed sends are kept with Meta's error.
 
 ## Team expenses (ops)
 
@@ -571,6 +605,10 @@ have tightened it (see Segments).
   `dependant_first_name` must be a single word (no surnames). The row cap
   starts at `first_upload_row_cap` (500) and ops can raise it per client.
 - If more than 15% of a batch opts out or disputes, the client is flagged.
+- Messenger: no message to anyone who hasn't messaged the Page; standard
+  replies within 24 hours of their last message; after that only a
+  HUMAN_AGENT-tagged reply, confirmed by the sender, within 7 days; nothing
+  after 7 days; no other message tags; only sent when an ops user clicks Send.
 
 ## Money and fees
 

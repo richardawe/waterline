@@ -125,7 +125,7 @@ def connected(db: Session) -> bool:
     return config(db) is not None
 
 
-def webhook_url(request_base: str | None = None) -> str:
+def webhook_url(request_base: str | None = None, path: str = "/collections/whatsapp/webhook") -> str:
     """The callback URL to paste into Meta. Uses COLLECTIONS_API_BASE_URL,
     or, if that's still the local default, the host this request came in on
     (always https: Meta refuses plain http)."""
@@ -134,7 +134,7 @@ def webhook_url(request_base: str | None = None) -> str:
     base = get_settings().collections_api_base_url.rstrip("/")
     if "localhost" in base and request_base and "localhost" not in request_base and "127.0.0.1" not in request_base:
         base = "https://" + request_base.split("://", 1)[-1].rstrip("/")
-    return base + "/collections/whatsapp/webhook"
+    return base + path
 
 
 def state(db: Session) -> dict:

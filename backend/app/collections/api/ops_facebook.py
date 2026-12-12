@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.collections import audit, emailer, facebook, settings_store, storage
+from app.collections import audit, emailer, facebook, messenger, settings_store, storage
 from app.collections.auth import OpsContext, require_ops, require_ops_admin
 from app.collections.facebook import FacebookError, UnsafePost
 from app.collections.models import FbPost, OpsUser
@@ -342,11 +342,16 @@ def delete_post(post_id: str, ctx: OpsContext = Depends(require_ops), db: Sessio
 class FacebookChannelIn(BaseModel):
     page_id: str | None = Field(default=None, max_length=64)
     access_token: str | None = Field(default=None, max_length=1000)
+    app_secret: str | None = Field(default=None, max_length=200)
+
+
+def _channel_out(db: Session, request: Request) -> dict:
+    return {**facebook.public_settings(db), **messenger.public_settings(db, str(request.base_url))}
 
 
 @router.get("/channels/facebook")
-def facebook_channel(ctx: OpsContext = Depends(require_ops_admin), db: Session = Depends(get_db)):
-    return facebook.public_settings(db)
+def facebook_channel(request: Request, ctx: OpsContext = Depends(require_ops_admin), db: Session = Depends(get_db)):
+    return _channel_out(db, request)
 
 
 @router.put("/channels/facebook")
@@ -364,6 +369,20 @@ def save_facebook_channel(body: FacebookChannelIn, request: Request, ctx: OpsCon
         except FacebookError as exc:
             check = str(exc)
     audit.record(db, ctx.actor, "channel.facebook_saved", "Channel", "facebook",
-                 after={"page_id": data.get("page_id"), "token_changed": bool(data.get("access_token"))})
+                 after={"page_id": data.get("page_id"), "token_changed": bool(data.get("access_token")),
+                        "secret_changed": bool(data.get("app_secret"))})
     db.commit()
-    return {**facebook.public_settings(db), "check_error": check, "note": note}
+    return {**_channel_out(db, request), "check_error": check, "note": note}
+
+
+@router.post("/channels/facebook/messenger/subscribe")
+def subscribe_messenger(request: Request, ctx: OpsContext = Depends(require_ops_admin), db: Session = Depends(get_db)):
+    """Subscribe the app to the Page's messages so they reach the Inbox.
+    Receives only; nothing is sent to anyone."""
+    try:
+        result = messenger.subscribe_page(db)
+    except messenger.MessengerError as exc:
+        raise HTTPException(409 if exc.refused else 502, str(exc)) from exc
+    audit.record(db, ctx.actor, "channel.messenger_subscribed", "Channel", "facebook", after={"fields": result["fields"]})
+    db.commit()
+    return _channel_out(db, request)

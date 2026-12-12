@@ -14,6 +14,7 @@ from app.collections.api import ops_messages as collections_ops_messages
 from app.collections.api import ops_shoutouts as collections_ops_shoutouts
 from app.collections.api import public as collections_public
 from app.collections.api import whatsapp_webhook as collections_whatsapp
+from app.collections.api import facebook_webhook as collections_facebook_webhook
 from app.collections.errors import CollectionsErrorMiddleware
 from app.config import get_settings
 
@@ -69,6 +70,7 @@ app.include_router(collections_debtor.router)
 app.include_router(collections_files.router)
 app.include_router(collections_jobs.router)
 app.include_router(collections_whatsapp.router)
+app.include_router(collections_facebook_webhook.router)
 
 
 @app.get("/health")
