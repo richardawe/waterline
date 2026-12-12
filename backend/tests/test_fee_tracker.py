@@ -38,7 +38,9 @@ def _all_text() -> str:
 def test_fee_tracker_logic_suite_passes():
     files = sorted(str(p) for p in JS_TESTS.glob("*.test.mjs"))
     assert files
-    run = subprocess.run([NODE, "--test", *files], capture_output=True, text=True, timeout=120)
+    # TAP output, so the "# pass N" summary line is the same on a terminal and in CI
+    # (without a TTY, newer Node versions default to the spec reporter: "ℹ pass N").
+    run = subprocess.run([NODE, "--test", "--test-reporter=tap", *files], capture_output=True, text=True, timeout=120)
     assert run.returncode == 0, run.stdout[-4000:] + run.stderr[-2000:]
     passed = re.search(r"^# pass (\d+)", run.stdout, re.M)
     assert passed and int(passed.group(1)) >= 20
