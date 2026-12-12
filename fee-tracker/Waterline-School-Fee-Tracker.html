@@ -1,0 +1,2130 @@
+<!doctype html>
+<html lang="en-NG">
+<head>
+<meta charset="utf-8">
+<!-- Waterline School Fee Tracker: offline copy. Built from fee-tracker/ by scripts/build_fee_tracker_offline.py; do not edit by hand. Your records stay in this browser on this computer, and this file makes no network requests. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Free School Fee Tracker for Nigerian Schools (Works Offline) | Waterline</title>
+<meta name="description" content="A free school fee tracker for bursars in Nigeria. Track fees by class, log part-payments, print receipts and exam clearance passes, and send polite WhatsApp reminders. No login, works offline, and your records stay on your computer.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Waterline">
+<meta property="og:locale" content="en_NG">
+<meta property="og:url" content="https://waterline.ng/fee-tracker/">
+<meta property="og:title" content="Free school fee tracker for Nigerian schools">
+<meta property="og:description" content="Track school fees by class, log part-payments, print receipts and clearance passes, and send polite WhatsApp reminders. Free, no login, works offline.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Free school fee tracker for Nigerian schools">
+<meta name="twitter:description" content="Track school fees by class, log part-payments, print receipts and clearance passes, and send polite WhatsApp reminders. Free, no login, works offline.">
+<meta name="theme-color" content="#0f5f4d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"%3E%3Crect width="512" height="512" rx="112" fill="#0f5f4d"/%3E%3Cpath d="M0 368c42 0 64-22 106-22s64 22 106 22 64-22 106-22 64 22 106-22 64 22 88 22v144H0z" fill="#2a86a8" opacity=".55"/%3E%3Ctext x="256" y="318" font-family="Arial,Helvetica,sans-serif" font-size="250" font-weight="700" fill="#ffffff" text-anchor="middle"%3EW%3C/text%3E%3C/svg%3E" type="image/svg+xml">
+<style>/* /assets/tokens.css */
+:root{
+--bg:#f6f7f6;--surface:#ffffff;--surface-subtle:#f1f4f2;
+--text:#0d1311;--text-dim:#56615b;--text-faint:#6a746f;
+--border:#e2e7e4;--border-strong:#cdd5d0;
+--navy:#0b1a17;
+--accent:#0f5f4d;--accent-hover:#0b4a3c;--accent-soft:#e5f1ec;--accent-ink:#ffffff;
+--water:#2a86a8;--water-deep:#1c6584;--water-soft:#e5f2f7;
+--green:#18794a;--green-soft:#e7f5ec;--red:#b42318;--red-soft:#fdecea;--amber:#8a5a00;--amber-soft:#fff5dc;
+--glow-bg:#061a1d;--glow-ink:#e9f3f1;--glow-dim:#a8c4bf;--glow-mint:#7fe7c8;--glow-line:rgba(233,243,241,.18);
+--r-sm:7px;--r-md:10px;--r-lg:12px;--r-xl:16px;--r-pill:999px;
+--shadow-card:0 1px 2px rgba(11,26,23,.04);--shadow-pop:0 18px 44px rgba(11,26,23,.14);
+--font-display:"Bricolage Grotesque","Geist",system-ui,-apple-system,"Segoe UI",sans-serif;
+--font-head:"Geist",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+--font-body:var(--font-head);
+--font-mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+--ease-out:cubic-bezier(.2,.8,.2,1);--ease-spring:cubic-bezier(.3,1.5,.5,1);
+--dur-fast:.15s;--dur:.3s;--dur-slow:1.2s;
+--panel:var(--surface);--panel-2:var(--surface-subtle);--content-bg:var(--surface);--border-soft:var(--border);
+--ring:var(--border-strong);--indigo:var(--accent);--indigo-soft:var(--accent-soft);
+}
+@view-transition{navigation:auto}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.18s}
+::selection{background:#cfe8de;color:var(--navy)}
+.num,.tabular{font-variant-numeric:tabular-nums}
+.glow{position:relative;isolation:isolate;overflow:hidden;background:var(--glow-bg);color:var(--glow-ink)}
+.glow::before{content:"";position:absolute;inset:-40%;z-index:-1;pointer-events:none;background:
+radial-gradient(38% 34% at 22% 32%,rgba(54,211,171,.26),transparent 70%),
+radial-gradient(34% 30% at 82% 22%,rgba(58,167,201,.26),transparent 70%),
+radial-gradient(44% 40% at 62% 88%,rgba(25,120,140,.30),transparent 70%);
+animation:wl-drift 20s ease-in-out infinite alternate}
+@keyframes wl-drift{to{transform:translate3d(6%,-4%,0) rotate(8deg)}}
+.glow h1,.glow h2{color:var(--glow-ink);font-family:var(--font-display);font-weight:800;letter-spacing:-.04em}
+.glow p,.glow .lede{color:var(--glow-dim)}
+.glow a:not(.btn){color:var(--glow-ink)}
+.glow .eyebrow,.glow .kicker{color:var(--glow-mint)}
+.glow .btn-primary,.glow .btn:not(.ghost):not(.btn-outline){background:var(--glow-ink);color:var(--glow-bg);border-color:transparent;box-shadow:none}
+.glow .btn-outline,.glow .btn.ghost{background:transparent;color:var(--glow-ink);border:1px solid var(--glow-line)}
+.glow .btn-outline:hover,.glow .btn.ghost:hover{background:rgba(233,243,241,.08)}
+.glow .muted,.glow .small-note,.glow .free{color:var(--glow-dim)}
+.display{font-family:var(--font-display);font-weight:800;letter-spacing:-.04em}
+.press{transition:transform var(--dur-fast) var(--ease-spring)}
+.press:active{transform:scale(.96)}
+.tick{display:inline-block;width:14px;height:14px;vertical-align:-2px}
+.tick path{stroke-dasharray:24;stroke-dashoffset:24;animation:wl-draw .35s .05s ease forwards}
+@keyframes wl-draw{to{stroke-dashoffset:0}}
+.reveal-up{animation:wl-rise .5s var(--ease-out) both}
+@keyframes wl-rise{from{opacity:.001;transform:translateY(8px)}to{opacity:1;transform:none}}
+.toast-spring{animation:wl-toast .45s var(--ease-spring) both}
+@keyframes wl-toast{from{transform:translate(-50%,140%);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+.tank{position:relative;height:96px;border-radius:var(--r-lg);background:var(--water-soft);border:1px solid #cfe3ec;overflow:hidden}
+.tank .water{position:absolute;left:0;right:0;bottom:0;height:var(--level,0%);background:linear-gradient(180deg,var(--water),var(--water-deep));transition:height var(--dur-slow) var(--ease-out)}
+.tank .water::before{content:"";position:absolute;left:-50%;top:-4px;width:200%;height:8px;
+background:radial-gradient(14px 4px at 14px 4px,var(--water) 98%,transparent) 0 0/28px 8px repeat-x;animation:wl-wave 3.6s linear infinite}
+@keyframes wl-wave{to{transform:translateX(28px)}}
+.tank .tank-label{position:absolute;left:12px;top:9px;z-index:1;font-size:.78rem;color:#2e4650}
+.tank .tank-value{position:absolute;right:12px;top:4px;z-index:1;font:700 1.45rem/1.3 var(--font-head);color:var(--navy);font-variant-numeric:tabular-nums}
+.tank .tank-mark{position:absolute;left:0;right:0;border-top:1px dashed rgba(11,26,23,.3);z-index:1}
+.tank .tank-mark span{position:absolute;right:8px;top:-15px;font-size:.66rem;color:#2e4650}
+@media (prefers-reduced-motion:reduce){
+@view-transition{navigation:none}
+.glow::before,.tank .water::before,.tick path,.reveal-up,.toast-spring{animation:none!important}
+.tick path{stroke-dashoffset:0}
+.press,.tank .water{transition:none!important}
+}
+</style>
+<style>/* /collections/assets/cl.css */
+:root{
+--subtle:var(--surface-subtle);--dim:var(--text-dim);--faint:var(--text-faint);--strong:var(--border-strong);
+--blue:var(--water-deep);--blue-soft:var(--water-soft);
+--r:var(--r-md);--shadow:var(--shadow-card);--font:var(--font-body);
+}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 var(--font);-webkit-font-smoothing:antialiased}
+h1,h2,h3{color:var(--navy);line-height:1.2;margin:0 0 .5em;letter-spacing:-.02em;font-weight:600;text-wrap:balance}h1{font-size:1.75rem}h2{font-size:1.3rem}h3{font-size:1.05rem}
+p{margin:0 0 .8em}a{color:var(--accent)}img{max-width:100%}
+:focus-visible{outline:3px solid rgba(15,95,77,.3);outline-offset:2px}
+.wrap{width:min(1080px,100% - 32px);margin:0 auto}.narrow{width:min(560px,100% - 32px);margin:0 auto}
+.muted{color:var(--dim)}.small{font-size:.875rem}.tiny{font-size:.78rem}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.right{text-align:right}.center{text-align:center}.hidden{display:none!important}.nowrap{white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.bar{background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:20}
+.bar-in{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);text-decoration:none;font-size:1.02rem}
+.logo-mark{width:28px;height:28px;border-radius:8px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:.8rem;font-weight:800}
+.logo small{font-weight:500;color:var(--dim)}
+.menu{display:flex;gap:18px;align-items:center;font-size:.95rem}.menu a{color:var(--dim);text-decoration:none;font-weight:500}.menu a:hover,.menu a.on{color:var(--navy)}
+.menu-btn{display:none;background:none;border:1px solid var(--border);border-radius:8px;padding:6px 10px;font:inherit}
+@media(min-width:761px){.menu{flex-wrap:wrap;justify-content:flex-end;row-gap:2px;column-gap:16px}}
+@media(max-width:760px){.menu-btn{display:block}.menu{display:none;position:absolute;top:60px;left:0;right:0;background:var(--surface);flex-direction:column;align-items:stretch;gap:0;border-bottom:1px solid var(--border);padding:6px 16px 12px}.menu.open{display:flex}.menu a{padding:10px 0;border-bottom:1px solid var(--subtle)}}
+.subnav{border-top:1px solid var(--subtle)}.subnav .wrap{display:flex;gap:4px;overflow-x:auto;padding:6px 0;scrollbar-width:none}.subnav a{flex:none;padding:6px 12px;border-radius:999px;color:var(--dim);text-decoration:none;font:600 .85rem var(--font);white-space:nowrap}.subnav a:hover{color:var(--navy)}.subnav a.on{background:var(--accent-soft);color:var(--navy)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 18px;border-radius:9px;border:1px solid transparent;font:600 .95rem/1 var(--font);text-decoration:none;cursor:pointer;background:var(--accent);color:#fff}
+.btn:hover{background:var(--accent-hover)}.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.ghost{background:var(--surface);color:var(--navy);border-color:var(--strong)}.btn.ghost:hover{background:var(--subtle)}
+.btn.danger{background:var(--red)}.btn.sm{min-height:34px;padding:6px 12px;font-size:.85rem}.btn.block{width:100%}
+.btn.wa{background:#1f8f4e}.btn.wa:hover{background:#18763f}
+.row-btns{display:flex;flex-wrap:wrap;gap:8px}
+label{display:block;font-weight:600;font-size:.9rem;margin:0 0 4px;color:var(--navy)}
+.field{margin-bottom:14px}.hint{font-size:.82rem;color:var(--dim);margin-top:3px}.err{font-size:.84rem;color:var(--red);margin-top:3px}
+input[type=text],input[type=email],input[type=tel],input[type=password],input[type=number],input[type=date],input[type=search],select,textarea{
+width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--strong);border-radius:9px;background:#fff;color:var(--text);font:inherit}
+textarea{min-height:90px;resize:vertical}input[type=file]{font:inherit;max-width:100%}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-bottom:10px}.check input{margin-top:4px;width:18px;height:18px;flex:none}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}@media(max-width:560px){.grid2{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);padding:18px;margin-bottom:16px}
+.card h2:first-child,.card h3:first-child{margin-top:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px}.stat b{display:block;font-size:1.3rem;color:var(--navy)}.stat span{font-size:.82rem;color:var(--dim)}
+.banner{border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid}
+.banner.info{background:var(--blue-soft);border-color:#cfe3ec;color:#17475c}.banner.warn{background:var(--amber-soft);border-color:#f1d79a;color:#5c3d00}
+.banner.bad{background:var(--red-soft);border-color:#f5c2bd;color:#7a1a12}.banner.ok{background:var(--accent-soft);border-color:#b8dcc9;color:#0b4a37}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.76rem;font-weight:600;background:var(--subtle);color:var(--dim);white-space:nowrap}
+.pill.green{background:var(--accent-soft);color:var(--accent)}.pill.red{background:var(--red-soft);color:var(--red)}.pill.amber{background:var(--amber-soft);color:var(--amber)}.pill.blue{background:var(--blue-soft);color:var(--blue)}
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;font-size:.92rem}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--subtle);vertical-align:top}
+th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--faint);font-weight:600}
+tr.err-row td{background:#fff8f7}tr.dup-row td{background:#fffbea}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.tabs button{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:7px 13px;font:600 .85rem var(--font);cursor:pointer;color:var(--dim)}.tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.list-item{border-bottom:1px solid var(--subtle);padding:12px 0}.list-item:last-child{border-bottom:0}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:.93rem}.kv dt{color:var(--dim)}.kv dd{margin:0;font-weight:600}
+.copy-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--subtle)}.copy-row:last-child{border-bottom:0}
+.amount{font-size:2rem;font-weight:800;color:var(--navy);letter-spacing:-.02em}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:9px;font-size:.92rem;z-index:50;max-width:calc(100% - 32px)}
+.timeline{list-style:none;padding:0;margin:0}.timeline li{padding:8px 0 8px 16px;border-left:2px solid var(--border);position:relative;font-size:.92rem}.timeline li:before{content:"";position:absolute;left:-5px;top:14px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.msg{white-space:pre-wrap;background:var(--subtle);border-radius:9px;padding:10px 12px;font-size:.92rem}
+main{padding:22px 0 48px}
+footer.site{border-top:1px solid var(--border);padding:22px 0;color:var(--dim);font-size:.88rem}
+footer.site a{color:var(--dim)}
+.marketing h1,.marketing h2{font-family:var(--font-display);font-weight:700;letter-spacing:-.035em}
+.btn{transition:background var(--dur-fast),transform var(--dur-fast) var(--ease-spring)}.btn:active{transform:scale(.96)}
+.stat b,.amount,td.right{font-variant-numeric:tabular-nums}
+.stat b{font-weight:650;letter-spacing:-.02em}
+.card,.stat{box-shadow:none}
+.bar{background:rgba(255,255,255,.88);backdrop-filter:blur(14px)}
+.logo-mark{background:var(--navy)}
+.toast{animation:wl-toast .45s var(--ease-spring) both}
+.waterline-card .tank{margin-top:4px}
+@media (prefers-reduced-motion:reduce){.btn,.toast{transition:none;animation:none}}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:40px;align-items:center}
+@media(max-width:860px){.hero-grid{grid-template-columns:1fr;gap:28px}}
+.hero-demo{background:var(--surface);color:var(--text);border-radius:var(--r-xl);padding:18px;box-shadow:var(--shadow-pop);max-width:420px;width:100%;justify-self:end}
+@media(max-width:860px){.hero-demo{justify-self:start}}
+.hero-demo .hd-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:12px}
+.hero-demo .hd-name{font-weight:600;font-size:.95rem;color:var(--navy)}
+.hero-demo .hd-tag{font:500 .68rem var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint)}
+.hero-demo .hd-rows{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.hero-demo .hd-rows li{display:flex;justify-content:space-between;gap:10px;font-size:.86rem;color:var(--text-dim);opacity:0;transform:translateY(6px);animation:wl-rise .45s var(--ease-out) forwards}
+.hero-demo .hd-rows li b{color:var(--navy);font-variant-numeric:tabular-nums;font-weight:600}
+.hero-demo .hd-rows li .ok{color:var(--green)}
+.hero-demo .hd-rows li:nth-child(1){animation-delay:.5s}.hero-demo .hd-rows li:nth-child(2){animation-delay:.9s}.hero-demo .hd-rows li:nth-child(3){animation-delay:1.3s}
+.hero-demo .hd-foot{margin:12px 0 0;font-size:.74rem;color:var(--text-faint)}
+@media (prefers-reduced-motion:reduce){.hero-demo .hd-rows li{animation:none;opacity:1;transform:none}}
+.hero-demo .tank{height:176px}
+.hero-demo .tank .tank-label{top:10px}
+.hero-demo .tank .tank-value{left:12px;right:auto;top:26px;font-size:1.65rem}
+.btn.disabled{opacity:.5;pointer-events:none}
+.ib{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:760px){.ib{grid-template-columns:1fr}.ib.open .ib-list{display:none}.ib:not(.open) .ib-thread{display:none}}
+.ib-list{padding:0;overflow:hidden}
+.ib-conv{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--subtle);padding:11px 14px;font:inherit;color:inherit;cursor:pointer}
+.ib-conv:hover{background:var(--subtle)}.ib-conv.on{background:var(--accent-soft)}
+.ib-conv b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib-conv .small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib-new{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-left:6px;vertical-align:middle}
+.ib-msgs{display:flex;flex-direction:column;gap:10px;margin:12px 0}
+.ib-b{max-width:85%;border-radius:12px;padding:10px 12px;font-size:.9rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.ib-b.in{align-self:flex-start;background:var(--surface);border:1px solid var(--border);border-top-left-radius:4px}
+.ib-b.out{align-self:flex-end;background:var(--accent-soft);border-top-right-radius:4px}
+.ib-b.note{align-self:center;max-width:90%;background:var(--subtle);border:1px dashed var(--border);font-size:.85rem}
+.ib-b .meta{display:block;font-size:.74rem;color:var(--faint);margin-bottom:4px;white-space:normal}
+.ib-b details{margin-top:6px;font-size:.8rem;color:var(--dim)}
+.letter-head{border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:14px}
+.letter-brand{font-weight:700;font-size:1.15rem;color:var(--accent)}
+.letter-edit textarea{font-family:inherit;line-height:1.5}
+#letter-print{display:none}
+@media print{
+@page{size:A4;margin:20mm}
+body > *:not(#letter-print){display:none !important}
+body{background:#fff !important}
+#letter-print{display:block;color:#000;font:11pt/1.5 Arial,Helvetica,sans-serif}
+#letter-print p{margin:0 0 10pt}
+#letter-print .lp-head{font-size:9pt;color:#555;margin-bottom:24pt}
+#letter-print .lp-brand{font-size:16pt;font-weight:700;color:#0f6b4f}
+#letter-print .lp-sign{margin-top:20pt}
+}
+</style>
+<style>/* /fee-tracker/fee-tracker.css */
+.ft .bar-in{position:relative}
+.ft-status{margin-left:auto;margin-right:8px;font-size:.78rem;color:var(--dim);white-space:nowrap}
+.ft-status.off{color:var(--amber);font-weight:600}
+.ft-get{display:flex;gap:8px;align-items:center;margin-right:10px}
+.ft-get .btn{white-space:nowrap}
+.ft-menu-dl{display:none}
+.ft-local [data-hosted]{display:none!important}
+.ft-small-dlg{width:min(440px,calc(100% - 20px))}
+.ft-small-dlg .hint{margin-top:6px}
+@media(max-width:760px){.ft-get-dl{display:none}.ft-menu-dl{display:block}.ft-get{margin-left:auto;margin-right:8px}}
+@media(max-width:420px){.ft-can-install .logo small{display:none}}
+.skip:focus{position:fixed;left:12px;top:12px;width:auto;height:auto;clip:auto;z-index:99;background:#fff;padding:8px 12px;border-radius:8px}
+.subnav a{cursor:pointer}
+.panel{animation:wl-rise .25s var(--ease-out) both}
+main:focus{outline:0}
+.ft-intro{padding:8px 0 6px}
+.ft-intro h1{font-family:var(--font-display);font-weight:700;letter-spacing:-.035em;font-size:clamp(1.6rem,4.6vw,2.2rem);margin-bottom:8px}
+.ft-intro .lede{color:var(--dim);max-width:62ch;font-size:1.02rem}
+.ft-promises{list-style:none;padding:0;margin:0 0 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.ft-promises li{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;font-size:.92rem;color:var(--dim)}
+.ft-promises b{color:var(--navy)}
+.ft-steps{padding-left:20px}.ft-steps li{margin-bottom:8px}
+.ft-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.ft-head h2{margin:0}
+.ft-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.ft-tools input[type=search]{flex:1 1 220px;width:auto}
+.ft-tools select{width:auto;flex:0 1 auto;min-width:130px}
+.stat b{font-size:1.35rem}
+.stat.red b{color:var(--red)}.stat.green b{color:var(--green)}
+.stat .sub{display:block;font-size:.76rem;color:var(--faint);margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chip{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:6px 12px;font:600 .85rem var(--font);cursor:pointer;color:var(--navy)}
+.chip .pill{margin-left:4px}
+.tank{margin-bottom:16px}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td .sub{display:block;font-size:.78rem;color:var(--faint)}
+td.acts{white-space:nowrap;text-align:right}
+td.acts .btn{margin-left:4px}
+tr.clickable{cursor:pointer}tr.clickable:hover td{background:var(--subtle)}
+tr.broken td{background:#fff8f7}
+.pill + .pill{margin-left:4px}
+.empty{padding:28px 12px;text-align:center;color:var(--dim)}
+.empty .btn{margin-top:10px}
+.ft-total{font-weight:650;border-top:2px solid var(--border)}
+.ft-quiet{margin-top:22px;padding:14px 16px;border:1px dashed var(--border-strong);border-radius:var(--r);background:var(--surface);font-size:.92rem;color:var(--dim)}
+.ft-quiet h3{font-size:.98rem;margin-bottom:4px}
+.ft-quiet .row-btns{margin-top:10px}
+.ft-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 14px}
+.ft-sched td{padding:5px 6px;vertical-align:middle}
+.ft-sched input,.ft-sched select{min-height:38px;padding:6px 9px}
+.ft-sched .chk{text-align:center}
+.ft-sched .chk input{width:18px;height:18px}
+.method{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.method label{display:flex;align-items:center;gap:6px;border:1px solid var(--strong);border-radius:9px;padding:9px 12px;margin:0;font-weight:500;cursor:pointer}
+.method input{margin:0}
+.method label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.kv{margin:0 0 12px}
+.kv dd.big{font-size:1.15rem}
+.breakdown{width:100%;font-size:.9rem;margin-bottom:12px}
+.breakdown td{padding:4px 0;border:0}.breakdown td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.breakdown tr.t td{border-top:1px solid var(--border);font-weight:650;padding-top:6px}
+.ft-sec{border-top:1px solid var(--border);margin-top:16px;padding-top:14px}
+.ft-dlg{border:0;border-radius:var(--r-xl);padding:20px;width:min(620px,calc(100% - 20px));max-height:calc(100% - 30px);box-shadow:var(--shadow-pop);color:var(--text)}
+.ft-dlg::backdrop{background:rgba(11,26,23,.45)}
+.ft-dlg-x{position:sticky;top:0;float:right;margin:-6px -6px 0 8px;z-index:2}
+.ft-dlg h2{padding-right:40px}
+.ft-dlg .row-btns{margin-top:6px}
+.ft-preview{max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:9px;margin:8px 0 12px}
+.ft-preview table{font-size:.82rem}
+.ft-issues{max-height:160px;overflow:auto;font-size:.85rem;margin:6px 0 12px;padding-left:18px}
+@media(max-width:640px){
+.ft-status{display:none}
+table.cards thead{display:none}
+table.cards,table.cards tbody,table.cards tr,table.cards td{display:block;width:100%}
+table.cards tr{border:1px solid var(--border);border-radius:var(--r);background:var(--surface);padding:8px 12px;margin-bottom:10px}
+table.cards td{border:0;padding:3px 0;text-align:left!important;display:flex;justify-content:space-between;gap:12px}
+table.cards td[data-label]::before{content:attr(data-label);color:var(--faint);font-size:.8rem;font-weight:600;flex:none}
+table.cards td.first{font-weight:600;display:block}
+table.cards td.acts{justify-content:flex-start;flex-wrap:wrap;gap:6px;padding-top:8px}
+table.cards td.acts .btn{margin-left:0}
+table.cards tr.ft-total{border-width:2px}
+.ft-tools select{flex:1 1 45%}
+.stats{grid-template-columns:1fr 1fr}
+}
+#print-area{display:none}
+@media print{
+@page{size:A5;margin:12mm}
+body > *:not(#print-area){display:none!important}
+body{background:#fff!important}
+body > #print-area{display:block!important;color:#000;font:10.5pt/1.45 Arial,Helvetica,sans-serif}
+}
+.doc{border:1.5px solid #000;padding:14px 16px;max-width:520px;margin:0 auto}
+.doc .doc-head{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #000;padding-bottom:8px;margin-bottom:10px}
+.doc .doc-school{font-size:14pt;font-weight:700}
+.doc .doc-title{font-size:11pt;font-weight:700;text-transform:uppercase;letter-spacing:.05em;text-align:right}
+.doc table{width:100%;border-collapse:collapse;font-size:10pt;margin-bottom:8px}
+.doc td{padding:3px 0;border:0;vertical-align:top}
+.doc td:first-child{color:#444;width:42%}
+.doc .doc-amount{font-size:16pt;font-weight:700;margin:6px 0}
+.doc .doc-words{font-style:italic;margin-bottom:8px}
+.doc .doc-sign{display:flex;justify-content:space-between;gap:20px;margin-top:26px;font-size:9pt}
+.doc .doc-sign span{border-top:1px solid #000;padding-top:3px;flex:1;text-align:center}
+.doc .doc-foot{font-size:8pt;color:#555;margin-top:10px;text-align:center}
+.doc .doc-cleared{font-size:13pt;font-weight:700;text-align:center;border:2px solid #000;padding:8px;margin:10px 0}
+.doc .doc-code{font-family:ui-monospace,Menlo,monospace;font-size:12pt;letter-spacing:.12em}
+</style>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "School Fee Tracker by Waterline", "url": "https://waterline.ng/fee-tracker/", "applicationCategory": "FinanceApplication", "operatingSystem": "Any (runs in a web browser)", "browserRequirements": "Requires a modern web browser. Works offline after the first visit.", "inLanguage": "en-NG", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "NGN"}, "description": "A free school fee tracker for bursars in Nigeria. Track fees by class, log part-payments, print receipts and exam clearance passes, and send polite WhatsApp reminders. No login, works offline, and records stay on the user's computer.", "featureList": ["Fee schedule by class with optional levies", "Excel and CSV import, including arrears from past terms", "Cash, bank transfer and POS payments with part-payments", "Sibling discounts", "Printable fee receipts and exam clearance passes", "Defaulters list with promise-to-pay dates", "WhatsApp reminders with your bank details", "Backup and restore to a file on your computer"], "provider": {"@type": "Organization", "name": "Waterline", "url": "https://waterline.ng/"}}</script>
+</head>
+<body class="ft">
+<a class="sr skip" href="#app">Skip to the tracker</a>
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="logo" href="#overview"><span class="logo-mark" aria-hidden="true">W</span>Waterline <small>Fee Tracker</small></a>
+    <span class="ft-status" id="ft-status" role="status" aria-live="polite"></span>
+    <button class="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="ft-menu">☰</button>
+    <nav class="menu" id="ft-menu" aria-label="Main">
+      <a href="#help" data-go="help">How it works</a>
+      <a href="https://waterline.ng/collections/schools/">School fee recovery</a>
+    </nav>
+  </div>
+  <nav class="subnav" aria-label="Fee tracker">
+    <div class="wrap" role="tablist">
+      <a href="#overview" data-tab="overview" role="tab">Overview</a>
+      <a href="#students" data-tab="students" role="tab">Students</a>
+      <a href="#payments" data-tab="payments" role="tab">Payments</a>
+      <a href="#defaulters" data-tab="defaulters" role="tab">Defaulters</a>
+      <a href="#setup" data-tab="setup" role="tab">Setup &amp; backup</a>
+    </div>
+  </nav>
+</header>
+
+<main id="app" tabindex="-1">
+  <div class="wrap">
+    <noscript><div class="banner bad">The fee tracker needs JavaScript switched on in your browser.</div></noscript>
+    <div id="ft-banners"></div>
+    <section id="intro" class="ft-intro hidden" aria-labelledby="intro-h">
+      <h1 id="intro-h">Free school fee tracker</h1>
+      <p class="lede">For bursars and school owners in Nigeria. Set your fees by class, record payments, print receipts and exam clearance passes, and send polite WhatsApp reminders.</p>
+      <ul class="ft-promises">
+        <li><b>Free.</b> No login and no subscription.</li>
+        <li><b>Works offline.</b> Once it has opened here, it keeps working without data.</li>
+        <li><b>Private.</b> Your records stay on this computer. Nothing is sent anywhere unless you choose to.</li>
+      </ul>
+    </section>
+    <div id="panel-overview" class="panel" role="tabpanel" hidden></div>
+    <div id="panel-students" class="panel" role="tabpanel" hidden></div>
+    <div id="panel-payments" class="panel" role="tabpanel" hidden></div>
+    <div id="panel-defaulters" class="panel" role="tabpanel" hidden></div>
+    <div id="panel-setup" class="panel" role="tabpanel" hidden></div>
+    <div id="panel-help" class="panel" role="tabpanel" hidden>
+      <div class="card">
+        <h2>How the fee tracker works</h2>
+        <ol class="ft-steps">
+          <li><b>Set up once.</b> Add your school name, bank details, current term and the fee for each class. Add levies such as PTA, uniform or bus, and say which classes they apply to.</li>
+          <li><b>Add students.</b> Type them in, or import your Excel or CSV list. Include any arrears from past terms so nothing is forgotten.</li>
+          <li><b>Record payments.</b> Cash, bank transfer or POS, in as many part-payments as parents make. Print a receipt each time.</li>
+          <li><b>Follow up.</b> The Defaulters tab lists everyone overdue. Record a promise-to-pay date, and send a polite reminder on WhatsApp with your bank details already in it.</li>
+          <li><b>Back up.</b> Download a backup file every week and keep a copy on a flash drive or in your email. If this computer is lost or the browser is cleared, you restore from that file.</li>
+        </ol>
+        <h3>Where is my data kept?</h3>
+        <p>In this browser, on this computer only. Waterline cannot see it. If you use another computer, download a backup here and restore it there. Clearing your browser's site data deletes the records, so keep your backup files.</p>
+        <h3>Using it without internet</h3>
+                <p>This is the offline copy of the tracker: one file that opens in your browser with no internet at all. Keep it in one place, such as your Documents folder, and open it with the same browser each time, because your records are kept by that browser. Download a backup before you move the file or change browser, then restore it there.</p>
+        <h3>Help with parents who will not pay</h3>
+        <p>For long-overdue balances, <a href="https://waterline.ng/collections/schools/">Waterline Collections</a> sends polite WhatsApp reminders in your school's name and lets parents pay straight into your account. There is nothing to pay upfront: the fee is 20% of what is recovered, and only when it is collected. It is entirely optional; the tracker stays free either way.</p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>Free from Waterline. Your fee records stay in this browser on this computer; Waterline does not receive them. · <a href="https://waterline.ng/collections/schools/">School fee recovery</a> · <a href="https://waterline.ng/collections/privacy/">Privacy policy</a> · WhatsApp <a href="https://wa.me/2349113104482" target="_blank" rel="noopener">+234 911 310 4482</a></p>
+    <p class="tiny">Waterline is a service of 3D7 Technologies Limited (RC 6979200), Lagos, Nigeria · <a href="https://waterline.ng/">waterline.ng</a></p>
+  </div>
+</footer>
+
+<dialog id="dlg" class="ft-dlg" aria-labelledby="dlg-title"><form method="dialog" class="ft-dlg-x"><button class="btn ghost sm" aria-label="Close">✕</button></form><div id="dlg-body"></div></dialog>
+<div id="print-area" aria-hidden="true"></div>
+
+<script>/* /fee-tracker/logic.js */
+(function (root, factory) {
+if (typeof module === 'object' && module.exports) module.exports = factory();
+else root.FeeLogic = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+'use strict';
+var BACKUP_APP = 'waterline-fee-tracker';
+var BACKUP_VERSION = 1;
+function uid() {
+if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+function todayISO(now) {
+try {
+return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(now || new Date());
+} catch (e) {
+return (now || new Date()).toISOString().slice(0, 10);
+}
+}
+function isISODate(v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v); }
+var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function formatDate(iso) {
+if (!isISODate(iso)) return '';
+var p = iso.split('-');
+return parseInt(p[2], 10) + ' ' + MONTHS[parseInt(p[1], 10) - 1] + ' ' + p[0];
+}
+function ddmmyyyy(iso) {
+if (!isISODate(iso)) return '';
+var p = iso.split('-');
+return p[2] + '/' + p[1] + '/' + p[0];
+}
+function parseDate(v) {
+if (v == null) return '';
+var s = String(v).trim();
+if (!s) return '';
+if (isISODate(s)) return s;
+var m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+if (m) {
+var d = +m[1], mo = +m[2];
+if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) return m[3] + '-' + pad2(mo) + '-' + pad2(d);
+return '';
+}
+if (/^\d{5}(\.\d+)?$/.test(s)) {
+var dt = new Date(Date.UTC(1899, 11, 30) + Math.floor(+s) * 86400000);
+return dt.toISOString().slice(0, 10);
+}
+return '';
+}
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function parseAmount(v) {
+if (v == null) return null;
+if (typeof v === 'number') return isFinite(v) && v >= 0 ? Math.round(v * 100) : NaN;
+var s = String(v).trim();
+if (!s) return null;
+s = s.replace(/^(ngn|naira|₦|n)\s*/i, '').replace(/[,\s]/g, '');
+if (s === '' || s === '-') return null;
+if (!/^\d+(\.\d{1,2})?$/.test(s)) return NaN;
+return Math.round(parseFloat(s) * 100);
+}
+function formatNaira(kobo, opts) {
+kobo = Math.round(Number(kobo || 0));
+var neg = kobo < 0;
+kobo = Math.abs(kobo);
+var whole = Math.floor(kobo / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+var k = kobo % 100;
+var out = '₦' + whole + (k ? '.' + pad2(k) : '');
+if (opts && opts.always2dp && !k) out += '.00';
+return (neg ? '-' : '') + out;
+}
+function plainAmount(kobo) {
+kobo = Math.round(Number(kobo || 0));
+var whole = Math.floor(kobo / 100), k = kobo % 100;
+return k ? whole + '.' + pad2(k) : String(whole);
+}
+var ONES = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven',
+'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+var TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+function words999(n) {
+var out = [];
+if (n >= 100) { out.push(ONES[Math.floor(n / 100)] + ' hundred'); n %= 100; if (n) out.push('and'); }
+if (n >= 20) out.push(TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : ''));
+else if (n) out.push(ONES[n]);
+return out.join(' ');
+}
+function numberToWords(n) {
+n = Math.floor(n);
+if (n === 0) return 'zero';
+var scales = ['', ' thousand', ' million', ' billion'];
+var parts = [], i = 0, last = n % 1000;
+while (n > 0 && i < scales.length) {
+var chunk = n % 1000;
+if (chunk) parts.unshift(words999(chunk) + scales[i]);
+n = Math.floor(n / 1000); i++;
+}
+if (parts.length > 1 && last > 0 && last < 100) return parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
+return parts.join(', ');
+}
+function amountInWords(kobo) {
+kobo = Math.round(Number(kobo || 0));
+var naira = Math.floor(kobo / 100), k = kobo % 100;
+var s = numberToWords(naira) + ' naira';
+if (k) s += ', ' + numberToWords(k) + ' kobo';
+s += ' only';
+return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function normalisePhone(v) {
+if (v == null) return '';
+var raw = String(v).trim();
+if (!raw) return '';
+var plus = raw.charAt(0) === '+';
+var d = raw.replace(/\D/g, '');
+if (/^234[789]\d{9}$/.test(d)) return d;
+if (/^0[789]\d{9}$/.test(d)) return '234' + d.slice(1);
+if (/^[789]\d{9}$/.test(d)) return '234' + d; // Excel dropped the leading 0
+if (/^2340[789]\d{9}$/.test(d)) return '234' + d.slice(4);
+if (plus && d.length >= 8 && d.length <= 15 && d.slice(0, 3) !== '234') return d; // foreign number
+return '';
+}
+function displayPhone(intl) {
+if (!intl) return '';
+if (/^234\d{10}$/.test(intl)) return '0' + intl.slice(3, 6) + ' ' + intl.slice(6, 9) + ' ' + intl.slice(9);
+return '+' + intl;
+}
+var DEFAULT_CLASSES = ['Creche', 'Nursery 1', 'Nursery 2', 'Primary 1', 'Primary 2', 'Primary 3', 'Primary 4',
+'Primary 5', 'Primary 6', 'JSS 1', 'JSS 2', 'JSS 3', 'SSS 1', 'SSS 2', 'SSS 3'];
+var GROUPS = ['Nursery', 'Primary', 'JSS', 'SSS', 'Other'];
+function classKey(name) {
+var s = String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+s = s.replace(/^(pry|pri|prim|basic)(\d)/, 'primary$2')
+.replace(/^(nur|nurs)(\d)/, 'nursery$2')
+.replace(/^js(\d)/, 'jss$1')
+.replace(/^(ss|sec|senior)(\d)/, 'sss$2')
+.replace(/^(year|yr)(\d)/, 'year$2');
+return s;
+}
+function classGroup(name) {
+var k = classKey(name);
+if (/^(creche|nursery|kg|kindergarten|reception|pre|playgroup|toddler)/.test(k)) return 'Nursery';
+if (/^(primary|grade|year[1-6]$)/.test(k)) return 'Primary';
+if (/^jss/.test(k)) return 'JSS';
+if (/^sss/.test(k)) return 'SSS';
+return 'Other';
+}
+function defaultClasses() {
+return DEFAULT_CLASSES.map(function (n) { return { id: uid(), name: n, fee: 0 }; });
+}
+function findClass(classes, name) {
+var k = classKey(name);
+for (var i = 0; i < classes.length; i++) if (classKey(classes[i].name) === k) return classes[i];
+return null;
+}
+function levyApplies(levy, student) {
+if (levy.group && levy.group !== 'all' && levy.group !== classGroup(student.className)) return false;
+if (levy.optional) return (student.optionalLevyIds || []).indexOf(levy.id) !== -1;
+return true;
+}
+function familyKey(student) {
+var code = String(student.familyCode || '').trim().toLowerCase();
+if (code) return 'code:' + code;
+var p = normalisePhone(student.parentPhone);
+return p ? 'phone:' + p : '';
+}
+function termPayments(payments, termId) {
+return payments.filter(function (p) { return p.termId === termId; });
+}
+function promiseState(promise, payments, balance, today) {
+if (!promise || !isISODate(promise.date)) return '';
+var since = promise.madeOn || '0000-00-00';
+var paidSince = 0;
+payments.forEach(function (p) { if ((p.date || '') >= since) paidSince += p.amount; });
+var target = promise.amount > 0 ? promise.amount : null;
+if (balance <= 0 || (target != null && paidSince >= target)) return 'kept';
+if (today > promise.date) return 'broken';
+if (today === promise.date) return 'due';
+return 'pending';
+}
+function computeAll(state, today) {
+var school = state.school || {};
+var termId = school.termId || '';
+var dueDate = isISODate(school.dueDate) ? school.dueDate : '';
+var classes = state.classes || [];
+var levies = state.levies || [];
+var students = (state.students || []).filter(function (s) { return !s.archived; });
+var sibPct = Math.max(0, Math.min(100, Number(school.siblingDiscountPercent || 0)));
+var pays = termPayments(state.payments || [], termId);
+var byStudent = {};
+pays.forEach(function (p) { (byStudent[p.studentId] = byStudent[p.studentId] || []).push(p); });
+var base = {};
+students.forEach(function (s) {
+var cls = findClass(classes, s.className);
+base[s.id] = { tuition: cls ? Math.round(cls.fee || 0) : 0, knownClass: !!cls };
+});
+var families = {};
+students.forEach(function (s) {
+var k = familyKey(s);
+if (k) (families[k] = families[k] || []).push(s);
+});
+var sibling = {};
+Object.keys(families).forEach(function (k) {
+var kids = families[k];
+if (kids.length < 2 || !sibPct) return;
+kids.slice().sort(function (a, b) {
+return (base[b.id].tuition - base[a.id].tuition) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id));
+}).forEach(function (s, i) {
+if (i > 0) sibling[s.id] = Math.round(base[s.id].tuition * sibPct / 100);
+});
+});
+var rows = {}, totals = { expected: 0, collected: 0, outstanding: 0, defaulters: 0, students: students.length, overpaid: 0,
+counts: { 'Paid': 0, 'Part-paid': 0, 'Unpaid': 0, 'Overdue': 0 } };
+students.forEach(function (s) {
+var tuition = base[s.id].tuition;
+var leviesTotal = 0, levyLines = [];
+levies.forEach(function (l) {
+if (levyApplies(l, s)) { leviesTotal += Math.round(l.amount || 0); levyLines.push({ name: l.name, amount: Math.round(l.amount || 0) }); }
+});
+var sib = sibling[s.id] || 0;
+var disc = Math.max(0, Math.round(s.discount || 0));
+var termFees = Math.max(0, tuition + leviesTotal - sib - disc);
+var arrears = Math.max(0, Math.round(s.arrears || 0));
+var credit = Math.max(0, Math.round(s.credit || 0)); // overpaid last term
+var expected = termFees + arrears - credit;
+var mine = byStudent[s.id] || [];
+var paid = mine.reduce(function (t, p) { return t + p.amount; }, 0);
+var balance = expected - paid;
+var status = balance <= 0 ? 'Paid' : (paid > 0 ? 'Part-paid' : 'Unpaid');
+var overdue = balance > 0 && ((dueDate && today > dueDate) || (arrears > 0 && paid < arrears));
+var pState = balance > 0 || s.promise ? promiseState(s.promise, mine, balance, today) : '';
+rows[s.id] = {
+tuition: tuition, knownClass: base[s.id].knownClass, levies: levyLines, leviesTotal: leviesTotal,
+siblingDiscount: sib, discount: disc, termFees: termFees, arrears: arrears, credit: credit, expected: expected,
+paid: paid, balance: balance, status: status, overdue: overdue, promise: pState, payments: mine
+};
+totals.expected += expected;
+totals.collected += paid;
+totals.outstanding += Math.max(0, balance);
+if (balance < 0) totals.overpaid += -balance;
+totals.counts[status]++;
+if (overdue) { totals.defaulters++; totals.counts.Overdue++; }
+});
+return { rows: rows, totals: totals };
+}
+function classBreakdown(state, computed) {
+var order = (state.classes || []).map(function (c) { return c.name; });
+var groups = {};
+(state.students || []).forEach(function (s) {
+var r = computed.rows[s.id];
+if (!r) return;
+var cls = findClass(state.classes || [], s.className);
+var name = cls ? cls.name : (s.className || 'No class');
+var g = groups[name] || (groups[name] = { name: name, students: 0, expected: 0, collected: 0, outstanding: 0, defaulters: 0 });
+g.students++; g.expected += r.expected; g.collected += r.paid; g.outstanding += Math.max(0, r.balance);
+if (r.overdue) g.defaulters++;
+});
+return Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b) {
+var ia = order.indexOf(a.name), ib = order.indexOf(b.name);
+if (ia === -1) ia = 1e6; if (ib === -1) ib = 1e6;
+return ia - ib || a.name.localeCompare(b.name);
+});
+}
+function startNewTerm(state, newTerm, today) {
+var computed = computeAll(state, today);
+var students = (state.students || []).map(function (s) {
+var r = computed.rows[s.id];
+var copy = Object.assign({}, s);
+if (r) {
+copy.arrears = Math.max(0, r.balance);
+copy.credit = r.balance < 0 ? -r.balance : 0;
+}
+copy.promise = null;
+return copy;
+});
+var school = Object.assign({}, state.school, {
+termId: uid(), termLabel: newTerm.label || '', dueDate: newTerm.dueDate || '',
+previousTerms: (state.school.previousTerms || []).concat([{ id: state.school.termId, label: state.school.termLabel }])
+});
+return { school: school, students: students };
+}
+function firstName(full) {
+var s = String(full || '').trim().split(/\s+/);
+return s[0] || '';
+}
+function reminderText(school, student, row) {
+var bank = school.bank || {};
+var lines = [];
+lines.push('Good day' + (student.parentName ? ' ' + student.parentName.trim() : '') + ',');
+lines.push('');
+lines.push('This is a gentle reminder from ' + (school.name || 'the school') + ' about ' +
+(student.name ? student.name.trim() + "'s" : 'your child\'s') + ' school fees' +
+(school.termLabel ? ' for ' + school.termLabel : '') + '. The balance now is ' + formatNaira(row.balance) + '.');
+if (student.promise && isISODate(student.promise.date) && row.promise !== 'kept') {
+lines.push('');
+lines.push('Thank you for letting us know you planned to pay by ' + formatDate(student.promise.date) + '.');
+}
+if (bank.accountNumber) {
+lines.push('');
+lines.push('You can pay by bank transfer to:');
+if (bank.bankName) lines.push(bank.bankName);
+if (bank.accountName) lines.push(bank.accountName);
+lines.push(bank.accountNumber);
+lines.push('');
+lines.push('Please use ' + (student.name ? student.name.trim() : 'your child\'s name') + ' as the payment reference.');
+}
+lines.push('');
+lines.push('If you have already paid, please send us the receipt so we can update our records. Thank you.');
+lines.push('');
+lines.push((school.bursarName ? school.bursarName + ', ' : '') + (school.name ? school.name + ' ' : '') + 'Bursary');
+return lines.join('\n');
+}
+function waLink(phone, text) {
+var p = normalisePhone(phone);
+if (!p) return '';
+return 'https://wa.me/' + p + '?text=' + encodeURIComponent(text);
+}
+function detectDelimiter(text) {
+var first = text.split(/\r?\n/, 1)[0] || '';
+var best = ',', n = -1;
+[',', ';', '\t'].forEach(function (d) {
+var c = first.split(d).length - 1;
+if (c > n) { n = c; best = d; }
+});
+return best;
+}
+function parseCSV(text) {
+text = String(text || '').replace(/^﻿/, '');
+var delim = detectDelimiter(text);
+var rows = [], row = [], field = '', q = false, i = 0, c;
+for (; i < text.length; i++) {
+c = text.charAt(i);
+if (q) {
+if (c === '"') { if (text.charAt(i + 1) === '"') { field += '"'; i++; } else q = false; }
+else field += c;
+} else if (c === '"' && field === '') q = true;
+else if (c === delim) { row.push(field); field = ''; }
+else if (c === '\n' || c === '\r') {
+if (c === '\r' && text.charAt(i + 1) === '\n') i++;
+row.push(field); rows.push(row); row = []; field = '';
+} else field += c;
+}
+if (field !== '' || row.length) { row.push(field); rows.push(row); }
+return rows.filter(function (r) { return r.some(function (v) { return String(v).trim() !== ''; }); });
+}
+function csvCell(v) {
+if (v == null) return '';
+if (typeof v === 'number') return String(v);
+var s = String(v);
+if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s)) s = "'" + s;
+return /[",\r\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function toCSV(rows) {
+return '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
+}
+function u16(b, o) { return b[o] | (b[o + 1] << 8); }
+function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
+function inflateRaw(bytes) {
+if (typeof DecompressionStream === 'undefined') {
+return Promise.reject(new Error('This browser cannot open Excel files. Save the sheet as CSV and import that instead.'));
+}
+var ds = new DecompressionStream('deflate-raw');
+var stream = new Blob([bytes]).stream().pipeThrough(ds);
+return new Response(stream).arrayBuffer().then(function (ab) { return new Uint8Array(ab); });
+}
+function unzip(buffer) {
+var b = new Uint8Array(buffer);
+var eocd = -1;
+for (var i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) {
+if (u32(b, i) === 0x06054b50) { eocd = i; break; }
+}
+if (eocd < 0) throw new Error('This does not look like an Excel (.xlsx) file.');
+var count = u16(b, eocd + 10), off = u32(b, eocd + 16), entries = {};
+for (var n = 0; n < count; n++) {
+if (u32(b, off) !== 0x02014b50) throw new Error('This Excel file looks damaged.');
+var method = u16(b, off + 10), csize = u32(b, off + 20);
+var nlen = u16(b, off + 28), xlen = u16(b, off + 30), clen = u16(b, off + 32), local = u32(b, off + 42);
+var name = new TextDecoder().decode(b.subarray(off + 46, off + 46 + nlen));
+var dataStart = local + 30 + u16(b, local + 26) + u16(b, local + 28);
+entries[name] = { method: method, data: b.subarray(dataStart, dataStart + csize) };
+off += 46 + nlen + xlen + clen;
+}
+return {
+names: Object.keys(entries),
+read: function (name) {
+var e = entries[name];
+if (!e) return Promise.resolve(null);
+var p = e.method === 0 ? Promise.resolve(e.data) : e.method === 8 ? inflateRaw(e.data) :
+Promise.reject(new Error('This Excel file uses compression we cannot read. Save it as CSV instead.'));
+return p.then(function (bytes) { return new TextDecoder().decode(bytes); });
+}
+};
+}
+function xmlUnescape(s) {
+return s.replace(/&(lt|gt|quot|apos|amp|#(\d+)|#x([0-9a-fA-F]+));/g, function (m, n, d, h) {
+if (d) return String.fromCodePoint(+d);
+if (h) return String.fromCodePoint(parseInt(h, 16));
+return { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }[n];
+});
+}
+function textOf(xml) {
+var out = '', re = /<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g, m;
+while ((m = re.exec(xml))) out += xmlUnescape(m[1]);
+return out;
+}
+function colIndex(ref) {
+var letters = ref.replace(/\d+$/, ''), n = 0;
+for (var i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
+return n - 1;
+}
+function attr(tag, name) {
+var m = tag.match(new RegExp('\\s' + name + '="([^"]*)"'));
+return m ? xmlUnescape(m[1]) : null;
+}
+function readXlsx(buffer) {
+var zip;
+try { zip = unzip(buffer); } catch (e) { return Promise.reject(e); }
+var sheetPath = 'xl/worksheets/sheet1.xml';
+return Promise.all([zip.read('xl/workbook.xml'), zip.read('xl/_rels/workbook.xml.rels'), zip.read('xl/sharedStrings.xml')])
+.then(function (r) {
+var wb = r[0], rels = r[1], shared = r[2];
+if (wb && rels) {
+var sheet = wb.match(/<(?:\w+:)?sheet\b[^>]*>/);
+var rid = sheet && (attr(sheet[0], 'r:id') || attr(sheet[0], 'id'));
+if (rid) {
+var relRe = /<Relationship\b[^>]*>/g, m;
+while ((m = relRe.exec(rels))) {
+if (attr(m[0], 'Id') === rid) {
+var t = attr(m[0], 'Target');
+sheetPath = t.charAt(0) === '/' ? t.slice(1) : 'xl/' + t.replace(/^\.\//, '');
+}
+}
+}
+}
+var strings = [];
+if (shared) {
+var siRe = /<(?:\w+:)?si>([\s\S]*?)<\/(?:\w+:)?si>/g, sm;
+while ((sm = siRe.exec(shared))) strings.push(textOf(sm[1]));
+}
+return zip.read(sheetPath).then(function (xml) {
+if (!xml) throw new Error('We could not find a sheet in this Excel file.');
+var rows = [], rowRe = /<(?:\w+:)?row\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g, rm;
+while ((rm = rowRe.exec(xml))) {
+var row = [], body = rm[1] || '';
+var cRe = /<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g, cm, next = 0;
+while ((cm = cRe.exec(body))) {
+var tag = '<c' + cm[1] + '>', inner = cm[2] || '';
+var ref = attr(tag, 'r'), type = attr(tag, 't');
+var idx = ref ? colIndex(ref) : next;
+next = idx + 1;
+var vm = inner.match(/<(?:\w+:)?v>([\s\S]*?)<\/(?:\w+:)?v>/);
+var v = vm ? xmlUnescape(vm[1]) : '';
+if (type === 's') v = strings[+v] || '';
+else if (type === 'inlineStr') v = textOf(inner);
+else if (type === 'b') v = v === '1' ? 'TRUE' : 'FALSE';
+while (row.length < idx) row.push('');
+row[idx] = v;
+}
+rows.push(row);
+}
+return rows.filter(function (r) { return r.some(function (v) { return String(v).trim() !== ''; }); });
+});
+});
+}
+var IMPORT_FIELDS = {
+name: ['student name', 'student', 'name', 'pupil', 'pupil name', 'full name', 'child name', 'learner', 'students name', 'name of student'],
+admissionNo: ['admission no', 'admission number', 'adm no', 'admission', 'reg no', 'registration number', 'student id', 'admission_number'],
+className: ['class', 'class name', 'grade', 'form', 'level', 'current class'],
+parentName: ['parent name', 'parent', 'guardian', 'parent guardian', 'parent or guardian', 'guardian name', 'parents name', 'parent guardian name'],
+parentPhone: ['parent phone', 'phone', 'phone number', 'parent phone number', 'mobile', 'whatsapp', 'whatsapp number', 'guardian phone', 'telephone', 'gsm', 'parents phone'],
+parentEmail: ['parent email', 'email', 'email address', 'guardian email'],
+familyCode: ['family', 'family code', 'family id', 'sibling group'],
+arrears: ['arrears', 'arrears brought forward', 'brought forward', 'carried over', 'previous balance', 'old balance', 'balance b f', 'b f', 'outstanding from last term', 'arrears from last term'],
+discount: ['discount', 'scholarship', 'discount amount'],
+paid: ['amount paid', 'paid', 'paid this term', 'paid so far']
+};
+var TEMPLATE_HEADERS = ['Student name', 'Admission no', 'Class', 'Parent name', 'Parent phone', 'Parent email',
+'Family code', 'Arrears brought forward', 'Discount', 'Amount paid this term'];
+function headerKey(h) { return String(h || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+var HEADER_WORDS = {
+arrears: /\b(arrears|brought forward|carried (over|forward)|b f)\b/,
+parentPhone: /\b(phone|whatsapp|mobile|gsm|tel)\b/,
+parentEmail: /\bemail\b/,
+paid: /\bpaid\b/,
+discount: /\b(discount|scholarship)\b/,
+admissionNo: /\b(admission|adm|reg)\b/
+};
+function mapHeaders(header) {
+var map = {}, used = {};
+header.forEach(function (h, i) {
+var k = headerKey(h);
+Object.keys(IMPORT_FIELDS).forEach(function (f) {
+if (map[f] == null && !used[i] && IMPORT_FIELDS[f].indexOf(k) !== -1) { map[f] = i; used[i] = true; }
+});
+});
+header.forEach(function (h, i) {
+if (used[i]) return;
+var k = headerKey(h);
+Object.keys(HEADER_WORDS).forEach(function (f) {
+if (map[f] == null && !used[i] && HEADER_WORDS[f].test(k)) { map[f] = i; used[i] = true; }
+});
+});
+return map;
+}
+function importRows(rows, ctx) {
+ctx = ctx || {};
+var classes = ctx.classes || [], existing = ctx.students || [], today = ctx.today || todayISO();
+var out = { students: [], payments: [], errors: [], warnings: [], newClasses: [], total: 0 };
+if (!rows || rows.length < 2) { out.errors.push({ row: 0, message: 'The file has no rows under the header.' }); return out; }
+var map = mapHeaders(rows[0]);
+if (map.name == null) { out.errors.push({ row: 1, message: 'We could not find a "Student name" column.' }); return out; }
+if (map.className == null) { out.errors.push({ row: 1, message: 'We could not find a "Class" column.' }); return out; }
+var seenAdm = {};
+existing.forEach(function (s) { if (s.admissionNo) seenAdm[String(s.admissionNo).trim().toLowerCase()] = 'existing'; });
+var newClassKeys = {};
+function get(r, f) { return map[f] == null ? '' : String(r[map[f]] == null ? '' : r[map[f]]).trim(); }
+for (var i = 1; i < rows.length; i++) {
+var r = rows[i], line = i + 1;
+if (!r.some(function (v) { return String(v).trim() !== ''; })) continue;
+out.total++;
+var name = get(r, 'name').replace(/\s+/g, ' ');
+var cls = get(r, 'className');
+if (!name) { out.errors.push({ row: line, message: 'Student name is empty.' }); continue; }
+if (!cls) { out.errors.push({ row: line, message: name + ': class is empty.' }); continue; }
+var adm = get(r, 'admissionNo');
+if (adm) {
+var ak = adm.toLowerCase();
+if (seenAdm[ak]) {
+out.errors.push({ row: line, message: name + ': admission no ' + adm + (seenAdm[ak] === 'existing' ? ' is already in your list.' : ' appears twice in this file.') });
+continue;
+}
+seenAdm[ak] = 'file';
+}
+var arrears = parseAmount(get(r, 'arrears'));
+var discount = parseAmount(get(r, 'discount'));
+var paid = parseAmount(get(r, 'paid'));
+if (isNaN(arrears) || isNaN(discount) || isNaN(paid)) {
+out.errors.push({ row: line, message: name + ': an amount is not a number we can read.' });
+continue;
+}
+var known = findClass(classes, cls);
+if (!known) {
+var ck = classKey(cls);
+if (!newClassKeys[ck]) { newClassKeys[ck] = true; out.newClasses.push(cls); }
+}
+var rawPhone = get(r, 'parentPhone');
+var phone = normalisePhone(rawPhone);
+if (!rawPhone) out.warnings.push({ row: line, message: name + ': no parent phone, so WhatsApp reminders will not work.' });
+else if (!phone) out.warnings.push({ row: line, message: name + ': phone "' + rawPhone + '" does not look like a Nigerian mobile number.' });
+var id = uid();
+out.students.push({
+id: id, name: name, admissionNo: adm, className: known ? known.name : cls,
+parentName: get(r, 'parentName'), parentPhone: phone || rawPhone, parentEmail: get(r, 'parentEmail'),
+familyCode: get(r, 'familyCode'), arrears: arrears || 0, discount: discount || 0, credit: 0,
+optionalLevyIds: [], promise: null, notes: '', createdAt: new Date().toISOString()
+});
+if (paid) out.payments.push({ id: uid(), studentId: id, amount: paid, date: today, method: 'other', note: 'Paid before using the tracker (imported)' });
+}
+return out;
+}
+function studentsCSV(state, computed) {
+var rows = [TEMPLATE_HEADERS.concat(['Term fees', 'Expected', 'Paid this term', 'Balance', 'Status', 'Overdue', 'Promise date'])];
+(state.students || []).filter(function (s) { return !s.archived; }).forEach(function (s) {
+var r = computed.rows[s.id];
+rows.push([s.name, s.admissionNo || '', s.className, s.parentName || '', displayPhone(normalisePhone(s.parentPhone)) || s.parentPhone || '',
+s.parentEmail || '', s.familyCode || '', plainAmount(s.arrears), plainAmount(s.discount), '',
+plainAmount(r.termFees), plainAmount(r.expected), plainAmount(r.paid), plainAmount(r.balance), r.status, r.overdue ? 'Yes' : 'No',
+s.promise && s.promise.date ? s.promise.date : '']);
+});
+return toCSV(rows);
+}
+var METHOD_LABEL = { cash: 'Cash', transfer: 'Bank transfer', pos: 'POS', other: 'Other' };
+function paymentsCSV(state) {
+var byId = {};
+(state.students || []).forEach(function (s) { byId[s.id] = s; });
+var terms = {};
+((state.school && state.school.previousTerms) || []).forEach(function (t) { terms[t.id] = t.label; });
+if (state.school) terms[state.school.termId] = state.school.termLabel;
+var rows = [['Date', 'Receipt no', 'Student name', 'Admission no', 'Class', 'Amount', 'Method', 'Reference', 'Sender name', 'Term', 'Note']];
+(state.payments || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (p) {
+var s = byId[p.studentId] || {};
+rows.push([p.date, p.receiptNo || '', s.name || '(deleted student)', s.admissionNo || '', s.className || '', plainAmount(p.amount),
+METHOD_LABEL[p.method] || p.method, p.reference || '', p.senderName || '', terms[p.termId] || '', p.note || '']);
+});
+return toCSV(rows);
+}
+var HANDOFF_HEADERS = ['debtor_name', 'phone', 'email', 'description', 'admission_number', 'dependant_first_name', 'amount_owed', 'due_date'];
+function handoffRows(state, computed, ids) {
+var school = state.school || {};
+var desc = ('School fees' + (school.termLabel ? ' – ' + school.termLabel : '')).slice(0, 300);
+var rows = [HANDOFF_HEADERS], skipped = [], total = 0, count = 0;
+(state.students || []).forEach(function (s) {
+if (ids.indexOf(s.id) === -1) return;
+var r = computed.rows[s.id];
+if (!r || r.balance <= 0) { skipped.push({ student: s, reason: 'nothing owed' }); return; }
+var phone = normalisePhone(s.parentPhone);
+if (!phone) { skipped.push({ student: s, reason: 'no usable parent phone' }); return; }
+if (phone.slice(0, 3) !== '234') { skipped.push({ student: s, reason: 'not a Nigerian mobile number' }); return; }
+if (!s.parentName) { skipped.push({ student: s, reason: 'no parent name' }); return; }
+var desc2 = r.arrears > 0 && r.termFees > 0 ? desc + ' (includes ' + formatNaira(r.arrears) + ' from earlier terms)' : desc;
+var email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s.parentEmail || '').trim()) ? String(s.parentEmail).trim() : '';
+rows.push([s.parentName.trim().slice(0, 160), '+' + phone, email, desc2.slice(0, 300), (s.admissionNo || '').slice(0, 60),
+firstName(s.name).slice(0, 40), plainAmount(r.balance), ddmmyyyy(school.dueDate)]);
+total += r.balance; count++;
+});
+return { rows: rows, skipped: skipped, total: total, count: count };
+}
+function handoffMessage(school, count, total) {
+return 'Hello Waterline Collections, I use the free School Fee Tracker at ' + (school.name || 'our school') + '. ' +
+'We have ' + count + ' overdue ' + (count === 1 ? 'account' : 'accounts') + ' totalling ' + formatNaira(total) +
+' and would like help recovering them. I have the upload file ready.';
+}
+function makeBackup(state, now) {
+return {
+app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: (now || new Date()).toISOString(),
+school: state.school || {}, classes: state.classes || [], levies: state.levies || [],
+students: state.students || [], payments: state.payments || []
+};
+}
+function validateBackup(obj) {
+if (!obj || typeof obj !== 'object') return { ok: false, error: 'This file is not a fee tracker backup.' };
+if (obj.app !== BACKUP_APP) return { ok: false, error: 'This file is not a Waterline fee tracker backup.' };
+if (typeof obj.version !== 'number' || obj.version > BACKUP_VERSION) return { ok: false, error: 'This backup was made by a newer version. Reload the page and try again.' };
+var lists = ['classes', 'levies', 'students', 'payments'];
+for (var i = 0; i < lists.length; i++) {
+if (!Array.isArray(obj[lists[i]])) return { ok: false, error: 'The backup is missing its ' + lists[i] + ' list.' };
+}
+var ids = {};
+for (var j = 0; j < obj.students.length; j++) {
+var s = obj.students[j];
+if (!s || typeof s.id !== 'string' || typeof s.name !== 'string') return { ok: false, error: 'A student in the backup has no id or name.' };
+ids[s.id] = true;
+}
+for (var k = 0; k < obj.payments.length; k++) {
+var p = obj.payments[k];
+if (!p || typeof p.id !== 'string' || !Number.isInteger(p.amount) || p.amount <= 0) return { ok: false, error: 'A payment in the backup has a bad amount.' };
+}
+return {
+ok: true,
+data: { school: obj.school || {}, classes: obj.classes, levies: obj.levies, students: obj.students, payments: obj.payments },
+summary: { students: obj.students.length, payments: obj.payments.length, exportedAt: obj.exportedAt || '' }
+};
+}
+function receiptNo(prefix, n) {
+return (prefix || 'RCT') + '-' + String(n).padStart(5, '0');
+}
+function clearanceCode(studentId, termId) {
+var h = 0x811c9dc5, s = String(studentId) + '|' + String(termId);
+for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = '';
+for (var j = 0; j < 6; j++) { out += alphabet[h % 32]; h = Math.floor(h / 32); }
+return out;
+}
+return {
+uid: uid, todayISO: todayISO, isISODate: isISODate, formatDate: formatDate, ddmmyyyy: ddmmyyyy, parseDate: parseDate,
+parseAmount: parseAmount, formatNaira: formatNaira, plainAmount: plainAmount, amountInWords: amountInWords, numberToWords: numberToWords,
+normalisePhone: normalisePhone, displayPhone: displayPhone,
+DEFAULT_CLASSES: DEFAULT_CLASSES, GROUPS: GROUPS, classKey: classKey, classGroup: classGroup, defaultClasses: defaultClasses,
+findClass: findClass, levyApplies: levyApplies, familyKey: familyKey,
+computeAll: computeAll, classBreakdown: classBreakdown, promiseState: promiseState, startNewTerm: startNewTerm,
+firstName: firstName, reminderText: reminderText, waLink: waLink,
+parseCSV: parseCSV, toCSV: toCSV, csvCell: csvCell, readXlsx: readXlsx, unzip: unzip,
+IMPORT_FIELDS: IMPORT_FIELDS, TEMPLATE_HEADERS: TEMPLATE_HEADERS, mapHeaders: mapHeaders, importRows: importRows,
+studentsCSV: studentsCSV, paymentsCSV: paymentsCSV, METHOD_LABEL: METHOD_LABEL,
+HANDOFF_HEADERS: HANDOFF_HEADERS, handoffRows: handoffRows, handoffMessage: handoffMessage,
+BACKUP_APP: BACKUP_APP, BACKUP_VERSION: BACKUP_VERSION, makeBackup: makeBackup, validateBackup: validateBackup,
+receiptNo: receiptNo, clearanceCode: clearanceCode
+};
+});
+</script>
+<script>/* /fee-tracker/db.js */
+(function () {
+'use strict';
+var NAME = 'waterline-fee-tracker', VERSION = 1;
+var LOCAL_KEY = 'waterline-fee-tracker-v1';
+var OPEN_TIMEOUT_MS = 4000;
+var dbp = null;
+var mode = 'indexeddb'; // 'indexeddb' | 'localstorage' | 'memory'
+var mem = { kv: {}, students: {}, payments: {} };
+function localStorageWorks() {
+try {
+var s = window.localStorage, k = LOCAL_KEY + '-check';
+s.setItem(k, '1'); s.removeItem(k);
+return true;
+} catch (e) { return false; }
+}
+function readLocal() {
+try {
+var raw = window.localStorage.getItem(LOCAL_KEY);
+var d = raw ? JSON.parse(raw) : null;
+if (d && typeof d === 'object') return { kv: d.kv || {}, students: d.students || {}, payments: d.payments || {} };
+} catch (e) { /* unreadable: start empty rather than fail */ }
+return { kv: {}, students: {}, payments: {} };
+}
+function writeLocal() {
+if (mode !== 'localstorage') return Promise.resolve();
+try {
+window.localStorage.setItem(LOCAL_KEY, JSON.stringify(mem));
+return Promise.resolve();
+} catch (e) {
+return Promise.reject(new Error('This browser has no room left to save the records. Download a backup now.'));
+}
+}
+function fallBack() {
+mode = localStorageWorks() ? 'localstorage' : 'memory';
+if (mode === 'localstorage') mem = readLocal();
+}
+function open() {
+if (dbp) return dbp;
+dbp = new Promise(function (resolve, reject) {
+var req;
+try {
+if (!('indexedDB' in window) || !window.indexedDB) throw new Error('no indexedDB');
+req = window.indexedDB.open(NAME, VERSION);
+} catch (e) { reject(e); return; }
+var timer = setTimeout(function () { reject(new Error('IndexedDB did not open')); }, OPEN_TIMEOUT_MS);
+req.onupgradeneeded = function () {
+var db = req.result;
+if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+if (!db.objectStoreNames.contains('students')) db.createObjectStore('students', { keyPath: 'id' });
+if (!db.objectStoreNames.contains('payments')) db.createObjectStore('payments', { keyPath: 'id' }).createIndex('studentId', 'studentId');
+};
+req.onsuccess = function () { clearTimeout(timer); resolve(req.result); };
+req.onerror = function () { clearTimeout(timer); reject(req.error); };
+req.onblocked = function () { clearTimeout(timer); reject(new Error('Close other tabs with the fee tracker open, then reload.')); };
+}).catch(function (e) { fallBack(); throw e; });
+return dbp;
+}
+function done(tx) {
+return new Promise(function (resolve, reject) {
+tx.oncomplete = function () { resolve(); };
+tx.onerror = tx.onabort = function () { reject(tx.error || new Error('Could not save on this computer.')); };
+});
+}
+function reqP(r) {
+return new Promise(function (resolve, reject) { r.onsuccess = function () { resolve(r.result); }; r.onerror = function () { reject(r.error); }; });
+}
+function values(o) { return Object.keys(o).map(function (k) { return clone(o[k]); }); }
+function loadAll() {
+return open().then(function (db) {
+var tx = db.transaction(['kv', 'students', 'payments'], 'readonly');
+var kvStore = tx.objectStore('kv');
+return Promise.all([
+reqP(kvStore.getAllKeys()), reqP(kvStore.getAll()),
+reqP(tx.objectStore('students').getAll()), reqP(tx.objectStore('payments').getAll())
+]).then(function (r) {
+var kv = {};
+r[0].forEach(function (k, i) { kv[k] = r[1][i]; });
+return { kv: kv, students: r[2], payments: r[3] };
+});
+}, function () {
+var kv = {};
+Object.keys(mem.kv).forEach(function (k) { kv[k] = clone(mem.kv[k]); });
+return { kv: kv, students: values(mem.students), payments: values(mem.payments) };
+});
+}
+function clone(v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); }
+function write(ops) {
+if (mode !== 'indexeddb') {
+ops.forEach(function (o) {
+if (o.del !== undefined) delete mem[o.store][o.del];
+else mem[o.store][o.store === 'kv' ? o.key : o.put.id] = clone(o.put);
+});
+return writeLocal();
+}
+return open().then(function (db) {
+var stores = {};
+ops.forEach(function (o) { stores[o.store] = true; });
+var tx = db.transaction(Object.keys(stores), 'readwrite');
+ops.forEach(function (o) {
+var st = tx.objectStore(o.store);
+if (o.del !== undefined) st.delete(o.del);
+else if (o.store === 'kv') st.put(clone(o.put), o.key);
+else st.put(clone(o.put));
+});
+return done(tx);
+});
+}
+function replaceAll(data) {
+if (mode !== 'indexeddb') {
+mem = { kv: {}, students: {}, payments: {} };
+Object.keys(data.kv || {}).forEach(function (k) { mem.kv[k] = clone(data.kv[k]); });
+(data.students || []).forEach(function (s) { mem.students[s.id] = clone(s); });
+(data.payments || []).forEach(function (p) { mem.payments[p.id] = clone(p); });
+return writeLocal();
+}
+return open().then(function (db) {
+var tx = db.transaction(['kv', 'students', 'payments'], 'readwrite');
+var kv = tx.objectStore('kv'), st = tx.objectStore('students'), pay = tx.objectStore('payments');
+kv.clear(); st.clear(); pay.clear();
+Object.keys(data.kv || {}).forEach(function (k) { kv.put(clone(data.kv[k]), k); });
+(data.students || []).forEach(function (s) { st.put(clone(s)); });
+(data.payments || []).forEach(function (p) { pay.put(clone(p)); });
+return done(tx);
+});
+}
+function persist() {
+if (navigator.storage && navigator.storage.persist) {
+return navigator.storage.persisted().then(function (p) { return p || navigator.storage.persist(); }).catch(function () { return false; });
+}
+return Promise.resolve(false);
+}
+window.FeeDB = {
+loadAll: loadAll, write: write, replaceAll: replaceAll, persist: persist,
+isMemoryOnly: function () { return mode === 'memory'; },
+mode: function () { return mode; }
+};
+})();
+</script>
+<script>/* /fee-tracker/app.js */
+(function () {
+'use strict';
+var L = window.FeeLogic, DB = window.FeeDB;
+var WATERLINE_WA = '2349113104482';
+var LOCAL = location.protocol === 'file:';            // the downloaded offline copy
+var SITE = LOCAL ? 'https://waterline.ng' : '';         // links to the website (plain links, never fetched)
+var OFFLINE_FILE = 'Waterline-School-Fee-Tracker.html';
+var STARTER_PACK = 'Waterline-School-Fee-Tracker-Starter-Pack.zip';
+var CAN_SAVE_FILE = typeof window.showSaveFilePicker === 'function' && typeof window.showOpenFilePicker === 'function';
+var fileHandle = null, fileSaveTimer = null;
+if (LOCAL) document.documentElement.classList.add('ft-local');
+var S = { school: {}, classes: [], levies: [], students: [], payments: [], meta: {} };
+var C = { rows: {}, totals: { counts: {} } };
+var today = L.todayISO();
+var tab = 'overview';
+var F = { cls: '', status: '', q: '', payQ: '', payMethod: '', payTerm: '', defCls: '', defQ: '', defSort: 'balance' };
+var ticked = {};
+var bc = null;
+try { if ('BroadcastChannel' in window) bc = new BroadcastChannel('wl-fee-tracker'); } catch (e) { bc = null; }
+function $(sel, root) { return (root || document).querySelector(sel); }
+function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+function esc(v) {
+return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+});
+}
+var N = L.formatNaira;
+function money(kobo) { return kobo ? L.plainAmount(kobo) : ''; }
+var toastTimer;
+function toast(msg) {
+var el = $('#ft-toast');
+if (!el) { el = document.createElement('div'); el.id = 'ft-toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+el.textContent = msg; el.classList.remove('hidden');
+clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.add('hidden'); }, 3500);
+}
+function fail(e) { console.error(e); toast('Could not save on this computer. ' + ((e && e.message) || '')); }
+function byName(a, b) { return String(a.name || '').localeCompare(String(b.name || '')); }
+function student(id) { for (var i = 0; i < S.students.length; i++) if (S.students[i].id === id) return S.students[i]; return null; }
+function payment(id) { for (var i = 0; i < S.payments.length; i++) if (S.payments[i].id === id) return S.payments[i]; return null; }
+function active() { return S.students.filter(function (s) { return !s.archived; }); }
+function slug(s) { return String(s || 'school').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'school'; }
+function download(name, text, type) {
+var blob = new Blob([text], { type: type || 'text/csv;charset=utf-8' });
+var a = document.createElement('a');
+a.href = URL.createObjectURL(blob); a.download = name;
+document.body.appendChild(a); a.click();
+setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+function pill(text, cls) { return '<span class="pill ' + (cls || '') + '">' + esc(text) + '</span>'; }
+var STATUS_CLS = { 'Paid': 'green', 'Part-paid': 'blue', 'Unpaid': 'amber' };
+var PROMISE_PILL = { broken: ['Promise broken', 'red'], due: ['Promise due today', 'amber'], pending: ['Promised', 'blue'], kept: ['Promise kept', 'green'] };
+function statusPills(r) {
+var out = pill(r.status, STATUS_CLS[r.status]);
+if (r.overdue) out += pill('Overdue', 'red');
+return out;
+}
+function promisePill(r, s) {
+var p = PROMISE_PILL[r.promise];
+if (!p) return '';
+return pill(p[0] + (s.promise && r.promise !== 'kept' ? ' · ' + L.formatDate(s.promise.date) : ''), p[1]);
+}
+function classOptions(selected, withAll) {
+var names = S.classes.map(function (c) { return c.name; });
+active().forEach(function (s) { if (s.className && !L.findClass(S.classes, s.className) && names.indexOf(s.className) === -1) names.push(s.className); });
+return (withAll ? '<option value="">All classes</option>' : '') + names.map(function (n) {
+return '<option' + (n === selected ? ' selected' : '') + '>' + esc(n) + '</option>';
+}).join('');
+}
+function inClass(s, cls) {
+if (!cls) return true;
+return L.classKey(s.className) === L.classKey(cls);
+}
+function matches(s, q) {
+if (!q) return true;
+q = q.toLowerCase();
+return [s.name, s.admissionNo, s.parentName, s.parentPhone, s.className].some(function (v) { return String(v || '').toLowerCase().indexOf(q) !== -1; });
+}
+function sumRows(list) {
+var t = { expected: 0, collected: 0, outstanding: 0, defaulters: 0, defaultersOwe: 0, students: list.length, counts: { 'Paid': 0, 'Part-paid': 0, 'Unpaid': 0, 'Overdue': 0 } };
+list.forEach(function (s) {
+var r = C.rows[s.id]; if (!r) return;
+t.expected += r.expected; t.collected += r.paid; t.outstanding += Math.max(0, r.balance);
+t.counts[r.status]++;
+if (r.overdue) { t.defaulters++; t.defaultersOwe += r.balance; t.counts.Overdue++; }
+});
+return t;
+}
+function recompute() { today = L.todayISO(); C = L.computeAll(S, today); }
+function changed() { recompute(); render(); if (bc) bc.postMessage('changed'); queueFileSave(); }
+function saveKV(keys) {
+return DB.write(keys.map(function (k) { return { store: 'kv', key: k, put: S[k] }; }));
+}
+function saveStudents(list) { return DB.write(list.map(function (s) { return { store: 'students', put: s }; })); }
+function load() {
+return DB.loadAll().then(function (d) {
+S.school = d.kv.school || null;
+S.classes = d.kv.classes || null;
+S.levies = d.kv.levies || [];
+S.meta = d.kv.meta || {};
+S.students = d.students || [];
+S.payments = d.payments || [];
+var first = false;
+if (!S.school) { first = true; S.school = { termId: L.uid(), termLabel: '', dueDate: '', siblingDiscountPercent: 0, receiptPrefix: 'RCT', nextReceipt: 1, bank: {} }; }
+if (!S.classes) { first = true; S.classes = L.defaultClasses(); }
+S.school.bank = S.school.bank || {};
+recompute();
+if (first) return saveKV(['school', 'classes', 'levies']).catch(function () {});
+});
+}
+function renderStatus() {
+var el = $('#ft-status');
+if (!el) return;
+if (DB.isMemoryOnly()) { el.textContent = 'Not saving: private window'; el.className = 'ft-status off'; return; }
+el.textContent = navigator.onLine ? 'Saved on this computer' : 'Offline · still saving on this computer';
+el.className = 'ft-status' + (navigator.onLine ? '' : ' off');
+}
+function renderBanners() {
+var out = [];
+if (DB.isMemoryOnly()) out.push('<div class="banner bad">This browser is not letting the tracker save (often a private or incognito window). Anything you enter will be lost when you close the tab. Open the page in a normal window.</div>');
+var n = active().length;
+if (n && tab !== 'help') {
+var last = S.meta.lastBackupAt;
+var days = last ? Math.floor((Date.now() - new Date(last).getTime()) / 86400000) : null;
+if (days == null || days >= 7) {
+out.push('<div class="banner warn">' + (days == null ? 'You have not downloaded a backup yet.' : 'Your last backup was ' + days + ' days ago.') +
+' Your records live only in this browser. <button class="btn sm ghost" data-act="backup">Download backup</button></div>');
+}
+var noFee = S.classes.filter(function (c) { return !c.fee && active().some(function (s) { return inClass(s, c.name); }); }).map(function (c) { return c.name; });
+var unknown = [];
+active().forEach(function (s) { if (!L.findClass(S.classes, s.className) && unknown.indexOf(s.className) === -1) unknown.push(s.className); });
+if (noFee.length || unknown.length) {
+out.push('<div class="banner info">' + (noFee.length ? 'No fee set yet for ' + esc(noFee.join(', ')) + '. ' : '') +
+(unknown.length ? 'Not in your fee schedule: ' + esc(unknown.join(', ')) + '. ' : '') +
+'<a href="#setup">Set fees in Setup</a></div>');
+}
+}
+$('#ft-banners').innerHTML = out.join('');
+}
+var TABS = ['overview', 'students', 'payments', 'defaulters', 'setup', 'help'];
+function setTab(t, focus) {
+if (TABS.indexOf(t) === -1) t = 'overview';
+tab = t;
+$$('.subnav a').forEach(function (a) {
+var on = a.dataset.tab === t;
+a.classList.toggle('on', on); a.setAttribute('aria-selected', on ? 'true' : 'false');
+if (on && a.parentNode.scrollWidth > a.parentNode.clientWidth) a.parentNode.scrollLeft = a.offsetLeft - 16;
+});
+TABS.forEach(function (k) { $('#panel-' + k).hidden = k !== t; });
+$('.menu').classList.remove('open');
+render();
+if (focus) window.scrollTo(0, 0);
+}
+function go(t) { if (location.hash === '#' + t) setTab(t, true); else location.hash = t; }
+function render() {
+renderStatus(); renderBanners();
+var setupDone = !!S.school.name;
+$('#intro').classList.toggle('hidden', !(tab === 'help' || !setupDone || !active().length));
+if (tab === 'overview') renderOverview();
+else if (tab === 'students') renderStudents();
+else if (tab === 'payments') renderPayments();
+else if (tab === 'defaulters') renderDefaulters();
+else if (tab === 'setup') renderSetup();
+}
+function renderOverview() {
+var el = $('#panel-overview');
+if (!S.school.name || !active().length) {
+el.innerHTML = '<div class="card"><h2>Get started in three steps</h2><ol class="ft-steps">' +
+'<li' + (S.school.name ? ' class="muted"' : '') + '><b>Add your school details</b>, bank account and this term&#39;s fees by class. <a href="#setup">Open Setup</a></li>' +
+'<li><b>Add your students</b>, by typing them in or importing your Excel or CSV list. Include arrears from past terms.</li>' +
+'<li><b>Record payments</b> as they come in, and print receipts.</li></ol>' +
+'<div class="row-btns"><a class="btn" href="#setup">' + (S.school.name ? 'Check your fees' : 'Set up your school') + '</a>' +
+'<button class="btn ghost" data-act="add-student">Add a student</button><button class="btn ghost" data-act="import">Import from Excel or CSV</button>' +
+'<button class="btn ghost" data-act="restore-pick">Restore a backup</button></div></div>';
+return;
+}
+var list = active().filter(function (s) { return inClass(s, F.cls); });
+var t = sumRows(list);
+var pct = t.expected ? Math.min(100, Math.round(t.collected * 100 / t.expected)) : 0;
+var rows = L.classBreakdown({ classes: S.classes, students: active() }, C);
+el.innerHTML =
+'<div class="ft-head"><div><h2>' + esc(S.school.termLabel || 'This term') + '</h2><div class="muted small">' + esc(S.school.name) +
+(S.school.dueDate ? ' · fees due ' + esc(L.formatDate(S.school.dueDate)) : ' · <a href="#setup">set a due date</a>') + '</div></div>' +
+'<label class="sr" for="ov-cls">Class</label><select id="ov-cls" data-filter="cls" style="width:auto">' + classOptions(F.cls, true) + '</select></div>' +
+'<div class="stats">' +
+'<div class="stat"><b>' + N(t.expected) + '</b><span>Expected</span><span class="sub">' + t.students + ' students, including arrears</span></div>' +
+'<div class="stat green"><b>' + N(t.collected) + '</b><span>Collected</span><span class="sub">' + pct + '% of expected</span></div>' +
+'<div class="stat"><b>' + N(t.outstanding) + '</b><span>Outstanding</span><span class="sub">' + (t.counts.Unpaid + t.counts['Part-paid']) + ' students still owe</span></div>' +
+'<div class="stat red"><b>' + t.defaulters + '</b><span>Defaulters</span><span class="sub">' + N(t.defaultersOwe) + ' overdue</span></div>' +
+'</div>' +
+'<div class="tank" style="--level:' + pct + '%" role="img" aria-label="' + pct + '% of expected fees collected"><span class="tank-label">Collected so far</span><span class="tank-value">' + pct + '%</span><div class="water"></div></div>' +
+'<div class="chips">' + ['Paid', 'Part-paid', 'Unpaid', 'Overdue'].map(function (k) {
+return '<button class="chip" data-act="show-status" data-status="' + k + '">' + k + ' ' + pill(t.counts[k], k === 'Overdue' ? 'red' : STATUS_CLS[k]) + '</button>';
+}).join('') + '</div>' +
+'<div class="card"><h3>By class</h3><div class="table-wrap"><table class="cards"><thead><tr><th>Class</th><th class="num">Students</th><th class="num">Expected</th><th class="num">Collected</th><th class="num">Outstanding</th><th class="num">Defaulters</th></tr></thead><tbody>' +
+rows.filter(function (g) { return !F.cls || L.classKey(g.name) === L.classKey(F.cls); }).map(function (g) {
+return '<tr class="clickable" data-act="show-class" data-cls="' + esc(g.name) + '"><td class="first">' + esc(g.name) + '</td><td class="num" data-label="Students">' + g.students +
+'</td><td class="num" data-label="Expected">' + N(g.expected) + '</td><td class="num" data-label="Collected">' + N(g.collected) +
+'</td><td class="num" data-label="Outstanding">' + N(g.outstanding) + '</td><td class="num" data-label="Defaulters">' + (g.defaulters ? pill(g.defaulters, 'red') : '0') + '</td></tr>';
+}).join('') +
+(F.cls ? '' : '<tr class="ft-total"><td class="first">All classes</td><td class="num" data-label="Students">' + t.students + '</td><td class="num" data-label="Expected">' + N(t.expected) +
+'</td><td class="num" data-label="Collected">' + N(t.collected) + '</td><td class="num" data-label="Outstanding">' + N(t.outstanding) + '</td><td class="num" data-label="Defaulters">' + t.defaulters + '</td></tr>') +
+'</tbody></table></div></div>';
+}
+function renderStudents() {
+var el = $('#panel-students');
+var list = active().filter(function (s) {
+var r = C.rows[s.id];
+if (!inClass(s, F.cls) || !matches(s, F.q)) return false;
+if (F.status === 'Overdue') return r.overdue;
+return !F.status || r.status === F.status;
+}).sort(function (a, b) {
+var ia = S.classes.indexOf(L.findClass(S.classes, a.className)), ib = S.classes.indexOf(L.findClass(S.classes, b.className));
+if (ia === -1) ia = 1e6; if (ib === -1) ib = 1e6;
+return ia - ib || byName(a, b);
+});
+var shown = list.slice(0, 500);
+el.innerHTML =
+'<div class="ft-head"><h2>Students <span class="muted small">(' + list.length + ')</span></h2><div class="row-btns">' +
+'<button class="btn" data-act="add-student">Add student</button><button class="btn ghost" data-act="import">Import Excel or CSV</button></div></div>' +
+'<div class="ft-tools"><label class="sr" for="st-q">Search</label><input type="search" id="st-q" data-filter="q" placeholder="Search name, admission no, parent or phone" value="' + esc(F.q) + '">' +
+'<label class="sr" for="st-cls">Class</label><select id="st-cls" data-filter="cls">' + classOptions(F.cls, true) + '</select>' +
+'<label class="sr" for="st-status">Status</label><select id="st-status" data-filter="status">' + ['', 'Paid', 'Part-paid', 'Unpaid', 'Overdue'].map(function (k) {
+return '<option value="' + k + '"' + (F.status === k ? ' selected' : '') + '>' + (k || 'All statuses') + '</option>';
+}).join('') + '</select></div>' +
+(list.length ? '<div class="card" style="padding:6px 12px"><div class="table-wrap"><table class="cards"><thead><tr><th>Student</th><th>Class</th><th class="num">Expected</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th><th></th></tr></thead><tbody>' +
+shown.map(function (s) {
+var r = C.rows[s.id];
+return '<tr class="clickable" data-act="open-student" data-id="' + s.id + '"><td class="first">' + esc(s.name) +
+'<span class="sub">' + esc([s.admissionNo, s.parentName].filter(Boolean).join(' · ')) + '</span></td>' +
+'<td data-label="Class">' + esc(s.className) + '</td><td class="num" data-label="Expected">' + N(r.expected) + '</td><td class="num" data-label="Paid">' + N(r.paid) +
+'</td><td class="num" data-label="Balance"><b>' + N(r.balance) + '</b></td><td data-label="Status">' + statusPills(r) + '</td>' +
+'<td class="acts"><button class="btn sm" data-act="pay" data-id="' + s.id + '">Payment</button></td></tr>';
+}).join('') + '</tbody></table></div>' +
+(list.length > shown.length ? '<p class="small muted">Showing the first ' + shown.length + '. Search or pick a class to narrow the list.</p>' : '') + '</div>'
+: '<div class="card empty">' + (active().length ? 'No students match.' : 'No students yet.<br><button class="btn" data-act="add-student">Add a student</button> <button class="btn ghost" data-act="import">Import from Excel or CSV</button>') + '</div>');
+}
+function openStudent(id) {
+var s = student(id); if (!s) return;
+var r = C.rows[s.id];
+var lines = '<tr><td>Tuition (' + esc(s.className) + (r.knownClass ? '' : ', not in your fee schedule') + ')</td><td>' + N(r.tuition) + '</td></tr>' +
+r.levies.map(function (l) { return '<tr><td>' + esc(l.name) + '</td><td>' + N(l.amount) + '</td></tr>'; }).join('') +
+(r.siblingDiscount ? '<tr><td>Sibling discount</td><td>-' + N(r.siblingDiscount) + '</td></tr>' : '') +
+(r.discount ? '<tr><td>Discount or scholarship</td><td>-' + N(r.discount) + '</td></tr>' : '') +
+(r.arrears ? '<tr><td>Arrears from earlier terms</td><td>' + N(r.arrears) + '</td></tr>' : '') +
+(r.credit ? '<tr><td>Credit from last term</td><td>-' + N(r.credit) + '</td></tr>' : '') +
+'<tr class="t"><td>Expected this term</td><td>' + N(r.expected) + '</td></tr><tr><td>Paid this term</td><td>' + N(r.paid) + '</td></tr>' +
+'<tr class="t"><td>Balance</td><td>' + N(r.balance) + '</td></tr>';
+var phone = L.normalisePhone(s.parentPhone);
+var pays = r.payments.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+var html = '<h2 id="dlg-title">' + esc(s.name) + '</h2>' +
+'<p class="muted small">' + esc([s.className, s.admissionNo, s.parentName, phone ? L.displayPhone(phone) : s.parentPhone].filter(Boolean).join(' · ')) + '</p>' +
+'<p>' + statusPills(r) + ' ' + promisePill(r, s) + '</p>' +
+'<table class="breakdown">' + lines + '</table>' +
+'<div class="row-btns"><button class="btn" data-act="pay" data-id="' + s.id + '">Record payment</button>' +
+(r.balance > 0 && phone ? '<button class="btn wa" data-act="remind" data-id="' + s.id + '">WhatsApp reminder</button>' : '') +
+'<button class="btn ghost" data-act="clearance" data-id="' + s.id + '">Exam clearance pass</button>' +
+'<button class="btn ghost" data-act="edit-student" data-id="' + s.id + '">Edit details</button></div>' +
+(s.lastReminder ? '<p class="small muted" style="margin-top:8px">Last WhatsApp reminder opened ' + esc(L.formatDate(s.lastReminder)) + '.</p>' : '') +
+(r.balance > 0 || s.promise ? '<div class="ft-sec"><h3>Promise to pay</h3>' +
+(s.promise ? '<p>' + promisePill(r, s) + (s.promise.amount ? ' ' + N(s.promise.amount) : '') + ' by ' + esc(L.formatDate(s.promise.date)) +
+(s.promise.note ? '<br><span class="small muted">' + esc(s.promise.note) + '</span>' : '') + '</p>' : '<p class="small muted">No promise recorded.</p>') +
+'<button class="btn ghost sm" data-act="promise" data-id="' + s.id + '">' + (s.promise ? 'Change promise' : 'Record a promise') + '</button></div>' : '') +
+'<div class="ft-sec"><h3>Payments this term</h3>' + (pays.length ? '<table><tbody>' + pays.map(function (p) {
+return '<tr><td>' + esc(L.formatDate(p.date)) + '<span class="sub">' + esc([L.METHOD_LABEL[p.method] || p.method, p.reference, p.senderName].filter(Boolean).join(' · ')) + '</span></td>' +
+'<td class="num">' + N(p.amount) + '<span class="sub">' + esc(p.receiptNo || '') + '</span></td>' +
+'<td class="acts"><button class="btn ghost sm" data-act="receipt" data-id="' + p.id + '">Receipt</button><button class="btn ghost sm" data-act="del-payment" data-id="' + p.id + '" aria-label="Delete payment">Delete</button></td></tr>';
+}).join('') + '</tbody></table>' : '<p class="small muted">None yet.</p>') + '</div>' +
+(s.notes ? '<div class="ft-sec"><h3>Notes</h3><p class="msg">' + esc(s.notes) + '</p></div>' : '');
+openDialog(html);
+}
+function studentForm(id) {
+var s = id ? student(id) : { className: F.cls || (S.classes[0] && S.classes[0].name) || '', optionalLevyIds: [] };
+var optional = S.levies.filter(function (l) { return l.optional; });
+var html = '<h2 id="dlg-title">' + (id ? 'Edit student' : 'Add a student') + '</h2><form id="st-form" novalidate>' +
+'<div class="grid2"><div class="field"><label for="f-name">Student name</label><input type="text" id="f-name" name="name" required value="' + esc(s.name) + '" autocomplete="off"></div>' +
+'<div class="field"><label for="f-adm">Admission no</label><input type="text" id="f-adm" name="admissionNo" value="' + esc(s.admissionNo) + '" autocomplete="off"></div></div>' +
+'<div class="grid2"><div class="field"><label for="f-cls">Class</label><select id="f-cls" name="className">' + classOptions(s.className) + '</select></div>' +
+'<div class="field"><label for="f-fam">Family code</label><input type="text" id="f-fam" name="familyCode" value="' + esc(s.familyCode) + '"><div class="hint">Optional. Brothers and sisters with the same parent phone are linked anyway.</div></div></div>' +
+'<div class="grid2"><div class="field"><label for="f-pn">Parent or guardian name</label><input type="text" id="f-pn" name="parentName" value="' + esc(s.parentName) + '"></div>' +
+'<div class="field"><label for="f-pp">Parent phone (WhatsApp)</label><input type="tel" id="f-pp" name="parentPhone" value="' + esc(s.parentPhone ? (L.displayPhone(L.normalisePhone(s.parentPhone)) || s.parentPhone) : '') + '" placeholder="0803 123 4567"></div></div>' +
+'<div class="field"><label for="f-pe">Parent email</label><input type="email" id="f-pe" name="parentEmail" value="' + esc(s.parentEmail) + '"></div>' +
+'<div class="grid2"><div class="field"><label for="f-arr">Arrears from earlier terms (₦)</label><input type="text" inputmode="decimal" id="f-arr" name="arrears" value="' + money(s.arrears) + '" placeholder="0"></div>' +
+'<div class="field"><label for="f-disc">Discount or scholarship each term (₦)</label><input type="text" inputmode="decimal" id="f-disc" name="discount" value="' + money(s.discount) + '" placeholder="0"></div></div>' +
+(optional.length ? '<fieldset class="field" style="border:0;padding:0;margin:0 0 14px"><legend style="font-weight:600;font-size:.9rem;margin-bottom:6px">Optional levies</legend>' + optional.map(function (l) {
+return '<label class="check"><input type="checkbox" name="levy" value="' + esc(l.id) + '"' + ((s.optionalLevyIds || []).indexOf(l.id) !== -1 ? ' checked' : '') + '>' + esc(l.name) + ' (' + N(l.amount) + ')</label>';
+}).join('') + '</fieldset>' : '') +
+'<div class="field"><label for="f-notes">Notes</label><textarea id="f-notes" name="notes" rows="2">' + esc(s.notes) + '</textarea></div>' +
+'<div id="f-err" class="err" role="alert"></div>' +
+'<div class="row-btns"><button class="btn" type="submit">' + (id ? 'Save changes' : 'Add student') + '</button>' +
+(id ? '<button class="btn ghost" type="button" data-act="del-student" data-id="' + id + '">Delete student</button>' : '<button class="btn ghost" type="submit" data-another="1">Add and add another</button>') +
+'</div></form>';
+openDialog(html);
+$('#f-name').focus();
+$('#st-form').addEventListener('submit', function (e) {
+e.preventDefault();
+var f = e.target, another = e.submitter && e.submitter.dataset.another;
+var name = f.name.value.trim().replace(/\s+/g, ' ');
+var arrears = L.parseAmount(f.arrears.value), discount = L.parseAmount(f.discount.value);
+var rawPhone = f.parentPhone.value.trim(), phone = L.normalisePhone(rawPhone);
+var err = !name ? 'Enter the student’s name.' : isNaN(arrears) ? 'Arrears must be an amount, like 25000.' :
+isNaN(discount) ? 'Discount must be an amount, like 10000.' : rawPhone && !phone ? 'That phone number does not look right. Use a format like 0803 123 4567.' : '';
+var adm = f.admissionNo.value.trim();
+if (!err && adm && S.students.some(function (o) { return o.id !== id && String(o.admissionNo || '').toLowerCase() === adm.toLowerCase(); })) err = 'Another student already has admission no ' + adm + '.';
+if (err) { $('#f-err').textContent = err; return; }
+var rec = Object.assign({}, id ? student(id) : { id: L.uid(), createdAt: new Date().toISOString(), promise: null }, {
+name: name, admissionNo: adm, className: f.className.value, familyCode: f.familyCode.value.trim(),
+parentName: f.parentName.value.trim(), parentPhone: phone, parentEmail: f.parentEmail.value.trim(),
+arrears: arrears || 0, discount: discount || 0, notes: f.notes.value.trim(),
+optionalLevyIds: $$('input[name=levy]:checked', f).map(function (c) { return c.value; })
+});
+saveStudents([rec]).then(function () {
+if (id) S.students = S.students.map(function (o) { return o.id === id ? rec : o; }); else S.students.push(rec);
+changed();
+toast(id ? 'Saved' : name + ' added');
+if (S.students.length === 1) DB.persist();
+if (another) studentForm(null); else if (id) openStudent(id); else closeDialog();
+}, fail);
+});
+}
+function deleteStudent(id) {
+var s = student(id), n = S.payments.filter(function (p) { return p.studentId === id; }).length;
+if (!confirm('Delete ' + s.name + (n ? ' and their ' + n + ' payment record' + (n > 1 ? 's' : '') : '') + '? This cannot be undone unless you restore a backup.')) return;
+var ops = [{ store: 'students', del: id }].concat(S.payments.filter(function (p) { return p.studentId === id; }).map(function (p) { return { store: 'payments', del: p.id }; }));
+DB.write(ops).then(function () {
+S.students = S.students.filter(function (o) { return o.id !== id; });
+S.payments = S.payments.filter(function (p) { return p.studentId !== id; });
+closeDialog(); changed(); toast('Student deleted');
+}, fail);
+}
+function paymentForm(studentId) {
+var list = active().slice().sort(byName);
+if (!list.length) { toast('Add a student first'); return; }
+var s = studentId ? student(studentId) : null, r = s ? C.rows[s.id] : null;
+var html = '<h2 id="dlg-title">Record a payment</h2><form id="pay-form" novalidate>' +
+(s ? '<p><b>' + esc(s.name) + '</b> · ' + esc(s.className) + '<br><span class="muted small">Balance ' + N(r.balance) + '</span></p><input type="hidden" name="studentId" value="' + s.id + '">' :
+'<div class="field"><label for="p-st">Student</label><select id="p-st" name="studentId"><option value="">Choose a student</option>' + list.map(function (o) {
+return '<option value="' + o.id + '">' + esc(o.name + ' · ' + o.className + ' · owes ' + N(C.rows[o.id].balance)) + '</option>';
+}).join('') + '</select></div>') +
+'<div class="grid2"><div class="field"><label for="p-amt">Amount (₦)</label><input type="text" inputmode="decimal" id="p-amt" name="amount" required placeholder="' + (r && r.balance > 0 ? L.plainAmount(r.balance) : '') + '"></div>' +
+'<div class="field"><label for="p-date">Date paid</label><input type="date" id="p-date" name="date" value="' + today + '" max="' + today + '"></div></div>' +
+'<fieldset style="border:0;padding:0;margin:0"><legend class="sr">Method</legend><div class="method">' +
+['cash', 'transfer', 'pos'].map(function (m, i) { return '<label><input type="radio" name="method" value="' + m + '"' + (i === 1 ? ' checked' : '') + '>' + L.METHOD_LABEL[m] + '</label>'; }).join('') +
+'</div></fieldset>' +
+'<div class="grid2" id="p-ref-row"><div class="field"><label for="p-ref">Reference / session ID</label><input type="text" id="p-ref" name="reference" autocomplete="off"></div>' +
+'<div class="field" id="p-sender-f"><label for="p-sender">Sender name (as on the alert)</label><input type="text" id="p-sender" name="senderName" autocomplete="off"></div></div>' +
+'<div class="field"><label for="p-note">Note</label><input type="text" id="p-note" name="note" autocomplete="off"></div>' +
+'<div id="p-err" class="err" role="alert"></div>' +
+'<div class="row-btns"><button class="btn" type="submit">Save payment</button><button class="btn ghost" type="submit" data-print="1">Save and print receipt</button></div></form>';
+openDialog(html);
+var form = $('#pay-form');
+function methodUI() {
+var m = form.method.value;
+$('#p-ref-row').classList.toggle('hidden', m === 'cash');
+$('#p-sender-f').classList.toggle('hidden', m !== 'transfer');
+}
+$$('input[name=method]', form).forEach(function (i) { i.addEventListener('change', methodUI); });
+methodUI();
+(s ? $('#p-amt') : $('#p-st')).focus();
+form.addEventListener('submit', function (e) {
+e.preventDefault();
+var sid = form.studentId.value, amount = L.parseAmount(form.amount.value), date = form.date.value || today, m = form.method.value;
+var err = !sid ? 'Choose the student.' : !amount || isNaN(amount) ? 'Enter the amount paid, like 50000.' : !L.isISODate(date) ? 'Enter the date paid.' : date > today ? 'The date cannot be in the future.' : '';
+if (err) { $('#p-err').textContent = err; return; }
+var bal = C.rows[sid].balance;
+if (amount > Math.max(0, bal) && !confirm('This is more than the balance of ' + N(Math.max(0, bal)) + '. The extra will show as a credit. Save anyway?')) return;
+var p = {
+id: L.uid(), studentId: sid, amount: amount, date: date, method: m, termId: S.school.termId,
+reference: m === 'cash' ? '' : form.reference.value.trim(), senderName: m === 'transfer' ? form.senderName.value.trim() : '',
+note: form.note.value.trim(), receiptNo: L.receiptNo(S.school.receiptPrefix, S.school.nextReceipt || 1), createdAt: new Date().toISOString()
+};
+S.school.nextReceipt = (S.school.nextReceipt || 1) + 1;
+DB.write([{ store: 'payments', put: p }, { store: 'kv', key: 'school', put: S.school }]).then(function () {
+S.payments.push(p); changed();
+toast(N(amount) + ' recorded · ' + p.receiptNo);
+if (e.submitter && e.submitter.dataset.print) printReceipt(p.id);
+openStudent(sid);
+}, function (er) { S.school.nextReceipt--; fail(er); });
+});
+}
+function deletePayment(id) {
+var p = payment(id); if (!p) return;
+if (!confirm('Delete this payment of ' + N(p.amount) + ' (' + (p.receiptNo || '') + ')? Do this only if it was entered by mistake.')) return;
+DB.write([{ store: 'payments', del: id }]).then(function () {
+S.payments = S.payments.filter(function (x) { return x.id !== id; });
+changed(); toast('Payment deleted');
+if ($('#dlg').open && student(p.studentId)) openStudent(p.studentId);
+}, fail);
+}
+function renderPayments() {
+var el = $('#panel-payments');
+var terms = [{ id: S.school.termId, label: (S.school.termLabel || 'This term') }].concat((S.school.previousTerms || []).slice().reverse());
+var termId = F.payTerm || S.school.termId;
+var byId = {}; S.students.forEach(function (s) { byId[s.id] = s; });
+var all = S.payments.filter(function (p) { return p.termId === termId; });
+var list = all.filter(function (p) {
+var s = byId[p.studentId] || {};
+if (F.payMethod && p.method !== F.payMethod) return false;
+if (!F.payQ) return true;
+var q = F.payQ.toLowerCase();
+return [s.name, s.admissionNo, p.reference, p.senderName, p.receiptNo].some(function (v) { return String(v || '').toLowerCase().indexOf(q) !== -1; });
+}).sort(function (a, b) { return (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || '')); });
+var totals = { cash: 0, transfer: 0, pos: 0, other: 0 }, total = 0;
+all.forEach(function (p) { totals[p.method] = (totals[p.method] || 0) + p.amount; total += p.amount; });
+el.innerHTML =
+'<div class="ft-head"><h2>Payments</h2><div class="row-btns"><button class="btn" data-act="pay">Record payment</button><button class="btn ghost" data-act="csv-payments">Download payments (CSV)</button></div></div>' +
+'<div class="stats"><div class="stat green"><b>' + N(total) + '</b><span>Received' + (termId === S.school.termId ? ' this term' : '') + '</span></div>' +
+'<div class="stat"><b>' + N(totals.cash) + '</b><span>Cash</span></div><div class="stat"><b>' + N(totals.transfer) + '</b><span>Bank transfer</span></div>' +
+'<div class="stat"><b>' + N(totals.pos) + '</b><span>POS</span></div></div>' +
+'<div class="ft-tools"><label class="sr" for="py-q">Search</label><input type="search" id="py-q" data-filter="payQ" placeholder="Search student, reference, sender or receipt no" value="' + esc(F.payQ) + '">' +
+'<label class="sr" for="py-m">Method</label><select id="py-m" data-filter="payMethod"><option value="">All methods</option>' + ['cash', 'transfer', 'pos', 'other'].map(function (m) {
+return '<option value="' + m + '"' + (F.payMethod === m ? ' selected' : '') + '>' + L.METHOD_LABEL[m] + '</option>';
+}).join('') + '</select>' +
+(terms.length > 1 ? '<label class="sr" for="py-t">Term</label><select id="py-t" data-filter="payTerm">' + terms.map(function (t) {
+return '<option value="' + esc(t.id) + '"' + (t.id === termId ? ' selected' : '') + '>' + esc(t.label || 'Earlier term') + '</option>';
+}).join('') + '</select>' : '') + '</div>' +
+(list.length ? '<div class="card" style="padding:6px 12px"><div class="table-wrap"><table class="cards"><thead><tr><th>Date</th><th>Student</th><th class="num">Amount</th><th>Method</th><th></th></tr></thead><tbody>' +
+list.slice(0, 500).map(function (p) {
+var s = byId[p.studentId] || { name: '(deleted student)' };
+return '<tr><td class="first">' + esc(L.formatDate(p.date)) + '<span class="sub">' + esc(p.receiptNo || '') + '</span></td>' +
+'<td data-label="Student">' + esc(s.name) + (s.className ? ' <span class="sub">' + esc(s.className) + '</span>' : '') + '</td>' +
+'<td class="num" data-label="Amount"><b>' + N(p.amount) + '</b></td>' +
+'<td data-label="Method">' + esc(L.METHOD_LABEL[p.method] || p.method) + '<span class="sub">' + esc([p.reference, p.senderName].filter(Boolean).join(' · ')) + '</span></td>' +
+'<td class="acts"><button class="btn ghost sm" data-act="receipt" data-id="' + p.id + '">Receipt</button>' +
+'<button class="btn ghost sm" data-act="del-payment" data-id="' + p.id + '">Delete</button></td></tr>';
+}).join('') + '</tbody></table></div></div>'
+: '<div class="card empty">No payments ' + (all.length ? 'match.' : 'recorded yet.') + '</div>');
+}
+function renderDefaulters() {
+var el = $('#panel-defaulters');
+var list = active().filter(function (s) { return C.rows[s.id].overdue && inClass(s, F.defCls) && matches(s, F.defQ); });
+var sorts = {
+balance: function (a, b) { return C.rows[b.id].balance - C.rows[a.id].balance; },
+promise: function (a, b) {
+var order = { broken: 0, due: 1, pending: 2, '': 3, kept: 4 };
+return (order[C.rows[a.id].promise] - order[C.rows[b.id].promise]) || ((a.promise && a.promise.date) || '9').localeCompare((b.promise && b.promise.date) || '9');
+},
+name: byName
+};
+list.sort(sorts[F.defSort] || sorts.balance);
+Object.keys(ticked).forEach(function (id) { if (!student(id) || !C.rows[id] || !C.rows[id].overdue) delete ticked[id]; });
+var nTicked = Object.keys(ticked).length;
+var owed = list.reduce(function (t, s) { return t + C.rows[s.id].balance; }, 0);
+var broken = list.filter(function (s) { return C.rows[s.id].promise === 'broken'; }).length;
+el.innerHTML =
+'<div class="ft-head"><div><h2>Defaulters <span class="muted small">(' + list.length + ')</span></h2><div class="muted small">' + N(owed) + ' overdue' +
+(broken ? ' · ' + broken + ' broken promise' + (broken > 1 ? 's' : '') : '') + '</div></div></div>' +
+(!S.school.dueDate ? '<div class="banner info">Set the date this term’s fees are due in <a href="#setup">Setup</a>. Until then, only students with unpaid arrears from earlier terms show here.</div>' : '') +
+'<p class="small muted">Students past the due date (' + esc(S.school.dueDate ? L.formatDate(S.school.dueDate) : 'not set') + ') who still owe, and students with unpaid arrears from earlier terms. Reminders open in WhatsApp on this computer or phone, from your own number, so you can read and change them before sending.</p>' +
+'<div class="ft-tools"><label class="sr" for="df-q">Search</label><input type="search" id="df-q" data-filter="defQ" placeholder="Search" value="' + esc(F.defQ) + '">' +
+'<label class="sr" for="df-cls">Class</label><select id="df-cls" data-filter="defCls">' + classOptions(F.defCls, true) + '</select>' +
+'<label class="sr" for="df-sort">Sort</label><select id="df-sort" data-filter="defSort">' + [['balance', 'Largest balance first'], ['promise', 'Broken promises first'], ['name', 'Name']].map(function (o) {
+return '<option value="' + o[0] + '"' + (F.defSort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+}).join('') + '</select></div>' +
+(list.length ? '<div class="card" style="padding:6px 12px"><div class="table-wrap"><table class="cards"><thead><tr><th><input type="checkbox" id="df-all" aria-label="Tick all"' + (nTicked && nTicked === list.length ? ' checked' : '') + '></th><th>Student</th><th class="num">Balance</th><th>Promise</th><th></th></tr></thead><tbody>' +
+list.map(function (s) {
+var r = C.rows[s.id], phone = L.normalisePhone(s.parentPhone);
+return '<tr class="' + (r.promise === 'broken' ? 'broken' : '') + '"><td data-label="Tick"><input type="checkbox" data-tick="' + s.id + '"' + (ticked[s.id] ? ' checked' : '') + ' aria-label="Tick ' + esc(s.name) + '"></td>' +
+'<td class="first"><a href="#" data-act="open-student" data-id="' + s.id + '">' + esc(s.name) + '</a><span class="sub">' + esc([s.className, s.parentName, phone ? L.displayPhone(phone) : 'no phone'].filter(Boolean).join(' · ')) + '</span>' +
+(s.lastReminder ? '<span class="sub">Reminder opened ' + esc(L.formatDate(s.lastReminder)) + '</span>' : '') + '</td>' +
+'<td class="num" data-label="Balance"><b>' + N(r.balance) + '</b>' + (r.arrears ? '<span class="sub">incl. ' + N(r.arrears) + ' arrears</span>' : '') + '</td>' +
+'<td data-label="Promise">' + (promisePill(r, s) || '<span class="muted small">None</span>') + '</td>' +
+'<td class="acts">' + (phone ? '<button class="btn wa sm" data-act="remind" data-id="' + s.id + '">WhatsApp</button>' : '') +
+'<button class="btn ghost sm" data-act="promise" data-id="' + s.id + '">Promise</button><button class="btn ghost sm" data-act="pay" data-id="' + s.id + '">Payment</button></td></tr>';
+}).join('') + '</tbody></table></div></div>'
+: '<div class="card empty">' + (active().length ? 'Nobody is overdue. Well done.' : 'No students yet.') + '</div>') +
+'<div class="ft-quiet"><h3>Optional: help with long-overdue balances</h3>' +
+'<p>Tick the parents above you would like Waterline Collections to follow up. We prepare a file with only those accounts; nothing leaves this computer unless you upload it yourself. Waterline Collections sends polite WhatsApp reminders in your school’s name and parents pay straight into your account. ₦0 upfront; 20% only on money collected.</p>' +
+'<div class="row-btns"><button class="btn ghost sm" data-act="handoff"' + (nTicked ? '' : ' disabled') + '>Prepare file for Waterline Collections' + (nTicked ? ' (' + nTicked + ' ticked)' : '') + '</button>' +
+'<a class="btn ghost sm" href="' + SITE + '/collections/schools/" target="_blank" rel="noopener">How it works</a></div></div>';
+var all = $('#df-all');
+if (all) all.addEventListener('change', function () {
+list.forEach(function (s) { if (all.checked) ticked[s.id] = true; else delete ticked[s.id]; });
+renderDefaulters();
+});
+}
+function tickUI() {
+var n = Object.keys(ticked).length, btn = $('#panel-defaulters [data-act=handoff]'), all = $('#df-all');
+var boxes = $$('#panel-defaulters [data-tick]');
+if (btn) { btn.disabled = !n; btn.textContent = 'Prepare file for Waterline Collections' + (n ? ' (' + n + ' ticked)' : ''); }
+if (all) all.checked = boxes.length > 0 && boxes.every(function (b) { return b.checked; });
+}
+function remind(id) {
+var s = student(id), r = C.rows[id];
+var link = L.waLink(s.parentPhone, L.reminderText(S.school, s, r));
+if (!link) { toast('No usable phone number for this parent'); return; }
+if (!S.school.bank || !S.school.bank.accountNumber) {
+if (!confirm('Your bank details are not set up yet, so the reminder will not say where to pay. Open it anyway?')) return;
+}
+window.open(link, '_blank', 'noopener');
+s.lastReminder = today;
+saveStudents([s]).then(function () { render(); }, fail);
+}
+function promiseForm(id) {
+var s = student(id), p = s.promise || {};
+var html = '<h2 id="dlg-title">Promise to pay</h2><p><b>' + esc(s.name) + '</b> · balance ' + N(C.rows[id].balance) + '</p>' +
+'<form id="pr-form" novalidate><div class="grid2"><div class="field"><label for="pr-date">Will pay by</label><input type="date" id="pr-date" name="date" value="' + esc(p.date || '') + '" required></div>' +
+'<div class="field"><label for="pr-amt">Amount promised (₦)</label><input type="text" inputmode="decimal" id="pr-amt" name="amount" value="' + money(p.amount) + '" placeholder="Leave blank for the full balance"></div></div>' +
+'<div class="field"><label for="pr-note">Note</label><input type="text" id="pr-note" name="note" value="' + esc(p.note || '') + '" placeholder="e.g. Called the office, will pay after salary"></div>' +
+'<div id="pr-err" class="err" role="alert"></div>' +
+'<div class="row-btns"><button class="btn" type="submit">Save promise</button>' + (s.promise ? '<button class="btn ghost" type="button" id="pr-clear">Remove promise</button>' : '') + '</div></form>';
+openDialog(html);
+var form = $('#pr-form');
+function save(promise) {
+s.promise = promise;
+saveStudents([s]).then(function () { changed(); toast(promise ? 'Promise saved' : 'Promise removed'); openStudent(id); }, fail);
+}
+form.addEventListener('submit', function (e) {
+e.preventDefault();
+var amt = L.parseAmount(form.amount.value);
+if (!L.isISODate(form.date.value)) { $('#pr-err').textContent = 'Choose the date they said they would pay by.'; return; }
+if (form.date.value < today && !(s.promise && s.promise.date === form.date.value)) { $('#pr-err').textContent = 'Choose today or a later date.'; return; }
+if (isNaN(amt)) { $('#pr-err').textContent = 'Amount must be a number, like 50000.'; return; }
+save({ date: form.date.value, amount: amt || null, note: form.note.value.trim(), madeOn: (s.promise && s.promise.date === form.date.value && s.promise.madeOn) || today });
+});
+if ($('#pr-clear')) $('#pr-clear').addEventListener('click', function () { save(null); });
+}
+function handoff() {
+var ids = Object.keys(ticked);
+var h = L.handoffRows(S, C, ids);
+var msg = L.handoffMessage(S.school, h.count, h.total);
+var html = '<h2 id="dlg-title">Hand over to Waterline Collections</h2>' +
+(h.count ? '<p><b>' + h.count + '</b> account' + (h.count > 1 ? 's' : '') + ' totalling <b>' + N(h.total) + '</b> ready.</p>' : '<p>None of the ticked accounts can go in the file yet.</p>') +
+(h.skipped.length ? '<div class="banner warn">Left out:<ul class="ft-issues">' + h.skipped.map(function (x) { return '<li>' + esc(x.student.name) + ': ' + esc(x.reason) + '</li>'; }).join('') + '</ul>Add the missing details and try again.</div>' : '') +
+'<ol class="ft-steps"><li><b>Download the file.</b> It holds only the parents you ticked: name, phone, email, admission no, the child’s first name, the balance and the due date.' +
+'<div class="row-btns" style="margin-top:6px"><button class="btn" data-act="handoff-file"' + (h.count ? '' : ' disabled') + '>Download file (CSV)</button></div></li>' +
+'<li><b>Create a free account</b> for your school. <a href="' + SITE + '/collections/signup/?segment=school" target="_blank" rel="noopener">Sign up for Waterline Collections</a> (or <a href="' + SITE + '/collections/login/" target="_blank" rel="noopener">log in</a>).</li>' +
+'<li><b>Upload the file</b> on the Upload page. It is already in the right format, and every row is checked before any message is sent.</li></ol>' +
+'<p class="small muted">₦0 upfront. Waterline’s fee is 20% of what is recovered, and only when it is collected. <a href="' + SITE + '/collections/recovery-cost/" target="_blank" rel="noopener">How the fee works</a></p>' +
+'<div class="ft-sec"><p class="small">Prefer to talk first? This WhatsApp message shares only the number of accounts and the total, not names or phone numbers.</p>' +
+'<a class="btn wa sm" href="https://wa.me/' + WATERLINE_WA + '?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener">Message Waterline on WhatsApp</a></div>';
+openDialog(html);
+}
+function handoffFile() {
+var h = L.handoffRows(S, C, Object.keys(ticked));
+download('waterline-collections-upload-' + slug(S.school.name) + '-' + today + '.csv', L.toCSV(h.rows));
+toast('File downloaded. Upload it in Waterline Collections.');
+}
+function renderSetup() {
+var el = $('#panel-setup'), sc = S.school, b = sc.bank || {};
+var groupOpts = function (sel) {
+return ['all'].concat(L.GROUPS).map(function (g) { return '<option value="' + g + '"' + (sel === g ? ' selected' : '') + '>' + (g === 'all' ? 'All classes' : g + ' only') + '</option>'; }).join('');
+};
+el.innerHTML =
+'<form id="school-form" class="card" novalidate><h2>School details</h2>' +
+'<div class="ft-grid"><div class="field"><label for="s-name">School name</label><input type="text" id="s-name" name="name" required value="' + esc(sc.name) + '"></div>' +
+'<div class="field"><label for="s-bursar">Bursar’s name</label><input type="text" id="s-bursar" name="bursarName" value="' + esc(sc.bursarName) + '" placeholder="Shown on receipts and reminders"></div>' +
+'<div class="field"><label for="s-addr">Address</label><input type="text" id="s-addr" name="address" value="' + esc(sc.address) + '"></div>' +
+'<div class="field"><label for="s-phone">School phone</label><input type="tel" id="s-phone" name="phone" value="' + esc(sc.phone) + '"></div></div>' +
+'<h3>Bank account for fees</h3><div class="ft-grid"><div class="field"><label for="s-bank">Bank</label><input type="text" id="s-bank" name="bankName" value="' + esc(b.bankName) + '"></div>' +
+'<div class="field"><label for="s-accname">Account name</label><input type="text" id="s-accname" name="accountName" value="' + esc(b.accountName) + '"></div>' +
+'<div class="field"><label for="s-accno">Account number</label><input type="text" inputmode="numeric" id="s-accno" name="accountNumber" value="' + esc(b.accountNumber) + '" maxlength="10"></div></div>' +
+'<h3>This term</h3><div class="ft-grid"><div class="field"><label for="s-term">Term</label><input type="text" id="s-term" name="termLabel" value="' + esc(sc.termLabel) + '" placeholder="e.g. Second Term 2026/2027"></div>' +
+'<div class="field"><label for="s-due">Fees due by</label><input type="date" id="s-due" name="dueDate" value="' + esc(sc.dueDate) + '"><div class="hint">After this date, anyone who still owes shows as overdue.</div></div>' +
+'<div class="field"><label for="s-sib">Sibling discount (%)</label><input type="number" id="s-sib" name="siblingDiscountPercent" min="0" max="100" step="1" value="' + esc(sc.siblingDiscountPercent || 0) + '"><div class="hint">Off tuition for the second child onwards. The child with the highest fee pays in full.</div></div>' +
+'<div class="field"><label for="s-rp">Receipt number prefix</label><input type="text" id="s-rp" name="receiptPrefix" value="' + esc(sc.receiptPrefix || 'RCT') + '" maxlength="8"><div class="hint">Next receipt: ' + esc(L.receiptNo(sc.receiptPrefix, sc.nextReceipt || 1)) + '</div></div></div>' +
+'<div id="s-err" class="err" role="alert"></div><button class="btn" type="submit">Save school details</button></form>' +
+'<form id="fees-form" class="card" novalidate><h2>Fee schedule</h2><p class="small muted">Tuition per class for one term. Leave a class at 0 if you do not have it, or remove it.</p>' +
+'<div class="table-wrap"><table class="ft-sched"><thead><tr><th>Class</th><th>Tuition (₦)</th><th></th></tr></thead><tbody id="fees-rows">' +
+S.classes.map(function (c) { return feeRow(c); }).join('') + '</tbody></table></div>' +
+'<div class="row-btns" style="margin-top:10px"><button class="btn ghost sm" type="button" data-act="add-class">Add a class</button></div>' +
+'<h3 style="margin-top:18px">Levies and extra charges</h3><p class="small muted">For example PTA, development, uniform, books, bus or lesson. Optional levies are charged only to students you tick on their record.</p>' +
+'<div class="table-wrap"><table class="ft-sched"><thead><tr><th>Levy</th><th>Amount (₦)</th><th>Applies to</th><th class="chk">Optional</th><th></th></tr></thead><tbody id="levy-rows">' +
+S.levies.map(function (l) { return levyRow(l, groupOpts); }).join('') + '</tbody></table></div>' +
+'<div class="row-btns" style="margin-top:10px"><button class="btn ghost sm" type="button" data-act="add-levy">Add a levy</button></div>' +
+'<div id="fees-err" class="err" role="alert"></div><div class="row-btns" style="margin-top:14px"><button class="btn" type="submit">Save fees</button></div></form>' +
+'<div class="card"><h2>Backup and restore</h2><p class="small muted">Your records live only in this browser on this computer. Download a backup at least once a week and keep a copy somewhere safe, such as a flash drive or your email.' +
+(S.meta.lastBackupAt ? ' Last backup: ' + esc(new Date(S.meta.lastBackupAt).toLocaleString('en-GB')) + '.' : '') + '</p>' +
+'<div class="row-btns"><button class="btn" data-act="backup">Download backup</button><button class="btn ghost" data-act="restore-pick">Restore from a backup</button></div>' +
+fileSaveSection() +
+'<h3 style="margin-top:16px">Spreadsheets</h3><div class="row-btns"><button class="btn ghost" data-act="import">Import students (Excel or CSV)</button>' +
+'<button class="btn ghost" data-act="template">Download import template</button><button class="btn ghost" data-act="csv-students">Download students and balances (CSV)</button>' +
+'<button class="btn ghost" data-act="csv-payments">Download payments (CSV)</button></div>' +
+'<input type="file" id="restore-file" accept=".json,application/json" class="hidden"></div>' +
+getCopySection() +
+'<form id="term-form" class="card" novalidate><h2>Start a new term</h2><p class="small muted">Every unpaid balance moves into arrears for the new term, overpayments become credit, and promises are cleared. Payments from this term stay in your records. We download a backup first.</p>' +
+'<div class="ft-grid"><div class="field"><label for="t-label">New term</label><input type="text" id="t-label" name="label" required placeholder="e.g. Third Term 2026/2027"></div>' +
+'<div class="field"><label for="t-due">Fees due by</label><input type="date" id="t-due" name="dueDate"></div></div>' +
+'<div id="t-err" class="err" role="alert"></div><button class="btn ghost" type="submit">Start new term</button></form>' +
+'<div class="card"><h2>Remove everything from this computer</h2><p class="small muted">Deletes every student, payment and setting saved by the fee tracker in this browser. Download a backup first if you may need them.</p>' +
+'<button class="btn danger" data-act="erase">Erase all fee tracker data</button></div>';
+$('#school-form').addEventListener('submit', saveSchool);
+$('#fees-form').addEventListener('submit', saveFees);
+$('#term-form').addEventListener('submit', newTerm);
+$('#restore-file').addEventListener('change', restorePicked);
+}
+function fileSaveSection() {
+if (!CAN_SAVE_FILE) return '';
+return '<h3 style="margin-top:16px">Save to a file on this computer</h3><p class="small muted">Choose a file in Documents or on your Desktop. ' +
+'While the tracker is open, every change is saved to that file too, so it is always up to date. Open it here on any computer to carry on.</p>' +
+(fileHandle ? '<div class="banner ok small" id="ft-file-on">Saving every change to <b>' + esc(fileHandle.name) + '</b>' +
+(S.meta.lastFileSaveAt ? ' · last saved ' + esc(new Date(S.meta.lastFileSaveAt).toLocaleTimeString('en-GB')) : '') + '</div>' : '') +
+'<div class="row-btns"><button class="btn ghost" data-act="file-save">' + (fileHandle ? 'Save to the file now' : 'Save records to a file on this computer') + '</button>' +
+'<button class="btn ghost" data-act="file-open">Open saved file</button>' +
+(fileHandle ? '<button class="btn ghost" data-act="file-save-as">Save to a different file</button>' : '') + '</div>';
+}
+function getCopySection() {
+if (LOCAL) {
+return '<div class="card"><h2>This is your offline copy</h2><p class="small muted">It works without internet. Your records are kept by this browser for this file, so keep the file in one place, ' +
+'such as your Documents folder, and open it with the same browser each time. Download a backup before you move the file or change browser, then restore it there.</p></div>';
+}
+return '<div class="card" data-hosted><h2>Keep a copy on your computer</h2><p class="small muted">Download the tracker as a single file. Double-click it to open it in your browser, ' +
+'with or without internet. The starter pack adds an Excel template for your student list and a printable quick-start guide.</p>' +
+'<div class="row-btns"><a class="btn" href="https://waterline.ng/fee-tracker/' + OFFLINE_FILE + '" download="' + OFFLINE_FILE + '" data-get="html">Download offline copy</a>' +
+'<a class="btn ghost" href="https://waterline.ng/fee-tracker/' + STARTER_PACK + '" download="' + STARTER_PACK + '" data-get="zip">Download starter pack (.zip)</a></div></div>';
+}
+function backupName() { return 'fee-tracker-backup-' + slug(S.school.name) + '-' + today + '.json'; }
+function writeFile(handle) {
+var text = JSON.stringify(L.makeBackup(S), null, 1);
+return handle.createWritable().then(function (w) { return w.write(text).then(function () { return w.close(); }); }).then(function () {
+S.meta.lastBackupAt = S.meta.lastFileSaveAt = new Date().toISOString();
+return saveKV(['meta']);
+});
+}
+function fileSave(pickNew) {
+var pick = (fileHandle && !pickNew) ? Promise.resolve(fileHandle) : window.showSaveFilePicker({
+suggestedName: 'fee-tracker-records-' + slug(S.school.name) + '.json',
+types: [{ description: 'Fee tracker records', accept: { 'application/json': ['.json'] } }]
+});
+return pick.then(function (h) { fileHandle = h; return writeFile(h); })
+.then(function () { render(); toast('Saved to ' + fileHandle.name); }, function (e) { if (!e || e.name !== 'AbortError') fail(e); });
+}
+function queueFileSave() {
+if (!fileHandle) return;
+clearTimeout(fileSaveTimer);
+fileSaveTimer = setTimeout(function () {
+writeFile(fileHandle).then(function () {
+var on = $('#ft-file-on'); if (on) on.innerHTML = 'Saving every change to <b>' + esc(fileHandle.name) + '</b> · last saved ' + esc(new Date().toLocaleTimeString('en-GB'));
+}, function (e) { fileHandle = null; render(); fail(new Error('The records file could not be updated' + (e && e.message ? ': ' + e.message : '') + '. Choose it again in Setup.')); });
+}, 800);
+}
+function fileOpen() {
+var handle;
+window.showOpenFilePicker({ types: [{ description: 'Fee tracker records', accept: { 'application/json': ['.json'] } }] })
+.then(function (hs) { handle = hs[0]; return handle.getFile(); })
+.then(function (file) { return file.text(); })
+.then(function (text) {
+return restoreText(text).then(function (ok) {
+if (!ok || !handle.requestPermission) return;
+return handle.requestPermission({ mode: 'readwrite' }).then(function (p) { if (p === 'granted') { fileHandle = handle; render(); } }, function () {});
+});
+}, function (e) { if (!e || e.name !== 'AbortError') fail(e); });
+}
+function feeRow(c) {
+return '<tr data-class-id="' + esc(c.id) + '"><td><label class="sr">Class name</label><input type="text" name="cname" value="' + esc(c.name) + '"></td>' +
+'<td><label class="sr">Tuition</label><input type="text" inputmode="decimal" name="cfee" value="' + money(c.fee) + '" placeholder="0"></td>' +
+'<td><button class="btn ghost sm" type="button" data-act="del-row" aria-label="Remove class">Remove</button></td></tr>';
+}
+function levyRow(l, groupOpts) {
+groupOpts = groupOpts || function (sel) {
+return ['all'].concat(L.GROUPS).map(function (g) { return '<option value="' + g + '"' + (sel === g ? ' selected' : '') + '>' + (g === 'all' ? 'All classes' : g + ' only') + '</option>'; }).join('');
+};
+return '<tr data-levy-id="' + esc(l.id) + '"><td><label class="sr">Levy name</label><input type="text" name="lname" value="' + esc(l.name) + '" placeholder="e.g. PTA levy"></td>' +
+'<td><label class="sr">Amount</label><input type="text" inputmode="decimal" name="lamt" value="' + money(l.amount) + '" placeholder="0"></td>' +
+'<td><label class="sr">Applies to</label><select name="lgroup">' + groupOpts(l.group || 'all') + '</select></td>' +
+'<td class="chk"><label class="sr">Optional</label><input type="checkbox" name="lopt"' + (l.optional ? ' checked' : '') + '></td>' +
+'<td><button class="btn ghost sm" type="button" data-act="del-row" aria-label="Remove levy">Remove</button></td></tr>';
+}
+function saveSchool(e) {
+e.preventDefault();
+var f = e.target, sc = S.school;
+var name = f.name.value.trim(), acc = f.accountNumber.value.replace(/\s/g, '');
+var sib = Number(f.siblingDiscountPercent.value || 0);
+var err = !name ? 'Enter your school’s name.' : acc && !/^\d{10}$/.test(acc) ? 'Nigerian account numbers have 10 digits.' :
+!(sib >= 0 && sib <= 100) ? 'Sibling discount must be between 0 and 100.' : '';
+if (err) { $('#s-err').textContent = err; return; }
+Object.assign(sc, {
+name: name, bursarName: f.bursarName.value.trim(), address: f.address.value.trim(), phone: f.phone.value.trim(),
+termLabel: f.termLabel.value.trim(), dueDate: f.dueDate.value, siblingDiscountPercent: sib,
+receiptPrefix: (f.receiptPrefix.value.trim() || 'RCT').replace(/[^A-Za-z0-9/]/g, '').slice(0, 8) || 'RCT',
+bank: { bankName: f.bankName.value.trim(), accountName: f.accountName.value.trim(), accountNumber: acc }
+});
+saveKV(['school']).then(function () { changed(); toast('School details saved'); }, fail);
+}
+function saveFees(e) {
+e.preventDefault();
+var err = '', classes = [], levies = [], renamed = [];
+$$('#fees-rows tr').forEach(function (tr) {
+var name = tr.querySelector('[name=cname]').value.trim(), fee = L.parseAmount(tr.querySelector('[name=cfee]').value);
+if (!name) return;
+if (isNaN(fee)) err = err || 'The fee for ' + name + ' is not an amount.';
+if (classes.some(function (c) { return L.classKey(c.name) === L.classKey(name); })) err = err || name + ' is listed twice.';
+var id = tr.dataset.classId, old = S.classes.filter(function (c) { return c.id === id; })[0];
+if (old && L.classKey(old.name) !== L.classKey(name)) renamed.push([old.name, name]);
+classes.push({ id: id, name: name, fee: fee || 0 });
+});
+$$('#levy-rows tr').forEach(function (tr) {
+var name = tr.querySelector('[name=lname]').value.trim(), amt = L.parseAmount(tr.querySelector('[name=lamt]').value);
+if (!name) return;
+if (isNaN(amt)) err = err || 'The amount for ' + name + ' is not an amount.';
+levies.push({ id: tr.dataset.levyId, name: name, amount: amt || 0, group: tr.querySelector('[name=lgroup]').value, optional: tr.querySelector('[name=lopt]').checked });
+});
+if (err) { $('#fees-err').textContent = err; return; }
+var moved = [];
+renamed.forEach(function (pair) {
+S.students.forEach(function (s) { if (L.classKey(s.className) === L.classKey(pair[0])) { s.className = pair[1]; moved.push(s); } });
+});
+S.classes = classes; S.levies = levies;
+var ops = [{ store: 'kv', key: 'classes', put: classes }, { store: 'kv', key: 'levies', put: levies }]
+.concat(moved.map(function (s) { return { store: 'students', put: s }; }));
+DB.write(ops).then(function () { changed(); toast('Fees saved'); }, fail);
+}
+function backup() {
+var data = L.makeBackup(S);
+download(backupName(), JSON.stringify(data, null, 1), 'application/json');
+S.meta.lastBackupAt = new Date().toISOString();
+return saveKV(['meta']).then(function () { render(); toast('Backup downloaded. Keep it somewhere safe.'); }, fail);
+}
+function restorePicked(e) {
+var file = e.target.files[0]; e.target.value = '';
+if (!file) return;
+file.text().then(restoreText);
+}
+function restoreText(text) {
+return Promise.resolve().then(function () {
+var obj; try { obj = JSON.parse(text); } catch (er) { obj = null; }
+var v = L.validateBackup(obj);
+if (!v.ok) { alert(v.error); return false; }
+var msg = 'Restore the backup' + (v.summary.exportedAt ? ' from ' + new Date(v.summary.exportedAt).toLocaleString('en-GB') : '') + ' (' + v.summary.students + ' students, ' + v.summary.payments + ' payments)?' +
+(active().length ? '\n\nThis replaces the ' + active().length + ' students and ' + S.payments.length + ' payments on this computer now.' : '');
+if (!confirm(msg)) return false;
+var d = v.data;
+d.school.bank = d.school.bank || {};
+return DB.replaceAll({ kv: { school: d.school, classes: d.classes, levies: d.levies, meta: { lastBackupAt: S.meta.lastBackupAt || null, restoredAt: new Date().toISOString() } }, students: d.students, payments: d.payments })
+.then(function () { return load(); })
+.then(function () { ticked = {}; render(); toast('Backup restored'); return true; }, function (er) { fail(er); return false; });
+});
+}
+function newTerm(e) {
+e.preventDefault();
+var f = e.target, label = f.label.value.trim();
+if (!label) { $('#t-err').textContent = 'Enter the new term’s name.'; return; }
+var owing = active().filter(function (s) { return C.rows[s.id].balance > 0; }).length;
+if (!confirm('Start ' + label + '?\n\n' + owing + ' student' + (owing === 1 ? '' : 's') + ' with a balance will carry it forward as arrears. We will download a backup first.')) return;
+backup().then(function () {
+var next = L.startNewTerm(S, { label: label, dueDate: f.dueDate.value }, today);
+S.school = next.school; S.students = next.students;
+return DB.write([{ store: 'kv', key: 'school', put: S.school }].concat(S.students.map(function (s) { return { store: 'students', put: s }; })));
+}).then(function () { F.payTerm = ''; changed(); toast(label + ' started'); go('overview'); }, fail);
+}
+function erase() {
+var typed = prompt('This deletes every student, payment and setting in the fee tracker on this computer.\n\nType ERASE to confirm.');
+if (typed == null) return;
+if (typed.trim().toUpperCase() !== 'ERASE') { toast('Nothing was deleted'); return; }
+DB.replaceAll({ kv: {}, students: [], payments: [] }).then(function () { return load(); }).then(function () { ticked = {}; render(); toast('All fee tracker data erased from this computer'); }, fail);
+}
+function importDialog() {
+var html = '<h2 id="dlg-title">Import students</h2>' +
+'<p class="small">Use an Excel (.xlsx) or CSV file with one row per student. Columns we read: <b>Student name</b> and <b>Class</b> (needed), plus Admission no, Parent name, Parent phone, Parent email, Family code, Arrears brought forward, Discount and Amount paid this term. Other columns are ignored.</p>' +
+'<div class="row-btns"><button class="btn ghost sm" data-act="template">Download the template</button></div>' +
+'<div class="field" style="margin-top:12px"><label for="imp-file">Choose your file</label><input type="file" id="imp-file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>' +
+'<div id="imp-out"></div>';
+openDialog(html);
+$('#imp-file').addEventListener('change', function (e) {
+var file = e.target.files[0]; if (!file) return;
+var out = $('#imp-out'); out.innerHTML = '<p class="muted">Reading…</p>';
+var name = file.name.toLowerCase();
+var p;
+if (/\.xls$/.test(name)) p = Promise.reject(new Error('This is an old Excel file (.xls). In Excel choose File > Save As > Excel Workbook (.xlsx) or CSV, then import that.'));
+else if (/\.xlsx$/.test(name)) p = file.arrayBuffer().then(L.readXlsx);
+else p = file.text().then(L.parseCSV);
+p.then(function (rows) { previewImport(L.importRows(rows, { classes: S.classes, students: S.students, today: today })); },
+function (er) { out.innerHTML = '<div class="banner bad">' + esc(er.message || 'We could not read that file.') + '</div>'; });
+});
+}
+function previewImport(res) {
+var out = $('#imp-out');
+var html = '<div class="banner ' + (res.students.length ? 'ok' : 'bad') + '"><b>' + res.students.length + '</b> of ' + res.total + ' rows ready to import.' +
+(res.payments.length ? ' ' + res.payments.length + ' include an amount already paid this term.' : '') + '</div>';
+if (res.newClasses.length) html += '<div class="banner info">Not in your fee schedule yet: <b>' + esc(res.newClasses.join(', ')) + '</b>. We will add ' + (res.newClasses.length > 1 ? 'them' : 'it') + ' with a fee of ₦0 for you to fill in.</div>';
+if (res.errors.length) html += '<p><b>Rows we will skip (' + res.errors.length + ')</b></p><ul class="ft-issues">' + res.errors.map(function (x) { return '<li>Row ' + x.row + ': ' + esc(x.message) + '</li>'; }).join('') + '</ul>';
+if (res.warnings.length) html += '<p><b>Check these (' + res.warnings.length + ')</b></p><ul class="ft-issues">' + res.warnings.map(function (x) { return '<li>Row ' + x.row + ': ' + esc(x.message) + '</li>'; }).join('') + '</ul>';
+if (res.students.length) {
+html += '<div class="ft-preview"><table><thead><tr><th>Name</th><th>Class</th><th>Parent</th><th>Phone</th><th class="num">Arrears</th></tr></thead><tbody>' +
+res.students.slice(0, 20).map(function (s) {
+return '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.className) + '</td><td>' + esc(s.parentName) + '</td><td>' + esc(L.displayPhone(L.normalisePhone(s.parentPhone)) || s.parentPhone) + '</td><td class="num">' + (s.arrears ? N(s.arrears) : '') + '</td></tr>';
+}).join('') + '</tbody></table></div>' +
+'<div class="row-btns"><button class="btn" id="imp-go">Import ' + res.students.length + ' student' + (res.students.length > 1 ? 's' : '') + '</button></div>';
+}
+out.innerHTML = html;
+if ($('#imp-go')) $('#imp-go').addEventListener('click', function () {
+var newClasses = res.newClasses.map(function (n) { return { id: L.uid(), name: n, fee: 0 }; });
+var pays = res.payments.map(function (p) {
+var x = Object.assign({}, p, { termId: S.school.termId, receiptNo: '', createdAt: new Date().toISOString() });
+return x;
+});
+var classes = S.classes.concat(newClasses);
+var ops = res.students.map(function (s) { return { store: 'students', put: s }; })
+.concat(pays.map(function (p) { return { store: 'payments', put: p }; }));
+if (newClasses.length) ops.push({ store: 'kv', key: 'classes', put: classes });
+DB.write(ops).then(function () {
+S.classes = classes; S.students = S.students.concat(res.students); S.payments = S.payments.concat(pays);
+DB.persist();
+closeDialog(); changed();
+toast(res.students.length + ' students imported');
+go(newClasses.length ? 'setup' : 'students');
+}, fail);
+});
+}
+function template() {
+download('fee-tracker-import-template.csv', L.toCSV([L.TEMPLATE_HEADERS,
+['Ada Okafor', 'BFS/2024/001', 'Primary 3', 'Mrs Chioma Okafor', '0803 123 4567', '', 'OKAFOR', '25000', '', '50000'],
+['Tunde Okafor', 'BFS/2022/014', 'JSS 2', 'Mrs Chioma Okafor', '0803 123 4567', '', 'OKAFOR', '', '', ''],
+['Musa Bello', 'BFS/2023/101', 'SSS 1', 'Alhaji Bello', '0805 123 4567', 'bello@example.com', '', '', '10000', '']]));
+}
+function printDoc(html) {
+var area = $('#print-area');
+area.innerHTML = html;
+setTimeout(function () { window.print(); }, 50);
+}
+function docHead(title) {
+var sc = S.school;
+return '<div class="doc-head"><div><div class="doc-school">' + esc(sc.name || 'School') + '</div><div>' + esc([sc.address, sc.phone].filter(Boolean).join(' · ')) + '</div></div>' +
+'<div class="doc-title">' + esc(title) + '</div></div>';
+}
+function printReceipt(pid) {
+var p = payment(pid); if (!p) return;
+var s = student(p.studentId) || { name: '(deleted student)' };
+var r = C.rows[s.id];
+var bal = '';
+if (r && p.termId === S.school.termId) {
+var upTo = r.payments.filter(function (x) { return (x.date + (x.createdAt || '')) <= (p.date + (p.createdAt || '')); })
+.reduce(function (t, x) { return t + x.amount; }, 0);
+bal = '<tr><td>Total paid this term</td><td>' + N(upTo) + '</td></tr><tr><td>Balance after this payment</td><td><b>' + N(r.expected - upTo) + '</b></td></tr>';
+}
+var termLabel = p.termId === S.school.termId ? S.school.termLabel : ((S.school.previousTerms || []).filter(function (t) { return t.id === p.termId; })[0] || {}).label;
+printDoc('<div class="doc">' + docHead('Fee receipt') +
+'<table><tr><td>Receipt no</td><td><b>' + esc(p.receiptNo || '—') + '</b></td></tr><tr><td>Date</td><td>' + esc(L.formatDate(p.date)) + '</td></tr>' +
+'<tr><td>Received from</td><td>' + esc(p.senderName || s.parentName || '') + '</td></tr>' +
+'<tr><td>Student</td><td>' + esc(s.name) + (s.admissionNo ? ' (' + esc(s.admissionNo) + ')' : '') + '</td></tr><tr><td>Class</td><td>' + esc(s.className || '') + '</td></tr>' +
+(termLabel ? '<tr><td>Term</td><td>' + esc(termLabel) + '</td></tr>' : '') +
+'<tr><td>Paid by</td><td>' + esc([L.METHOD_LABEL[p.method] || p.method, p.reference].filter(Boolean).join(' · ')) + '</td></tr></table>' +
+'<div class="doc-amount">' + N(p.amount, { always2dp: true }) + '</div><div class="doc-words">' + esc(L.amountInWords(p.amount)) + '</div>' +
+'<table>' + bal + '</table>' +
+'<div class="doc-sign"><span>' + esc(S.school.bursarName ? S.school.bursarName + ', Bursar' : 'Bursar') + '</span><span>School stamp</span></div>' +
+'<div class="doc-foot">Thank you. Please keep this receipt.</div></div>');
+}
+function printClearance(id) {
+var s = student(id), r = C.rows[id];
+if (r.balance > 0 && !confirm(s.name + ' still owes ' + N(r.balance) + '. Issue an exam clearance pass anyway?')) return;
+var code = L.clearanceCode(s.id, S.school.termId);
+printDoc('<div class="doc">' + docHead('Exam clearance pass') +
+'<table><tr><td>Student</td><td><b>' + esc(s.name) + '</b></td></tr>' + (s.admissionNo ? '<tr><td>Admission no</td><td>' + esc(s.admissionNo) + '</td></tr>' : '') +
+'<tr><td>Class</td><td>' + esc(s.className) + '</td></tr><tr><td>Term</td><td>' + esc(S.school.termLabel || '') + '</td></tr>' +
+'<tr><td>Fees</td><td>' + (r.balance <= 0 ? 'Paid in full' : 'Cleared by the bursar') + '</td></tr><tr><td>Issued</td><td>' + esc(L.formatDate(today)) + '</td></tr>' +
+'<tr><td>Pass code</td><td class="doc-code">' + esc(code) + '</td></tr></table>' +
+'<div class="doc-cleared">CLEARED FOR EXAMINATIONS</div>' +
+'<div class="doc-sign"><span>Bursar</span><span>Principal / Head teacher</span></div>' +
+'<div class="doc-foot">Valid for ' + esc(S.school.termLabel || 'this term') + ' only. The pass code can be checked with the bursary.</div></div>');
+}
+function openDialog(html) {
+var d = $('#dlg');
+$('#dlg-body').innerHTML = html;
+if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+d.scrollTop = 0;
+}
+function closeDialog() { var d = $('#dlg'); if (d.open) d.close ? d.close() : d.removeAttribute('open'); }
+var ACTIONS = {
+'add-student': function () { studentForm(null); },
+'edit-student': function (el) { studentForm(el.dataset.id); },
+'del-student': function (el) { deleteStudent(el.dataset.id); },
+'open-student': function (el) { openStudent(el.dataset.id); },
+'pay': function (el) { paymentForm(el.dataset.id || null); },
+'del-payment': function (el) { deletePayment(el.dataset.id); },
+'receipt': function (el) { printReceipt(el.dataset.id); },
+'clearance': function (el) { printClearance(el.dataset.id); },
+'remind': function (el) { remind(el.dataset.id); },
+'promise': function (el) { promiseForm(el.dataset.id); },
+'handoff': handoff,
+'handoff-file': handoffFile,
+'import': importDialog,
+'template': template,
+'backup': function () { backup(); },
+'file-save': function () { fileSave(false); },
+'file-save-as': function () { fileSave(true); },
+'file-open': fileOpen,
+'restore-pick': function () { if (location.hash !== '#setup') history.replaceState(null, '', '#setup'); setTab('setup', true); $('#restore-file').click(); },
+'csv-students': function () { download('fee-tracker-students-' + slug(S.school.name) + '-' + today + '.csv', L.studentsCSV(S, C)); },
+'csv-payments': function () { download('fee-tracker-payments-' + slug(S.school.name) + '-' + today + '.csv', L.paymentsCSV(S)); },
+'erase': erase,
+'show-status': function (el) { F.status = el.dataset.status; go('students'); },
+'show-class': function (el) { F.cls = el.dataset.cls; F.status = ''; go('students'); },
+'add-class': function () { $('#fees-rows').insertAdjacentHTML('beforeend', feeRow({ id: L.uid(), name: '', fee: 0 })); $('#fees-rows tr:last-child input').focus(); },
+'add-levy': function () { $('#levy-rows').insertAdjacentHTML('beforeend', levyRow({ id: L.uid(), name: '', amount: 0, group: 'all' })); $('#levy-rows tr:last-child input').focus(); },
+'del-row': function (el) {
+var tr = el.closest('tr'), name = (tr.querySelector('[name=cname]') || {}).value;
+if (name && active().some(function (s) { return inClass(s, name); }) && !confirm('Some students are in ' + name + '. Remove the class anyway? They will show as not in your fee schedule.')) return;
+tr.remove();
+}
+};
+document.addEventListener('click', function (e) {
+var el = e.target.closest('[data-act]');
+if (!el || el.disabled) return;
+if (e.target.closest('input[type=checkbox]')) return;
+var fn = ACTIONS[el.dataset.act];
+if (!fn) return;
+if (el.tagName === 'TR' && e.target.closest('button,a,input')) return;
+e.preventDefault();
+fn(el, e);
+});
+document.addEventListener('change', function (e) {
+var t = e.target;
+if (t.dataset.tick) { if (t.checked) ticked[t.dataset.tick] = true; else delete ticked[t.dataset.tick]; tickUI(); return; }
+if (t.dataset.filter && t.tagName === 'SELECT') { F[t.dataset.filter] = t.value; render(); }
+});
+var qTimer;
+document.addEventListener('input', function (e) {
+var t = e.target;
+if (!t.dataset.filter || t.tagName !== 'INPUT') return;
+clearTimeout(qTimer);
+qTimer = setTimeout(function () {
+F[t.dataset.filter] = t.value;
+var id = t.id, pos = t.selectionStart;
+render();
+var again = document.getElementById(id);
+if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (er) {} }
+}, 180);
+});
+window.addEventListener('hashchange', function () { setTab(location.hash.slice(1), true); });
+window.addEventListener('online', renderStatus);
+window.addEventListener('offline', renderStatus);
+window.addEventListener('afterprint', function () { $('#print-area').innerHTML = ''; });
+var mb = $('.menu-btn');
+mb.addEventListener('click', function () { var m = $('.menu'); m.classList.toggle('open'); mb.setAttribute('aria-expanded', m.classList.contains('open')); });
+if (bc) bc.onmessage = function () { load().then(render); };
+setInterval(function () { if (L.todayISO() !== today) { recompute(); render(); } }, 60000);
+load().then(function () {
+var want = location.hash.slice(1);
+setTab(want || (S.school.name ? 'overview' : 'setup'));
+if (active().length) DB.persist();
+});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+window.addEventListener('load', function () { navigator.serviceWorker.register('/fee-tracker/sw.js', { scope: '/fee-tracker/' }).catch(function () {}); });
+}
+})();
+</script>
+</body>
+</html>

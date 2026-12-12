@@ -13,6 +13,12 @@ RewriteRule ^standard\.html$ /admin.html#standard [R=302,L,NE]
   Require all denied
 </FilesMatch>
 
+# The free School Fee Tracker's starter pack (/fee-tracker/) is a public download,
+# an exception to the .zip rule above. Later sections override earlier ones.
+<Files "Waterline-School-Fee-Tracker-Starter-Pack.zip">
+  Require all granted
+</Files>
+
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
   Header always set X-Frame-Options "DENY"

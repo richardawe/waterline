@@ -16,11 +16,13 @@
 <meta name="twitter:title" content="Free school fee tracker for Nigerian schools">
 <meta name="twitter:description" content="Track school fees by class, log part-payments, print receipts and clearance passes, and send polite WhatsApp reminders. Free, no login, works offline.">
 <meta name="theme-color" content="#0f5f4d">
-<link rel="manifest" href="/fee-tracker/manifest.webmanifest">
 <link rel="icon" href="/fee-tracker/icon.svg" type="image/svg+xml">
+<!-- hosted-only -->
+<link rel="manifest" href="/fee-tracker/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/fee-tracker/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<!-- /hosted-only -->
 <link rel="stylesheet" href="/assets/tokens.css">
 <link rel="stylesheet" href="/collections/assets/cl.css">
 <link rel="stylesheet" href="/fee-tracker/fee-tracker.css">
@@ -32,9 +34,18 @@
   <div class="wrap bar-in">
     <a class="logo" href="/fee-tracker/"><span class="logo-mark" aria-hidden="true">W</span>Waterline <small>Fee Tracker</small></a>
     <span class="ft-status" id="ft-status" role="status" aria-live="polite"></span>
+    <!-- hosted-only -->
+    <div class="ft-get" data-hosted>
+      <button class="btn sm ghost" id="ft-install" type="button" hidden>Install app</button>
+      <a class="btn sm ft-get-dl" href="/fee-tracker/Waterline-School-Fee-Tracker.html" download="Waterline-School-Fee-Tracker.html" data-get="html">Download offline copy</a>
+    </div>
+    <!-- /hosted-only -->
     <button class="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="ft-menu">☰</button>
     <nav class="menu" id="ft-menu" aria-label="Main">
       <a href="#help" data-go="help">How it works</a>
+      <!-- hosted-only -->
+      <a class="ft-menu-dl" href="/fee-tracker/Waterline-School-Fee-Tracker.html" download="Waterline-School-Fee-Tracker.html" data-get="html">Download offline copy</a>
+      <!-- /hosted-only -->
       <a href="/collections/schools/">School fee recovery</a>
     </nav>
   </div>
@@ -80,7 +91,14 @@
         <h3>Where is my data kept?</h3>
         <p>In this browser, on this computer only. Waterline cannot see it. If you use another computer, download a backup here and restore it there. Clearing your browser's site data deletes the records, so keep your backup files.</p>
         <h3>Using it without internet</h3>
-        <p>Open this page once while online. After that it opens without data, including in your browser's offline mode. In Chrome or Edge you can also choose <b>Install</b> from the address bar to open it like an app.</p>
+        <!-- hosted-only -->
+        <p>Open this page once while online. After that it opens without data, including in your browser's offline mode. Press <b>Install app</b> at the top (or <b>Install</b> in the Chrome or Edge address bar) to open it like an app.</p>
+        <p>You can also keep the tracker as a file: <b>Download offline copy</b> saves one file you double-click to open in any browser, with no internet at all. The starter pack adds an Excel template for your student list and a printable quick-start guide.</p>
+        <div class="row-btns" data-hosted><a class="btn" href="/fee-tracker/Waterline-School-Fee-Tracker.html" download="Waterline-School-Fee-Tracker.html" data-get="html">Download offline copy</a><a class="btn ghost" href="/fee-tracker/Waterline-School-Fee-Tracker-Starter-Pack.zip" download="Waterline-School-Fee-Tracker-Starter-Pack.zip" data-get="zip">Download starter pack (.zip)</a></div>
+        <!-- /hosted-only -->
+        <!-- offline-only
+        <p>This is the offline copy of the tracker: one file that opens in your browser with no internet at all. Keep it in one place, such as your Documents folder, and open it with the same browser each time, because your records are kept by that browser. Download a backup before you move the file or change browser, then restore it there.</p>
+        offline-only -->
         <h3>Help with parents who will not pay</h3>
         <p>For long-overdue balances, <a href="/collections/schools/">Waterline Collections</a> sends polite WhatsApp reminders in your school's name and lets parents pay straight into your account. There is nothing to pay upfront: the fee is 20% of what is recovered, and only when it is collected. It is entirely optional; the tracker stays free either way.</p>
       </div>
@@ -96,10 +114,39 @@
 </footer>
 
 <dialog id="dlg" class="ft-dlg" aria-labelledby="dlg-title"><form method="dialog" class="ft-dlg-x"><button class="btn ghost sm" aria-label="Close">✕</button></form><div id="dlg-body"></div></dialog>
+<!-- hosted-only -->
+<dialog id="ft-get-dlg" class="ft-dlg ft-small-dlg" aria-labelledby="ft-get-title">
+  <form method="dialog" class="ft-dlg-x"><button class="btn ghost sm" aria-label="Close">✕</button></form>
+  <h2 id="ft-get-title">Download the fee tracker</h2>
+  <p class="small" id="ft-get-what">Enter your email and your download starts straight away.</p>
+  <form id="ft-get-form" novalidate>
+    <div class="field">
+      <label for="ft-get-email">Email</label>
+      <input type="email" id="ft-get-email" name="email" required autocomplete="email" inputmode="email" maxlength="254" aria-describedby="ft-get-note">
+      <p class="hint" id="ft-get-note">We only use this to share free tracker updates. Your students' fee records stay on your computer and are never sent to Waterline.</p>
+    </div>
+    <div id="ft-get-err" class="err" role="alert"></div>
+    <button class="btn block" type="submit" id="ft-get-go">Download</button>
+  </form>
+</dialog>
+<dialog id="ft-install-dlg" class="ft-dlg ft-small-dlg" aria-labelledby="ft-install-title">
+  <form method="dialog" class="ft-dlg-x"><button class="btn ghost sm" aria-label="Close">✕</button></form>
+  <h2 id="ft-install-title">Install the fee tracker</h2>
+  <ol class="ft-steps" id="ft-install-steps">
+    <li>Tap <b>Share</b> <span aria-hidden="true">(the square with an arrow)</span>.</li>
+    <li>Tap <b>Add to Home Screen</b>.</li>
+  </ol>
+  <p class="small muted">It then opens from your home screen like an app, with or without internet.</p>
+</dialog>
+<!-- /hosted-only -->
 <div id="print-area" aria-hidden="true"></div>
 
 <script src="/fee-tracker/logic.js"></script>
 <script src="/fee-tracker/db.js"></script>
 <script src="/fee-tracker/app.js"></script>
+<!-- hosted-only -->
+<script src="/assets/config.js"></script>
+<script src="/fee-tracker/hosted.js"></script>
+<!-- /hosted-only -->
 </body>
 </html>

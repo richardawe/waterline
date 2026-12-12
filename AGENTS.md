@@ -39,7 +39,11 @@ A loan-book structured-finance platform for Nigerian lenders, in three parts:
 6. **School Fee Tracker** (`/fee-tracker/`, public, free) — an offline PWA
    for school bursars with no backend: records live only in the browser
    (IndexedDB). Optional handoff file uses the Collections school upload
-   columns. Full reference: `docs/fee-tracker.md`.
+   columns. Also downloadable as one offline HTML file and a starter-pack
+   zip, **generated** by `scripts/build_fee_tracker_offline.py` (re-run and
+   commit after editing the tracker; a test fails while they're stale). The
+   website asks for an email before the download (ops → Leads → Fee tracker
+   downloads). Full reference: `docs/fee-tracker.md`.
 
 ## Architecture
 

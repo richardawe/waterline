@@ -1,21 +1,35 @@
 /* Waterline School Fee Tracker: the page.
  *
- * Everything is held in memory (S), saved to IndexedDB through FeeDB on each
- * change, and summarised by FeeLogic.computeAll. Nothing is sent to a server:
- * the only ways data leaves the computer are files the bursar downloads and
- * wa.me links the bursar opens.
+ * Everything is held in memory (S), saved on this computer through FeeDB on
+ * each change, and summarised by FeeLogic.computeAll. Nothing is sent to a
+ * server: the only ways data leaves the computer are files the bursar
+ * downloads or saves, and wa.me links the bursar opens.
+ *
+ * The same file runs on waterline.ng/fee-tracker/ and inside the downloaded
+ * single-file copy (Waterline-School-Fee-Tracker.html, opened as file://).
+ * In the copy, links to the website point at https://waterline.ng and the
+ * download / install buttons are hidden.
  */
 (function () {
   'use strict';
   var L = window.FeeLogic, DB = window.FeeDB;
   var WATERLINE_WA = '2349113104482';
+  var LOCAL = location.protocol === 'file:';            // the downloaded offline copy
+  var SITE = LOCAL ? 'https://waterline.ng' : '';         // links to the website (plain links, never fetched)
+  var OFFLINE_FILE = 'Waterline-School-Fee-Tracker.html';
+  var STARTER_PACK = 'Waterline-School-Fee-Tracker-Starter-Pack.zip';
+  // Save to a real file (Chrome and Edge only). The handle lasts while the page is open.
+  var CAN_SAVE_FILE = typeof window.showSaveFilePicker === 'function' && typeof window.showOpenFilePicker === 'function';
+  var fileHandle = null, fileSaveTimer = null;
+  if (LOCAL) document.documentElement.classList.add('ft-local');
   var S = { school: {}, classes: [], levies: [], students: [], payments: [], meta: {} };
   var C = { rows: {}, totals: { counts: {} } };
   var today = L.todayISO();
   var tab = 'overview';
   var F = { cls: '', status: '', q: '', payQ: '', payMethod: '', payTerm: '', defCls: '', defQ: '', defSort: 'balance' };
   var ticked = {};
-  var bc = 'BroadcastChannel' in window ? new BroadcastChannel('wl-fee-tracker') : null;
+  var bc = null;
+  try { if ('BroadcastChannel' in window) bc = new BroadcastChannel('wl-fee-tracker'); } catch (e) { bc = null; }
 
   /* ------------------------------------------------------------ helpers */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -89,7 +103,7 @@
 
   /* ------------------------------------------------------------ saving */
   function recompute() { today = L.todayISO(); C = L.computeAll(S, today); }
-  function changed() { recompute(); render(); if (bc) bc.postMessage('changed'); }
+  function changed() { recompute(); render(); if (bc) bc.postMessage('changed'); queueFileSave(); }
   function saveKV(keys) {
     return DB.write(keys.map(function (k) { return { store: 'kv', key: k, put: S[k] }; }));
   }
@@ -487,7 +501,7 @@
       '<div class="ft-quiet"><h3>Optional: help with long-overdue balances</h3>' +
         '<p>Tick the parents above you would like Waterline Collections to follow up. We prepare a file with only those accounts; nothing leaves this computer unless you upload it yourself. Waterline Collections sends polite WhatsApp reminders in your school’s name and parents pay straight into your account. ₦0 upfront; 20% only on money collected.</p>' +
         '<div class="row-btns"><button class="btn ghost sm" data-act="handoff"' + (nTicked ? '' : ' disabled') + '>Prepare file for Waterline Collections' + (nTicked ? ' (' + nTicked + ' ticked)' : '') + '</button>' +
-        '<a class="btn ghost sm" href="/collections/schools/" target="_blank" rel="noopener">How it works</a></div></div>';
+        '<a class="btn ghost sm" href="' + SITE + '/collections/schools/" target="_blank" rel="noopener">How it works</a></div></div>';
     var all = $('#df-all');
     if (all) all.addEventListener('change', function () {
       list.forEach(function (s) { if (all.checked) ticked[s.id] = true; else delete ticked[s.id]; });
@@ -548,9 +562,9 @@
       (h.skipped.length ? '<div class="banner warn">Left out:<ul class="ft-issues">' + h.skipped.map(function (x) { return '<li>' + esc(x.student.name) + ': ' + esc(x.reason) + '</li>'; }).join('') + '</ul>Add the missing details and try again.</div>' : '') +
       '<ol class="ft-steps"><li><b>Download the file.</b> It holds only the parents you ticked: name, phone, email, admission no, the child’s first name, the balance and the due date.' +
         '<div class="row-btns" style="margin-top:6px"><button class="btn" data-act="handoff-file"' + (h.count ? '' : ' disabled') + '>Download file (CSV)</button></div></li>' +
-      '<li><b>Create a free account</b> for your school. <a href="/collections/signup/?segment=school" target="_blank" rel="noopener">Sign up for Waterline Collections</a> (or <a href="/collections/login/" target="_blank" rel="noopener">log in</a>).</li>' +
+      '<li><b>Create a free account</b> for your school. <a href="' + SITE + '/collections/signup/?segment=school" target="_blank" rel="noopener">Sign up for Waterline Collections</a> (or <a href="' + SITE + '/collections/login/" target="_blank" rel="noopener">log in</a>).</li>' +
       '<li><b>Upload the file</b> on the Upload page. It is already in the right format, and every row is checked before any message is sent.</li></ol>' +
-      '<p class="small muted">₦0 upfront. Waterline’s fee is 20% of what is recovered, and only when it is collected. <a href="/collections/recovery-cost/" target="_blank" rel="noopener">How the fee works</a></p>' +
+      '<p class="small muted">₦0 upfront. Waterline’s fee is 20% of what is recovered, and only when it is collected. <a href="' + SITE + '/collections/recovery-cost/" target="_blank" rel="noopener">How the fee works</a></p>' +
       '<div class="ft-sec"><p class="small">Prefer to talk first? This WhatsApp message shares only the number of accounts and the total, not names or phone numbers.</p>' +
       '<a class="btn wa sm" href="https://wa.me/' + WATERLINE_WA + '?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener">Message Waterline on WhatsApp</a></div>';
     openDialog(html);
@@ -595,10 +609,13 @@
       '<div class="card"><h2>Backup and restore</h2><p class="small muted">Your records live only in this browser on this computer. Download a backup at least once a week and keep a copy somewhere safe, such as a flash drive or your email.' +
         (S.meta.lastBackupAt ? ' Last backup: ' + esc(new Date(S.meta.lastBackupAt).toLocaleString('en-GB')) + '.' : '') + '</p>' +
         '<div class="row-btns"><button class="btn" data-act="backup">Download backup</button><button class="btn ghost" data-act="restore-pick">Restore from a backup</button></div>' +
+        fileSaveSection() +
         '<h3 style="margin-top:16px">Spreadsheets</h3><div class="row-btns"><button class="btn ghost" data-act="import">Import students (Excel or CSV)</button>' +
         '<button class="btn ghost" data-act="template">Download import template</button><button class="btn ghost" data-act="csv-students">Download students and balances (CSV)</button>' +
         '<button class="btn ghost" data-act="csv-payments">Download payments (CSV)</button></div>' +
         '<input type="file" id="restore-file" accept=".json,application/json" class="hidden"></div>' +
+
+      getCopySection() +
 
       '<form id="term-form" class="card" novalidate><h2>Start a new term</h2><p class="small muted">Every unpaid balance moves into arrears for the new term, overpayments become credit, and promises are cleared. Payments from this term stay in your records. We download a backup first.</p>' +
         '<div class="ft-grid"><div class="field"><label for="t-label">New term</label><input type="text" id="t-label" name="label" required placeholder="e.g. Third Term 2026/2027"></div>' +
@@ -612,6 +629,68 @@
     $('#fees-form').addEventListener('submit', saveFees);
     $('#term-form').addEventListener('submit', newTerm);
     $('#restore-file').addEventListener('change', restorePicked);
+  }
+  /* Save the records to a real .json file the bursar chooses (Chrome and Edge). Once a file is
+   * chosen, every change is written to it again while the page stays open. The file is the
+   * same format as a downloaded backup, so "Restore from a backup" reads it too. */
+  function fileSaveSection() {
+    if (!CAN_SAVE_FILE) return '';
+    return '<h3 style="margin-top:16px">Save to a file on this computer</h3><p class="small muted">Choose a file in Documents or on your Desktop. ' +
+      'While the tracker is open, every change is saved to that file too, so it is always up to date. Open it here on any computer to carry on.</p>' +
+      (fileHandle ? '<div class="banner ok small" id="ft-file-on">Saving every change to <b>' + esc(fileHandle.name) + '</b>' +
+        (S.meta.lastFileSaveAt ? ' · last saved ' + esc(new Date(S.meta.lastFileSaveAt).toLocaleTimeString('en-GB')) : '') + '</div>' : '') +
+      '<div class="row-btns"><button class="btn ghost" data-act="file-save">' + (fileHandle ? 'Save to the file now' : 'Save records to a file on this computer') + '</button>' +
+      '<button class="btn ghost" data-act="file-open">Open saved file</button>' +
+      (fileHandle ? '<button class="btn ghost" data-act="file-save-as">Save to a different file</button>' : '') + '</div>';
+  }
+  /* The website only: get the tracker as a file to keep (it works without internet). */
+  function getCopySection() {
+    if (LOCAL) {
+      return '<div class="card"><h2>This is your offline copy</h2><p class="small muted">It works without internet. Your records are kept by this browser for this file, so keep the file in one place, ' +
+        'such as your Documents folder, and open it with the same browser each time. Download a backup before you move the file or change browser, then restore it there.</p></div>';
+    }
+    return '<div class="card" data-hosted><h2>Keep a copy on your computer</h2><p class="small muted">Download the tracker as a single file. Double-click it to open it in your browser, ' +
+      'with or without internet. The starter pack adds an Excel template for your student list and a printable quick-start guide.</p>' +
+      '<div class="row-btns"><a class="btn" href="/fee-tracker/' + OFFLINE_FILE + '" download="' + OFFLINE_FILE + '" data-get="html">Download offline copy</a>' +
+      '<a class="btn ghost" href="/fee-tracker/' + STARTER_PACK + '" download="' + STARTER_PACK + '" data-get="zip">Download starter pack (.zip)</a></div></div>';
+  }
+  function backupName() { return 'fee-tracker-backup-' + slug(S.school.name) + '-' + today + '.json'; }
+  function writeFile(handle) {
+    var text = JSON.stringify(L.makeBackup(S), null, 1);
+    return handle.createWritable().then(function (w) { return w.write(text).then(function () { return w.close(); }); }).then(function () {
+      S.meta.lastBackupAt = S.meta.lastFileSaveAt = new Date().toISOString();
+      return saveKV(['meta']);
+    });
+  }
+  function fileSave(pickNew) {
+    var pick = (fileHandle && !pickNew) ? Promise.resolve(fileHandle) : window.showSaveFilePicker({
+      suggestedName: 'fee-tracker-records-' + slug(S.school.name) + '.json',
+      types: [{ description: 'Fee tracker records', accept: { 'application/json': ['.json'] } }]
+    });
+    return pick.then(function (h) { fileHandle = h; return writeFile(h); })
+      .then(function () { render(); toast('Saved to ' + fileHandle.name); }, function (e) { if (!e || e.name !== 'AbortError') fail(e); });
+  }
+  function queueFileSave() {
+    if (!fileHandle) return;
+    clearTimeout(fileSaveTimer);
+    fileSaveTimer = setTimeout(function () {
+      writeFile(fileHandle).then(function () {
+        var on = $('#ft-file-on'); if (on) on.innerHTML = 'Saving every change to <b>' + esc(fileHandle.name) + '</b> · last saved ' + esc(new Date().toLocaleTimeString('en-GB'));
+      }, function (e) { fileHandle = null; render(); fail(new Error('The records file could not be updated' + (e && e.message ? ': ' + e.message : '') + '. Choose it again in Setup.')); });
+    }, 800);
+  }
+  function fileOpen() {
+    var handle;
+    window.showOpenFilePicker({ types: [{ description: 'Fee tracker records', accept: { 'application/json': ['.json'] } }] })
+      .then(function (hs) { handle = hs[0]; return handle.getFile(); })
+      .then(function (file) { return file.text(); })
+      .then(function (text) {
+        return restoreText(text).then(function (ok) {
+          if (!ok || !handle.requestPermission) return;
+          // keep saving to the file just opened, if the browser allows writing to it
+          return handle.requestPermission({ mode: 'readwrite' }).then(function (p) { if (p === 'granted') { fileHandle = handle; render(); } }, function () {});
+        });
+      }, function (e) { if (!e || e.name !== 'AbortError') fail(e); });
   }
   function feeRow(c) {
     return '<tr data-class-id="' + esc(c.id) + '"><td><label class="sr">Class name</label><input type="text" name="cname" value="' + esc(c.name) + '"></td>' +
@@ -678,7 +757,7 @@
 
   function backup() {
     var data = L.makeBackup(S);
-    download('fee-tracker-backup-' + slug(S.school.name) + '-' + today + '.json', JSON.stringify(data, null, 1), 'application/json');
+    download(backupName(), JSON.stringify(data, null, 1), 'application/json');
     S.meta.lastBackupAt = new Date().toISOString();
     return saveKV(['meta']).then(function () { render(); toast('Backup downloaded. Keep it somewhere safe.'); }, fail);
   }
@@ -686,18 +765,22 @@
   function restorePicked(e) {
     var file = e.target.files[0]; e.target.value = '';
     if (!file) return;
-    file.text().then(function (text) {
+    file.text().then(restoreText);
+  }
+  /* -> Promise<true if restored> */
+  function restoreText(text) {
+    return Promise.resolve().then(function () {
       var obj; try { obj = JSON.parse(text); } catch (er) { obj = null; }
       var v = L.validateBackup(obj);
-      if (!v.ok) { alert(v.error); return; }
+      if (!v.ok) { alert(v.error); return false; }
       var msg = 'Restore the backup' + (v.summary.exportedAt ? ' from ' + new Date(v.summary.exportedAt).toLocaleString('en-GB') : '') + ' (' + v.summary.students + ' students, ' + v.summary.payments + ' payments)?' +
         (active().length ? '\n\nThis replaces the ' + active().length + ' students and ' + S.payments.length + ' payments on this computer now.' : '');
-      if (!confirm(msg)) return;
+      if (!confirm(msg)) return false;
       var d = v.data;
       d.school.bank = d.school.bank || {};
-      DB.replaceAll({ kv: { school: d.school, classes: d.classes, levies: d.levies, meta: { lastBackupAt: S.meta.lastBackupAt || null, restoredAt: new Date().toISOString() } }, students: d.students, payments: d.payments })
+      return DB.replaceAll({ kv: { school: d.school, classes: d.classes, levies: d.levies, meta: { lastBackupAt: S.meta.lastBackupAt || null, restoredAt: new Date().toISOString() } }, students: d.students, payments: d.payments })
         .then(function () { return load(); })
-        .then(function () { ticked = {}; render(); toast('Backup restored'); }, fail);
+        .then(function () { ticked = {}; render(); toast('Backup restored'); return true; }, function (er) { fail(er); return false; });
     });
   }
 
@@ -856,6 +939,9 @@
     'import': importDialog,
     'template': template,
     'backup': function () { backup(); },
+    'file-save': function () { fileSave(false); },
+    'file-save-as': function () { fileSave(true); },
+    'file-open': fileOpen,
     // switch tab synchronously so the file picker still counts as a user click
     'restore-pick': function () { if (location.hash !== '#setup') history.replaceState(null, '', '#setup'); setTab('setup', true); $('#restore-file').click(); },
     'csv-students': function () { download('fee-tracker-students-' + slug(S.school.name) + '-' + today + '.csv', L.studentsCSV(S, C)); },

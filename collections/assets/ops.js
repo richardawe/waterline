@@ -6,7 +6,7 @@
   // (the page and its API check the role as well).
   var AREAS = [
     { label: 'Home', pages: [['overview', 'Today']] },
-    { label: 'Leads', pages: [['leads', 'Pipeline'], ['salesdocs', 'Sales documents']] },
+    { label: 'Leads', pages: [['leads', 'Pipeline'], ['salesdocs', 'Sales documents'], ['downloads', 'Fee tracker downloads']] },
     { label: 'Inbox', pages: [['inbox', 'Conversations']] },
     { label: 'Collection', pages: [['queue', 'Outreach queue'], ['clients', 'Clients'], ['proofs', 'Payment proofs & disputes']] },
     { label: 'Money', pages: [['invoices', 'Invoices'], ['fees', 'Fee proposals'], ['expenses', 'Expenses']] },
@@ -88,7 +88,8 @@
         (o.contact_window_enforced ? '<div class="banner ' + (o.in_contact_window ? 'ok' : 'warn') + '">' + (o.in_contact_window ? 'Inside the contact window (8am–7pm WAT, Mon–Sat).' : 'Outside the contact window — messages can\'t be marked sent right now.') + '</div>' : '') +
         '<h2>Leads</h2><div class="stats">' +
         s(o.new_prospects_today + o.new_waitlist, 'New leads', '?pst=New#leads') + s(o.new_prospects_today, 'New prospects added today', '?pst=New#leads') +
-        s(o.new_waitlist, 'New waitlist sign-ups', '?pst=New&plist=waitlist#leads') + '</div>' +
+        s(o.new_waitlist, 'New waitlist sign-ups', '?pst=New&plist=waitlist#leads') +
+        s(o.fee_tracker_downloads_7d, 'Fee tracker downloads (7 days)', '#downloads') + '</div>' +
         '<h2>Inbox</h2><div class="stats">' + s(o.inbox_needs_reply, 'Conversations waiting for a reply', '#inbox') + '</div>' +
         '<h2>Collection</h2><div class="stats">' +
         s(o.pending_approvals, 'Clients waiting for approval', '?f=Pending#clients') + s(o.queue_remaining, 'Messages left to send today', '#queue') +
@@ -1392,6 +1393,23 @@
           }).catch(fail);
         };
       });
+    });
+  };
+
+  // Downloads of the free School Fee Tracker's offline copy (/fee-tracker/): the email given and the file.
+  var FT_FILE = { html: 'Offline copy (.html)', zip: 'Starter pack (.zip)' };
+  R.downloads = function () {
+    return get('/fee-tracker-downloads').then(function (d) {
+      view.innerHTML = '<h1>Fee tracker downloads</h1>' +
+        '<p class="muted small">Everyone who downloaded the free School Fee Tracker from <a href="/fee-tracker/" target="_blank" rel="noopener">waterline.ng/fee-tracker</a>. ' +
+        'The page asks for an email only; the tracker\'s fee records stay on the school\'s computer and never come here. They agreed to hear about tracker updates.</p>' +
+        '<div class="stats"><div class="stat"><b>' + d.total + '</b><span>Downloads</span></div><div class="stat"><b>' + d.unique_emails + '</b><span>Different emails</span></div>' +
+        '<div class="stat"><b>' + d.last_7_days + '</b><span>In the last 7 days</span></div><div class="stat"><b>' + d.html + ' · ' + d.zip + '</b><span>Offline copy · starter pack</span></div></div>' +
+        '<div class="card table-wrap"><table><thead><tr><th>When</th><th>Email</th><th>File</th></tr></thead><tbody>' +
+        (d.downloads.length ? d.downloads.map(function (r) {
+          return '<tr><td class="small nowrap">' + CL.datetime(r.created_at) + '</td><td class="small"><a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a>' +
+            (r.returning ? ' <span class="pill">Downloaded before</span>' : '') + '</td><td class="small">' + esc(FT_FILE[r.file] || r.file) + '</td></tr>';
+        }).join('') : '<tr><td colspan="3" class="muted">No downloads yet.</td></tr>') + '</tbody></table></div>';
     });
   };
 
