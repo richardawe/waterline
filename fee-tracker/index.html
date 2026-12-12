@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en-NG">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Free School Fee Tracker for Nigerian Schools (Works Offline) | Waterline</title>
+<meta name="description" content="A free school fee tracker for bursars in Nigeria. Track fees by class, log part-payments, print receipts and exam clearance passes, and send polite WhatsApp reminders. No login, works offline, and your records stay on your computer.">
+<link rel="canonical" href="https://waterline.ng/fee-tracker/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Waterline">
+<meta property="og:locale" content="en_NG">
+<meta property="og:url" content="https://waterline.ng/fee-tracker/">
+<meta property="og:title" content="Free school fee tracker for Nigerian schools">
+<meta property="og:description" content="Track school fees by class, log part-payments, print receipts and clearance passes, and send polite WhatsApp reminders. Free, no login, works offline.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Free school fee tracker for Nigerian schools">
+<meta name="twitter:description" content="Track school fees by class, log part-payments, print receipts and clearance passes, and send polite WhatsApp reminders. Free, no login, works offline.">
+<meta name="theme-color" content="#0f5f4d">
+<link rel="manifest" href="/fee-tracker/manifest.webmanifest">
+<link rel="icon" href="/fee-tracker/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/fee-tracker/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/assets/tokens.css">
+<link rel="stylesheet" href="/collections/assets/cl.css">
+<link rel="stylesheet" href="/fee-tracker/fee-tracker.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "School Fee Tracker by Waterline", "url": "https://waterline.ng/fee-tracker/", "applicationCategory": "FinanceApplication", "operatingSystem": "Any (runs in a web browser)", "browserRequirements": "Requires a modern web browser. Works offline after the first visit.", "inLanguage": "en-NG", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "NGN"}, "description": "A free school fee tracker for bursars in Nigeria. Track fees by class, log part-payments, print receipts and exam clearance passes, and send polite WhatsApp reminders. No login, works offline, and records stay on the user's computer.", "featureList": ["Fee schedule by class with optional levies", "Excel and CSV import, including arrears from past terms", "Cash, bank transfer and POS payments with part-payments", "Sibling discounts", "Printable fee receipts and exam clearance passes", "Defaulters list with promise-to-pay dates", "WhatsApp reminders with your bank details", "Backup and restore to a file on your computer"], "provider": {"@type": "Organization", "name": "Waterline", "url": "https://waterline.ng/"}}</script>
+</head>
+<body class="ft">
+<a class="sr skip" href="#app">Skip to the tracker</a>
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="logo" href="/fee-tracker/"><span class="logo-mark" aria-hidden="true">W</span>Waterline <small>Fee Tracker</small></a>
+    <span class="ft-status" id="ft-status" role="status" aria-live="polite"></span>
+    <button class="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="ft-menu">☰</button>
+    <nav class="menu" id="ft-menu" aria-label="Main">
+      <a href="#help" data-go="help">How it works</a>
+      <a href="/collections/schools/">School fee recovery</a>
+    </nav>
+  </div>
+  <nav class="subnav" aria-label="Fee tracker">
+    <div class="wrap" role="tablist">
+      <a href="#overview" data-tab="overview" role="tab">Overview</a>
+      <a href="#students" data-tab="students" role="tab">Students</a>
+      <a href="#payments" data-tab="payments" role="tab">Payments</a>
+      <a href="#defaulters" data-tab="defaulters" role="tab">Defaulters</a>
+      <a href="#setup" data-tab="setup" role="tab">Setup &amp; backup</a>
+    </div>
+  </nav>
+</header>
+
+<main id="app" tabindex="-1">
+  <div class="wrap">
+    <noscript><div class="banner bad">The fee tracker needs JavaScript switched on in your browser.</div></noscript>
+    <div id="ft-banners"></div>
+    <section id="intro" class="ft-intro hidden" aria-labelledby="intro-h">
+      <h1 id="intro-h">Free school fee tracker</h1>
+      <p class="lede">For bursars and school owners in Nigeria. Set your fees by class, record payments, print receipts and exam clearance passes, and send polite WhatsApp reminders.</p>
+      <ul class="ft-promises">
+        <li><b>Free.</b> No login and no subscription.</li>
+        <li><b>Works offline.</b> Once it has opened here, it keeps working without data.</li>
+        <li><b>Private.</b> Your records stay on this computer. Nothing is sent anywhere unless you choose to.</li>
+      </ul>
+    </section>
+    <div id="panel-overview" class="panel" role="tabpanel" hidden></div>
+    <div id="panel-students" class="panel" role="tabpanel" hidden></div>
+    <div id="panel-payments" class="panel" role="tabpanel" hidden></div>
+    <div id="panel-defaulters" class="panel" role="tabpanel" hidden></div>
+    <div id="panel-setup" class="panel" role="tabpanel" hidden></div>
+    <div id="panel-help" class="panel" role="tabpanel" hidden>
+      <div class="card">
+        <h2>How the fee tracker works</h2>
+        <ol class="ft-steps">
+          <li><b>Set up once.</b> Add your school name, bank details, current term and the fee for each class. Add levies such as PTA, uniform or bus, and say which classes they apply to.</li>
+          <li><b>Add students.</b> Type them in, or import your Excel or CSV list. Include any arrears from past terms so nothing is forgotten.</li>
+          <li><b>Record payments.</b> Cash, bank transfer or POS, in as many part-payments as parents make. Print a receipt each time.</li>
+          <li><b>Follow up.</b> The Defaulters tab lists everyone overdue. Record a promise-to-pay date, and send a polite reminder on WhatsApp with your bank details already in it.</li>
+          <li><b>Back up.</b> Download a backup file every week and keep a copy on a flash drive or in your email. If this computer is lost or the browser is cleared, you restore from that file.</li>
+        </ol>
+        <h3>Where is my data kept?</h3>
+        <p>In this browser, on this computer only. Waterline cannot see it. If you use another computer, download a backup here and restore it there. Clearing your browser's site data deletes the records, so keep your backup files.</p>
+        <h3>Using it without internet</h3>
+        <p>Open this page once while online. After that it opens without data, including in your browser's offline mode. In Chrome or Edge you can also choose <b>Install</b> from the address bar to open it like an app.</p>
+        <h3>Help with parents who will not pay</h3>
+        <p>For long-overdue balances, <a href="/collections/schools/">Waterline Collections</a> sends polite WhatsApp reminders in your school's name and lets parents pay straight into your account. There is nothing to pay upfront: the fee is 20% of what is recovered, and only when it is collected. It is entirely optional; the tracker stays free either way.</p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>Free from Waterline. Your fee records stay in this browser on this computer; Waterline does not receive them. · <a href="/collections/schools/">School fee recovery</a> · <a href="/collections/privacy/">Privacy policy</a> · WhatsApp <a href="https://wa.me/2349113104482" target="_blank" rel="noopener">+234 911 310 4482</a></p>
+    <p class="tiny">Waterline is a service of 3D7 Technologies Limited (RC 6979200), Lagos, Nigeria · <a href="https://waterline.ng/">waterline.ng</a></p>
+  </div>
+</footer>
+
+<dialog id="dlg" class="ft-dlg" aria-labelledby="dlg-title"><form method="dialog" class="ft-dlg-x"><button class="btn ghost sm" aria-label="Close">✕</button></form><div id="dlg-body"></div></dialog>
+<div id="print-area" aria-hidden="true"></div>
+
+<script src="/fee-tracker/logic.js"></script>
+<script src="/fee-tracker/db.js"></script>
+<script src="/fee-tracker/app.js"></script>
+</body>
+</html>

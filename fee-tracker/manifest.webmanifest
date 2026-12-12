@@ -1,0 +1,17 @@
+{
+  "name": "School Fee Tracker by Waterline",
+  "short_name": "Fee Tracker",
+  "description": "Free, offline school fee tracker for Nigerian schools. Your records stay on this computer.",
+  "id": "/fee-tracker/",
+  "start_url": "/fee-tracker/",
+  "scope": "/fee-tracker/",
+  "display": "standalone",
+  "background_color": "#f6f7f6",
+  "theme_color": "#0f5f4d",
+  "lang": "en-GB",
+  "icons": [
+    { "src": "/fee-tracker/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/fee-tracker/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/fee-tracker/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
