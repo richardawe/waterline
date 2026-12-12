@@ -107,19 +107,38 @@ def test_page_is_wired_as_an_offline_pwa():
 def test_manifest_is_not_blocked_by_the_site_htaccess():
     htaccess = (ROOT / "deploy" / ".htaccess.preview.template").read_text(encoding="utf-8")
     blocked = re.search(r'<FilesMatch "\\\.\(([^)]+)\)\$">\s*Require all denied', htaccess).group(1).split("|")
+    # named exceptions, after the rule they override (the starter pack .zip is a public download)
+    allowed = set(re.findall(r'<Files "([^"]+)">\s*Require all granted', htaccess[htaccess.index("Require all denied\n</FilesMatch>"):]))
     for p in FT.iterdir():
-        assert p.suffix.lstrip(".") not in blocked, p.name
+        assert p.suffix.lstrip(".") not in blocked or p.name in allowed, p.name
 
 
 def test_records_never_leave_the_browser():
     code = "\n".join(_read(n) for n in ("app.js", "logic.js", "db.js"))
-    for forbidden in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "WATERLINE_API_BASE", "localStorage"):
+    for forbidden in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "WATERLINE_API_BASE", "EventSource", "import("):
         assert forbidden not in code, forbidden
+    # localStorage only as db.js's fallback store when a browser blocks IndexedDB (it stays on this computer)
+    assert "localStorage" not in _read("app.js") + _read("logic.js")
     html = _read("index.html")
     assert "clarity" not in html.lower()  # no session recording on a page full of pupils' names
-    assert "config.js" not in html
+    # waterline.ng only in plain links (the offline copy's links to the website), never requested
     hosts = set(re.findall(r"https://([a-z0-9.-]+)", code))
-    assert hosts <= {"wa.me"}, hosts
+    assert hosts <= {"wa.me", "waterline.ng"}, hosts
+
+
+def test_website_extras_send_only_the_download_email():
+    """hosted.js (website only, left out of the offline copy) makes the page's one network call:
+    the email and file name for the download capture. It never reads the records."""
+    js = _read("hosted.js")
+    assert js.count("fetch(") == 1 and "/collections/public/fee-tracker/downloads" in js
+    assert "JSON.stringify({ email: value, file: kind })" in js
+    for forbidden in ("FeeDB", "FeeLogic", "indexedDB", "XMLHttpRequest", "sendBeacon", "WebSocket"):
+        assert forbidden not in js, forbidden
+    assert "if (location.protocol === 'file:') return;" in js
+    html = _read("index.html")
+    for tag in ('<script src="/assets/config.js"></script>', '<script src="/fee-tracker/hosted.js"></script>'):
+        block = html[html.rindex("<!-- hosted-only -->", 0, html.index(tag)):]
+        assert block.index(tag) < block.index("<!-- /hosted-only -->"), tag
 
 
 def test_wording_stays_on_school_fees():

@@ -1,5 +1,6 @@
 """Unauthenticated Collections endpoints: public config (including which
-segments are live), upload templates, the waitlist, client sign-up, email
+segments are live), upload templates, the waitlist, the free School Fee
+Tracker's download sign-up, client sign-up, email
 verification, login and password reset, and a prospect's unlisted document
 pack (/collections/info/<token> on the site reads it from here)."""
 
@@ -31,7 +32,15 @@ from app.collections.auth import (
     end_session,
     rate_limit,
 )
-from app.collections.models import AuthToken, Client, ClientStatus, ClientUser, OpsUser, WaitlistEntry
+from app.collections.models import (
+    AuthToken,
+    Client,
+    ClientStatus,
+    ClientUser,
+    FeeTrackerDownload,
+    OpsUser,
+    WaitlistEntry,
+)
 from app.collections.passwords import hash_password, password_problem, verify_password
 from app.collections.phone import normalise_phone
 from app.collections.timeutil import utcnow
@@ -122,6 +131,42 @@ def join_waitlist(body: WaitlistIn, request: Request, db: Session = Depends(get_
                  kind="ops_waitlist")
     db.commit()
     return {"message": f"Thanks — we'll be in touch as soon as Waterline Collections opens for {seg.name.lower()}."}
+
+
+# ---------------------------------------------------------------- free School Fee Tracker downloads
+
+FEE_TRACKER_FILES = ("html", "zip")  # the single-file offline copy / the starter pack zip
+# The same address asking for the same file again this soon is one download (a double
+# click, a retry after a slow connection), not two.
+FEE_TRACKER_REPEAT_WINDOW = timedelta(minutes=10)
+
+
+class FeeTrackerDownloadIn(BaseModel):
+    email: str = Field(max_length=254)
+    file: str
+
+
+@router.post("/fee-tracker/downloads", status_code=201,
+             dependencies=[Depends(rate_limit("fee-tracker-download", 20, 3600))])
+def fee_tracker_download(body: FeeTrackerDownloadIn, response: Response, db: Session = Depends(get_db)):
+    """Record a download of the tracker's offline copy: the email (the page asks
+    for nothing else) and which file. The file itself is a static download from
+    the site, which the page starts once this answers."""
+    email = body.email.strip().lower()
+    if not upload.EMAIL_RE.match(email):
+        raise HTTPException(422, {"message": "Enter a valid email address.", "fields": {"email": "Enter a valid email address."}})
+    if body.file not in FEE_TRACKER_FILES:
+        raise HTTPException(422, "Choose the offline copy (html) or the starter pack (zip).")
+    index = crypto.blind_index(email)
+    earlier = db.execute(select(FeeTrackerDownload.file, FeeTrackerDownload.created_at)
+                         .where(FeeTrackerDownload.email_index == index)).all()
+    cutoff = utcnow() - FEE_TRACKER_REPEAT_WINDOW
+    if any(f == body.file and at is not None and at >= cutoff for f, at in earlier):
+        response.status_code = 200
+        return {"ok": True, "returning": True, "recorded": False}
+    db.add(FeeTrackerDownload(email=email, email_index=index, file=body.file))
+    db.commit()
+    return {"ok": True, "returning": bool(earlier), "recorded": True}
 
 
 # ---------------------------------------------------------------- sign-up

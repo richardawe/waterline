@@ -3,20 +3,24 @@
  * Network first, cache as fallback: when online the bursar always gets the
  * latest page; when offline (or the network is very slow) the cached copy
  * opens instantly. Records live in IndexedDB, never in this cache, and no
- * request here goes anywhere except waterline.ng itself.
+ * request here goes anywhere except waterline.ng itself. Only the tracker page
+ * itself is served from the cache: the downloads (offline copy, starter pack)
+ * always come from the network.
  */
-var CACHE = 'wl-fee-tracker-v1';
+var CACHE = 'wl-fee-tracker-v2';
 var SHELL = [
   '/fee-tracker/',
   '/fee-tracker/app.js',
   '/fee-tracker/logic.js',
   '/fee-tracker/db.js',
+  '/fee-tracker/hosted.js',
   '/fee-tracker/fee-tracker.css',
   '/fee-tracker/manifest.webmanifest',
   '/fee-tracker/icon.svg',
   '/fee-tracker/icon-192.png',
   '/fee-tracker/icon-512.png',
   '/assets/tokens.css',
+  '/assets/config.js',
   '/collections/assets/cl.css'
 ];
 var TIMEOUT_MS = 4000;
@@ -48,6 +52,7 @@ self.addEventListener('fetch', function (event) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // fonts etc.: let the browser handle them
+  if (req.mode === 'navigate' && url.pathname !== '/fee-tracker/' && url.pathname !== '/fee-tracker/index.html') return;
   var key = cacheKey(req);
   if (req.mode !== 'navigate' && SHELL.indexOf(key) === -1) return;
 

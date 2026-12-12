@@ -41,6 +41,7 @@ from app.collections.models import (
     DebtorAccount,
     DebtorPayment,
     FeeProposal,
+    FeeTrackerDownload,
     InboundMessage,
     Invoice,
     MessageTemplate,
@@ -213,6 +214,9 @@ def overview(ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_d
             select(func.count()).select_from(WaitlistEntry).where(WaitlistEntry.status == "New")).scalar_one(),
         "new_prospects_today": len(leads_digest.todays_leads(db, now)),
         "inbox_needs_reply": _inbox_needs_reply(db),
+        "fee_tracker_downloads_7d": db.execute(
+            select(func.count()).select_from(FeeTrackerDownload)
+            .where(FeeTrackerDownload.created_at >= now - timedelta(days=7))).scalar_one(),
     }
 
 
@@ -792,6 +796,33 @@ def waitlist_status(entry_id: str, body: WaitlistStatusIn, ctx: OpsContext = Dep
                  before={"status": before}, after={"status": body.status})
     db.commit()
     return {"id": entry.id, "status": entry.status}
+
+
+# ---------------------------------------------------------------- free School Fee Tracker downloads
+
+
+@router.get("/fee-tracker-downloads")
+def fee_tracker_downloads(ctx: OpsContext = Depends(require_ops), db: Session = Depends(get_db)):
+    """Every download of the tracker's offline copy from /fee-tracker/, newest first,
+    with the email given. `returning` marks an address that had downloaded before."""
+    rows = db.execute(select(FeeTrackerDownload)
+                      .order_by(FeeTrackerDownload.created_at, FeeTrackerDownload.id)).scalars().all()
+    seen: set[str] = set()
+    out = []
+    for r in rows:
+        out.append({"id": r.id, "email": r.email, "file": r.file, "created_at": r.created_at,
+                    "returning": r.email_index in seen})
+        seen.add(r.email_index)
+    out.reverse()
+    week_ago = utcnow() - timedelta(days=7)
+    return {
+        "total": len(rows),
+        "unique_emails": len(seen),
+        "html": sum(1 for r in rows if r.file == "html"),
+        "zip": sum(1 for r in rows if r.file == "zip"),
+        "last_7_days": sum(1 for r in rows if r.created_at and r.created_at >= week_ago),
+        "downloads": out[:1000],
+    }
 
 
 # ---------------------------------------------------------------- prospects (Waterline's own sales outreach)

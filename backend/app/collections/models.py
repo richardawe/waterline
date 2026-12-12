@@ -709,3 +709,21 @@ class Shoutout(Base):
     pack_downloaded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+# ---------------------------------------------------------------- free School Fee Tracker downloads
+
+
+class FeeTrackerDownload(Base, TimestampMixin):
+    """One download of the free School Fee Tracker's offline copy (/fee-tracker/):
+    the email the downloader gave and which file they took ("html" or "zip").
+    Nothing else is asked for, and the tracker's own records (pupils, payments)
+    never reach Waterline. The email is encrypted; email_index (a keyed hash)
+    lets a repeat download from the same address be recognised."""
+
+    __tablename__ = "cl_fee_tracker_download"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
+    email: Mapped[str] = mapped_column(EncryptedString, nullable=False)
+    email_index: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    file: Mapped[str] = mapped_column(String(10), nullable=False)  # html / zip
