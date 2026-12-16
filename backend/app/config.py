@@ -56,6 +56,16 @@ class Settings(BaseSettings):
     smtp_password: str | None = None
     smtp_from: str = "Waterline Collections <collections@mail.waterline.ng>"
     smtp_use_ssl: bool = False
+    # Cloudflare Turnstile on the public sign-up, resend-verification and
+    # forgot-password forms (app/collections/form_guard.py). The site key is
+    # public (the pages read it from /collections/public/config); the secret
+    # stays here. Until BOTH are set the check is skipped (one warning per
+    # process), so code can deploy before the keys exist.
+    turnstile_site_key: str | None = None
+    turnstile_secret_key: str | None = None
+    # Site-wide cap: emails each of those forms may send per rolling hour,
+    # across all visitors. Over it, the form sends nothing and answers as usual.
+    collections_form_email_hourly_cap: int = 30
 
     @property
     def cors_origins(self) -> list[str]:

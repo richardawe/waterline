@@ -15,8 +15,10 @@ from sqlalchemy.orm import Session
 from app.collections import (
     audit,
     crypto,
+    email_check,
     emailer,
     fees,
+    form_guard,
     sales_docs,
     segments,
     service,
@@ -58,6 +60,14 @@ VERIFY_TTL = timedelta(hours=48)
 RESET_TTL = timedelta(hours=2)
 INVITE_TTL = timedelta(days=7)
 GENERIC_LOGIN_ERROR = "Email or password is incorrect."
+# The same answer whatever happened (sent, already registered, blocked by an
+# abuse check), so these forms never reveal which addresses have accounts.
+SIGNUP_ANSWER = ("Check your email for a link to confirm your address. "
+                 "If you already have an account, log in or reset your password instead.")
+RESEND_ANSWER = ("If that address needs confirming, we've sent a new link. "
+                 "Check your spam or junk folder if it isn't in your inbox.")
+FORGOT_ANSWER = ("If an account exists for that email, we've sent a reset link. "
+                 "Check your spam or junk folder if it isn't in your inbox.")
 
 
 @router.get("/config")
@@ -66,6 +76,7 @@ def public_config(db: Session = Depends(get_db)):
     return {
         "contact_email": settings_store.get(db, "contact_email"),
         "contact_whatsapp": settings_store.get(db, "contact_whatsapp"),
+        "turnstile_site_key": form_guard.turnstile_site_key(),  # public; None until Turnstile is set up
         "segments": [v for v in visible if v["status"] != segments.STATUS_HIDDEN],
         "states": NIGERIAN_STATES,
     }
@@ -197,6 +208,7 @@ class SignupIn(BaseModel):
     client_fields: dict[str, str] = {}  # segment-specific, e.g. a lender's licence number
     proposed_fee_percent: float | None = None  # optional: propose a flat fee instead of the default
     fee_note: str | None = Field(default=None, max_length=1000)
+    turnstile_token: str | None = None  # Cloudflare Turnstile widget response
 
 
 def issue_link(db: Session, user: ClientUser, purpose: str, ttl: timedelta) -> str:
@@ -229,8 +241,10 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
                                              "let you know as soon as we are.", "code": "waitlist", "segment": seg.key})
     errors = {}
     email = body.email.strip().lower()
-    if not upload.EMAIL_RE.match(email):
+    if not email_check.syntax_ok(email):
         errors["email"] = "Enter a valid email address."
+    elif email_check.problem(email):
+        errors["email"] = "We can't send email to this address. Check it for typos, or use another address."
     if body.business_type not in seg.client_types:
         errors["business_type"] = "Choose a business type."
     profile = {}
@@ -264,8 +278,13 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
         errors["accept"] = "Please accept the Terms of Service, Data Processing Agreement and Privacy Policy."
     if errors:
         raise HTTPException(422, {"message": "Please fix the highlighted fields.", "fields": errors})
-    if _email_taken(db, email):
-        raise HTTPException(409, "An account with this email already exists. Try logging in.")
+    # From here on every outcome gets the same 201 answer: a failed Turnstile
+    # check, an address that already has an account (it gets no email: a
+    # stranger may have typed it) or an abuse limit all store and send nothing.
+    if not form_guard.turnstile_ok(body.turnstile_token):
+        return {"message": SIGNUP_ANSWER}
+    if _email_taken(db, email) or not form_guard.may_email(db, form_guard.SIGNUP, email):
+        return {"message": SIGNUP_ANSWER}
 
     now = utcnow()
     client = Client(
@@ -293,11 +312,12 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
     if proposed and proposed != fees.schedule(client):
         fees.propose(db, client, proposed, body.fee_note, actor)
     send_verification(db, user)
+    form_guard.record_send(db, form_guard.SIGNUP, email)
     emailer.send(db, service._ops_address(), f"New Collections sign-up: {client.business_name}",
                  f"{client.business_name} ({client.business_type}, {client.city}, {client.state}) signed up and is waiting "
                  "for approval in ops: Collection → Clients → Waiting for approval.", kind="ops_new_signup", client_id=client.id)
     db.commit()
-    return {"message": "Check your email for a link to confirm your address."}
+    return {"message": SIGNUP_ANSWER}
 
 
 class TokenIn(BaseModel):
@@ -324,18 +344,23 @@ def verify_email(body: TokenIn, request: Request, db: Session = Depends(get_db))
 
 
 class EmailIn(BaseModel):
-    email: str
+    email: str = Field(max_length=254)
+    turnstile_token: str | None = None  # Cloudflare Turnstile widget response
 
 
 @router.post("/resend-verification", dependencies=[Depends(rate_limit("resend", 5, 3600))])
 def resend_verification(body: EmailIn, db: Session = Depends(get_db)):
+    if not form_guard.turnstile_ok(body.turnstile_token):
+        return {"message": RESEND_ANSWER}
+    email = body.email.strip().lower()
     user = db.execute(
-        select(ClientUser).where(ClientUser.email_index == crypto.blind_index(body.email.strip().lower()))
+        select(ClientUser).where(ClientUser.email_index == crypto.blind_index(email))
     ).scalar_one_or_none()
-    if user and not user.email_verified_at and user.is_active:
+    if user and not user.email_verified_at and user.is_active and form_guard.may_email(db, form_guard.RESEND, email):
         send_verification(db, user)
+        form_guard.record_send(db, form_guard.RESEND, email)
         db.commit()
-    return {"message": "If that address needs confirming, we've sent a new link. Check your spam or junk folder if it isn't in your inbox."}
+    return {"message": RESEND_ANSWER}
 
 
 class LoginIn(BaseModel):
@@ -370,17 +395,21 @@ def logout(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/forgot-password", dependencies=[Depends(rate_limit("forgot", 5, 3600))])
 def forgot_password(body: EmailIn, db: Session = Depends(get_db)):
+    if not form_guard.turnstile_ok(body.turnstile_token):
+        return {"message": FORGOT_ANSWER}
+    email = body.email.strip().lower()
     user = db.execute(
-        select(ClientUser).where(ClientUser.email_index == crypto.blind_index(body.email.strip().lower()))
+        select(ClientUser).where(ClientUser.email_index == crypto.blind_index(email))
     ).scalar_one_or_none()
-    if user and user.is_active:
+    if user and user.is_active and form_guard.may_email(db, form_guard.FORGOT, email):
         token = issue_link(db, user, "reset_password", RESET_TTL)
         emailer.send(db, user.email, "Reset your Waterline Collections password",
                      f"Someone asked to reset your password. If that was you, use this link within 2 hours:\n\n"
                      f"{emailer.site_url('/collections/reset/?token=' + token)}\n\nIf it wasn't you, ignore this email.",
                      kind="client_reset_password", client_id=user.client_id)
+        form_guard.record_send(db, form_guard.FORGOT, email)
         db.commit()
-    return {"message": "If an account exists for that email, we've sent a reset link. Check your spam or junk folder if it isn't in your inbox."}
+    return {"message": FORGOT_ANSWER}
 
 
 class ResetIn(BaseModel):

@@ -2,6 +2,33 @@
 (function () {
   var page = document.body.dataset.page;
   function msg(el, text, kind) { el.innerHTML = text ? '<div class="banner ' + (kind || 'bad') + '">' + CL.esc(text) + '</div>' : ''; }
+  // Cloudflare Turnstile on the forms that email an address (sign-up, resend
+  // link, forgot password). The site key comes from /collections/public/config;
+  // until it's set no widget shows and the server skips the check.
+  var tsKeyP = null, tsScriptP = null;
+  function tsLoad() {
+    if (!tsScriptP) tsScriptP = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.async = true; s.onload = function () { resolve(window.turnstile); }; s.onerror = reject;
+      document.head.appendChild(s);
+    });
+    return tsScriptP;
+  }
+  function tsMount(slot) {
+    var w = { id: null };
+    w.token = function () { return w.id !== null && window.turnstile ? (window.turnstile.getResponse(w.id) || '') : ''; };
+    w.missing = function () { return w.id !== null && !w.token(); };  // widget shown but not completed yet
+    w.reset = function () { if (w.id !== null && window.turnstile) window.turnstile.reset(w.id); };
+    if (!tsKeyP) tsKeyP = CL.api('/collections/public/config').then(function (c) { return c.turnstile_site_key || null; }, function () { return null; });
+    tsKeyP.then(function (key) {
+      if (!key || !slot) return;
+      return tsLoad().then(function (ts) { slot.style.margin = '0 0 12px'; w.id = ts.render(slot, { sitekey: key, 'response-field': false }); });
+    }).catch(function () {});
+    return w;
+  }
+  var TS_PROMPT = 'Please complete the security check, then try again.';
+
   function goApp() { location.href = CL.param('next') && CL.param('next').indexOf('/collections/app') === 0 ? CL.param('next') : '/collections/app/'; }
 
   if (page === 'signup') {
@@ -41,26 +68,32 @@
       onSegment();
     });
     segSel.addEventListener('change', onSegment);
+    var tsSignup = tsMount(CL.$('#ts-signup')), tsResend = null;
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var btn = form.querySelector('button[type=submit]');
+      if (tsSignup.missing()) { msg(CL.$('#form-msg'), TS_PROMPT); return; }
       var body = CL.formJSON(form), fields = {};
       CL.$$('[data-client-field]').forEach(function (el) { fields[el.dataset.clientField] = el.value; delete body[el.name]; });
       body.client_fields = fields;
       body.proposed_fee_percent = body.proposed_fee_percent ? parseFloat(body.proposed_fee_percent) : null;
       if (!body.fee_note) body.fee_note = null;
+      body.turnstile_token = tsSignup.token();
       CL.busy(btn, true, 'Creating account…'); msg(CL.$('#form-msg'), '');
       CL.api('/collections/public/signup', { json: body }).then(function () {
         form.classList.add('hidden'); CL.$('#done').classList.remove('hidden'); window.scrollTo(0, 0);
         CL.$('#done-email').textContent = ' to ' + body.email;
+        if (!tsResend) tsResend = tsMount(CL.$('#ts-resend'));
         CL.$('#resend').onclick = function () {
-          var rb = this; CL.busy(rb, true, 'Sending…');
-          CL.api('/collections/public/resend-verification', { json: { email: body.email } }).then(function (r) {
-            CL.busy(rb, false); CL.$('#resend-msg').textContent = r.message;
-          }).catch(function (err) { CL.busy(rb, false); CL.$('#resend-msg').textContent = err.message; });
+          var rb = this;
+          if (tsResend.missing()) { CL.$('#resend-msg').textContent = TS_PROMPT; return; }
+          CL.busy(rb, true, 'Sending…');
+          CL.api('/collections/public/resend-verification', { json: { email: body.email, turnstile_token: tsResend.token() } }).then(function (r) {
+            CL.busy(rb, false); tsResend.reset(); CL.$('#resend-msg').textContent = r.message;
+          }).catch(function (err) { CL.busy(rb, false); tsResend.reset(); CL.$('#resend-msg').textContent = err.message; });
         };
       }).catch(function (err) {
-        CL.busy(btn, false);
+        CL.busy(btn, false); tsSignup.reset();
         if (err.detail && err.detail.fields) CL.showFieldErrors(form, err.detail.fields);
         msg(CL.$('#form-msg'), err.message);
       });
@@ -80,11 +113,16 @@
         CL.busy(btn, false);
         msg(CL.$('#form-msg'), err.message);
         if (err.detail && err.detail.code === 'unverified') {
+          var slot = document.createElement('div'), ts = tsMount(slot);
           var b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost sm'; b.textContent = 'Send a new link';
           b.onclick = function () {
-            CL.api('/collections/public/resend-verification', { json: { email: body.email } }).then(function (r) { msg(CL.$('#form-msg'), r.message, 'ok'); });
+            if (ts.missing()) { note.textContent = ' ' + TS_PROMPT; return; }
+            CL.api('/collections/public/resend-verification', { json: { email: body.email, turnstile_token: ts.token() } }).then(function (r) { msg(CL.$('#form-msg'), r.message, 'ok'); });
           };
+          CL.$('#form-msg').appendChild(slot);
+          var note = document.createElement('span'); note.className = 'small';
           CL.$('#form-msg').appendChild(b);
+          CL.$('#form-msg').appendChild(note);
         }
       });
     });
@@ -106,12 +144,14 @@
     var t = CL.param('token'), invite = CL.param('invite') === '1';
     if (!t) {
       CL.$('#request').classList.remove('hidden');
-      var ff = CL.$('#forgot');
+      var ff = CL.$('#forgot'), tsForgot = tsMount(CL.$('#ts-forgot'));
       ff.addEventListener('submit', function (e) {
         e.preventDefault();
-        CL.api('/collections/public/forgot-password', { json: CL.formJSON(ff) })
-          .then(function (r) { msg(CL.$('#form-msg'), r.message, 'ok'); })
-          .catch(function (err) { msg(CL.$('#form-msg'), err.message); });
+        if (tsForgot.missing()) { msg(CL.$('#form-msg'), TS_PROMPT); return; }
+        var fb = CL.formJSON(ff); fb.turnstile_token = tsForgot.token();
+        CL.api('/collections/public/forgot-password', { json: fb })
+          .then(function (r) { tsForgot.reset(); msg(CL.$('#form-msg'), r.message, 'ok'); })
+          .catch(function (err) { tsForgot.reset(); msg(CL.$('#form-msg'), err.message); });
       });
       return;
     }
