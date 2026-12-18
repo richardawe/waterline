@@ -727,3 +727,25 @@ class FeeTrackerDownload(Base, TimestampMixin):
     email: Mapped[str] = mapped_column(EncryptedString, nullable=False)
     email_index: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     file: Mapped[str] = mapped_column(String(10), nullable=False)  # html / zip
+
+
+# ---------------------------------------------------------------- public-form email send log
+
+
+class EmailSendLog(Base):
+    """One row each time a public form (sign-up verification, resend
+    verification, forgot password) emailed an address. Backs the abuse
+    limits in form_guard.py, which have to survive restarts and hold across
+    workers: one email per address per form per day, and a site-wide cap
+    per form per rolling hour. Only a keyed hash of the address is kept."""
+
+    __tablename__ = "cl_email_send_log"
+    __table_args__ = (
+        Index("ix_cl_email_send_log_form_created", "form", "created_at"),
+        Index("ix_cl_email_send_log_index_form_created", "email_index", "form", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
+    form: Mapped[str] = mapped_column(String(30), nullable=False)  # signup / resend_verification / forgot_password
+    email_index: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

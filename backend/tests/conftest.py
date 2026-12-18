@@ -68,14 +68,19 @@ def cl_db(tmp_path, monkeypatch):
 
 
 @pytest.fixture()
-def cl_api(cl_db):
+def cl_api(cl_db, monkeypatch):
     from fastapi.testclient import TestClient
 
+    from app.collections import email_check, form_guard
     from app.collections.auth import reset_rate_limits
     from app.db import get_db
     from app.main import app
 
     reset_rate_limits()
+    form_guard.reset_state()
+    # No live DNS in tests: every domain "has a mail server" unless a test
+    # says otherwise (tests/test_form_abuse.py covers the real lookup).
+    monkeypatch.setattr(email_check, "has_mail_server", lambda domain: True)
     app.dependency_overrides[get_db] = lambda: cl_db
     try:
         yield TestClient(app)
