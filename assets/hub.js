@@ -123,7 +123,8 @@
     return "Something went wrong. Please try again.";
   }
 
-  // ---------------------------------------------------------------- rendering
+  // ---------------------------------------------------------------- rendering (visual-first: big rate, equal chips)
+  var C = root.WLCharts || { icon: function () { return ""; } };
   function badge(text, cls) { return '<span class="hub-badge ' + (cls || "") + '">' + esc(text) + "</span>"; }
   function badges(o) {
     var out = badge(o.status, o.status === "Open" ? "is-open" : "");
@@ -133,35 +134,85 @@
     return out;
   }
   function detailHref(o, base) { return (base || "") + "offer/?o=" + encodeURIComponent(o.slug); }
-
-  function card(o, base) {
+  function shortRating(o) {
+    var rs = (o.fields && o.fields.ratings) || [];
+    if (!rs.length) return NOT_PUBLISHED;
+    return rs.map(function (r) {
+      var what = [r.agency, r.grade].filter(function (x) { return !missing(x); }).join(" ") || NOT_PUBLISHED;
+      return what + (r.belongs_to && r.belongs_to !== "issuer" ? " (" + OWNERS[r.belongs_to].replace(" rating", "") + ")" : "");
+    }).join(" · ");
+  }
+  function chip(label, value, title) {
+    var miss = value === NOT_PUBLISHED;
+    return '<span class="hub-chip' + (miss ? " is-missing" : "") + '"' + (title ? ' title="' + esc(title) + '"' : "") + '><span class="hub-chip-k">' + esc(label) +
+      '</span><span class="hub-chip-v">' + esc(value) + "</span></span>";
+  }
+  function chips(o) {
     var when = whenText(o);
-    var rates = rateSummary(o).map(function (r) {
-      return '<div class="hub-fact"><span>' + esc(r.label) + "</span><strong>" + esc(r.value) + "</strong></div>";
-    }).join("");
-    return '<article class="hub-card"><div class="hub-card-head"><div><p class="hub-type">' + esc(o.instrument_label) +
-      '</p><h3><a href="' + esc(detailHref(o, base)) + '">' + esc(offerTitle(o)) + "</a></h3></div><div>" + badges(o) + "</div></div>" +
-      '<div class="hub-facts">' + rates +
-      '<div class="hub-fact"><span>Rating</span><strong>' + esc(ratingSummary(o)) + "</strong></div>" +
-      '<div class="hub-fact"><span>Minimum subscription</span><strong>' + esc(fmtMoney(o.minimum_subscription_ngn)) + "</strong></div>" +
-      '<div class="hub-fact"><span>' + esc(when.label) + "</span><strong>" + esc(when.value) + "</strong></div>" +
-      '<div class="hub-fact"><span>Tenor</span><strong>' + esc(tenorText(o)) + "</strong></div></div></article>";
+    return '<div class="hub-chips">' + chip("Tenor", tenorText(o)) + chip("Minimum", fmtMoney(o.minimum_subscription_ngn)) +
+      chip("Rating", shortRating(o), ratingSummary(o)) + chip(o.time_limited ? "Closes" : "Latest data", when.value) + "</div>";
+  }
+  function bigRate(o, cls) {
+    var rates = rateSummary(o), first = rates[0];
+    var more = rates.slice(1).map(function (r) { return '<span class="hub-rate-more">' + esc(r.label) + " <strong>" + esc(r.value) + "</strong></span>"; }).join("");
+    return '<div class="hub-rate ' + (cls || "") + '"><span class="hub-rate-v' + (first.value === NOT_PUBLISHED ? " is-missing" : "") + '">' + esc(first.value) +
+      '</span><span class="hub-rate-k">' + esc(first.label) + "</span>" + more + "</div>";
+  }
+  function card(o, base) {
+    return '<article class="hub-card"><div class="hub-card-head"><span class="hub-card-icon">' + C.icon(o.instrument_type) + '</span><div class="hub-card-title"><p class="hub-type">' +
+      esc(o.instrument_label) + '</p><h3><a href="' + esc(detailHref(o, base)) + '">' + esc(offerTitle(o)) + "</a></h3></div></div>" +
+      '<div class="hub-card-badges">' + badges(o) + "</div>" + bigRate(o) + chips(o) + "</article>";
   }
   function table(offers, base) {
     var rows = offers.map(function (o) {
-      var when = whenText(o);
-      return "<tr><th scope=\"row\"><a href=\"" + esc(detailHref(o, base)) + "\">" + esc(offerTitle(o)) + "</a><div class=\"hub-sub\">" +
-        esc(o.instrument_label) + "</div></th><td>" + rateSummary(o).map(function (r) { return '<div><span class="hub-sub">' + esc(r.label) + "</span> " + esc(r.value) + "</div>"; }).join("") +
-        "</td><td>" + esc(ratingSummary(o)) + "</td><td>" + esc(fmtMoney(o.minimum_subscription_ngn)) + "</td><td>" +
-        esc(when.value) + (o.time_limited ? "" : '<div class="hub-sub">latest data</div>') + "</td><td>" + esc(tenorText(o)) + "</td><td>" + badges(o) + "</td></tr>";
+      var when = whenText(o), rates = rateSummary(o);
+      return '<tr><th scope="row"><span class="hub-cell-offer">' + C.icon(o.instrument_type, "hub-icon hub-icon-sm") + '<span><a href="' + esc(detailHref(o, base)) + '">' + esc(offerTitle(o)) +
+        '</a><span class="hub-sub">' + esc(o.instrument_label) + "</span></span></span></th><td>" +
+        rates.map(function (r) { return '<div class="hub-cell-rate"><strong>' + esc(r.value) + '</strong> <span class="hub-sub">' + esc(r.label) + "</span></div>"; }).join("") +
+        "</td><td>" + esc(tenorText(o)) + "</td><td>" + esc(fmtMoney(o.minimum_subscription_ngn)) + '</td><td title="' + esc(ratingSummary(o)) + '">' + esc(shortRating(o)) + "</td><td>" +
+        esc(when.value) + (o.time_limited ? "" : '<span class="hub-sub">latest data</span>') + "</td><td>" + badges(o) + "</td></tr>";
     }).join("");
-    return '<div class="hub-table-wrap"><table class="hub-table"><caption class="sr-only">Offers</caption><thead><tr><th scope="col">Offer</th><th scope="col">Published rate</th><th scope="col">Rating</th><th scope="col">Minimum</th><th scope="col">Closes</th><th scope="col">Tenor</th><th scope="col">Status</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
+    return '<div class="hub-table-wrap"><table class="hub-table"><caption class="sr-only">Offers</caption><thead><tr><th scope="col">Offer</th><th scope="col">Published rate</th><th scope="col">Tenor</th><th scope="col">Minimum</th><th scope="col">Rating</th><th scope="col">Closes</th><th scope="col">Status</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
   }
   function list(el, offers, base, empty) {
     if (!offers.length) { el.innerHTML = '<p class="hub-empty">' + esc(empty) + "</p>"; return; }
     el.innerHTML = '<div class="hub-cards">' + offers.map(function (o) { return card(o, base); }).join("") + "</div>" + table(offers, base);
   }
   function fail(el, err) { el.innerHTML = '<p class="hub-error" role="alert">' + esc(err.message || "Could not load the tracker.") + "</p>"; }
+  // Show a section only when its chart has data; otherwise it stays hidden (never an empty chart).
+  function fill(sectionId, html) {
+    var sec = doc.getElementById(sectionId);
+    if (!sec) return false;
+    var slot = sec.querySelector("[data-chart]");
+    if (!html) { sec.hidden = true; slot.innerHTML = ""; return false; }
+    slot.innerHTML = html;
+    sec.hidden = false;
+    return true;
+  }
+
+  // Charts are drawn at their container's width so text stays at its real size on phones.
+  function chartWidth() {
+    var wrap = doc.querySelector("main .wrap");
+    return Math.max(320, Math.min(640, ((wrap && wrap.clientWidth) || 640) - 34));
+  }
+  function tile(t) {
+    var value = t.value_ngn != null ? fmtMoney(t.value_ngn) : t.value_pct != null ? fmtPercent(t.value_pct) : String(t.value);
+    var sub = (t.rate_type ? t.rate_type + " · " : "") + t.date_label + " " + fmtDate(t.date);
+    return '<li class="hub-tile"><span class="hub-tile-k">' + esc(t.label) + '</span><span class="hub-tile-v">' + esc(value) + '</span><span class="hub-tile-d">' + esc(sub) +
+      "</span>" + (t.is_test_data ? badge("TEST DATA", "is-test") : "") + "</li>";
+  }
+  function headline(el, tiles) {
+    if (!el) return;
+    if (!tiles || !tiles.length) { el.hidden = true; return; }
+    el.innerHTML = '<ul class="hub-tiles" aria-label="Headline figures">' + tiles.map(tile).join("") + "</ul>";
+    el.hidden = false;
+  }
+  function closingTimeline(el, offers, base, empty) {
+    if (!offers.length) { el.innerHTML = '<p class="hub-empty">' + esc(empty) + "</p>"; return; }
+    el.innerHTML = '<ol class="hub-closing">' + offers.map(function (o) {
+      return '<li><time class="hub-closing-date" datetime="' + esc(o.closing_date) + '">' + esc(fmtDate(o.closing_date)) + "</time>" + card(o, base) + "</li>";
+    }).join("") + "</ol>";
+  }
 
   // ---------------------------------------------------------------- pages
   var pages = {};
@@ -169,8 +220,13 @@
   pages.home = function () {
     var el = doc.getElementById("closing-soon-list");
     api("/hub/public/closing-soon").then(function (d) {
-      list(el, d.offers, "", "No approved offers are open right now. Closed offers are in the archive.");
+      closingTimeline(el, d.offers, "", "No approved offers are open right now.");
     }).catch(function (e) { fail(el, e); });
+    api("/hub/public/trends").then(function (t) {
+      headline(doc.getElementById("headline"), t.headline);
+      fill("yield-section", C.yieldByTenor ? C.yieldByTenor(t.yield_by_tenor, { id: "chart-yield", width: chartWidth() }) : "");
+      fill("mix-section", C.instrumentMix ? C.instrumentMix(t.instrument_mix, { id: "chart-mix", width: chartWidth() }) : "");
+    }).catch(function () { /* charts are extras: the page still works without them */ });
     signupForm(doc.getElementById("join-form"));
     var f = new URLSearchParams(root.location.search).get("f");
     if (f) {
@@ -181,36 +237,76 @@
     }
   };
 
+  pages.trends = function () {
+    var empty = doc.getElementById("trends-empty");
+    api("/hub/public/trends").then(function (t) {
+      var any = [
+        fill("tbill-section", C.stopRates(t.tbill_stop_rates, { id: "chart-tbill", width: chartWidth() })),
+        fill("savings-section", C.savingsCoupons(t.savings_bond_coupons, { id: "chart-savings", width: chartWidth() })),
+        fill("funds-section", C.fundYields(t.fund_yields, { id: "chart-funds", width: chartWidth() }))
+      ].some(Boolean);
+      empty.hidden = any;
+    }).catch(function (e) { empty.hidden = false; fail(empty, e); });
+  };
+
+  var MINIMUMS = [["100000", "≤ ₦100k"], ["1000000", "≤ ₦1m"], ["5000000", "≤ ₦5m"], ["25000000", "≤ ₦25m"], ["100000000", "≤ ₦100m"]];
+  function addDays(iso, n) { var d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function chipGroup(key, label, options, current) {
+    return '<div class="hub-fgroup" role="group" aria-label="' + esc(label) + '"><span class="hub-fgroup-k" aria-hidden="true">' + esc(label) + '</span><div class="hub-fchips">' +
+      options.map(function (o) {
+        return '<button type="button" class="hub-fchip" data-k="' + esc(key) + '" data-v="' + esc(o[0]) + '" aria-pressed="' + String((current || "") === o[0]) + '">' + esc(o[1]) + "</button>";
+      }).join("") + "</div></div>";
+  }
   pages.offers = function () {
-    var el = doc.getElementById("offers-list");
-    var form = doc.getElementById("offer-filters");
+    var el = doc.getElementById("offers-list"), box = doc.getElementById("offer-filters");
+    var state = {}, params = new URLSearchParams(root.location.search), today = null;
+    ["instrument", "tenor", "max_minimum", "closing_within"].forEach(function (k) { if (params.get(k)) state[k] = params.get(k); });
     Promise.all([api("/hub/public/schema"), api("/hub/public/config")]).then(function (res) {
-      var sel = form.querySelector("[name=instrument]");
-      res[0].types.forEach(function (t) { sel.insertAdjacentHTML("beforeend", '<option value="' + esc(t.key) + '">' + esc(t.plural) + "</option>"); });
-      var ten = form.querySelector("[name=tenor]");
-      Object.keys(res[1].tenor_bands).forEach(function (k) { ten.insertAdjacentHTML("beforeend", '<option value="' + esc(k) + '">' + esc(res[1].tenor_bands[k]) + "</option>"); });
-      var params = new URLSearchParams(root.location.search);
-      ["instrument", "tenor", "max_minimum", "closing_by"].forEach(function (k) { if (params.get(k)) form.elements[k].value = params.get(k); });
+      var schema = res[0], cfg = res[1];
+      today = cfg.today_lagos;
+      function draw() {
+        box.innerHTML = chipGroup("instrument", "Instrument", [["", "All"]].concat(schema.types.map(function (t) { return [t.key, t.plural]; })), state.instrument) +
+          chipGroup("tenor", "Tenor", [["", "Any"]].concat(Object.keys(cfg.tenor_bands).map(function (k) { return [k, cfg.tenor_bands[k]]; })), state.tenor) +
+          chipGroup("max_minimum", "Minimum", [["", "Any"]].concat(MINIMUMS), state.max_minimum) +
+          chipGroup("closing_within", "Closes", [["", "Any time"], ["7", "Within 7 days"], ["30", "Within 30 days"]], state.closing_within);
+      }
+      box.addEventListener("click", function (e) {
+        var b = e.target.closest(".hub-fchip"); if (!b) return;
+        var k = b.getAttribute("data-k"), v = b.getAttribute("data-v");
+        if (v) state[k] = v; else delete state[k];
+        draw();
+        var again = box.querySelector('.hub-fchip[data-k="' + k + '"][data-v="' + v + '"]');
+        if (again) again.focus();
+        load();
+      });
+      draw();
       load();
     }).catch(function (e) { fail(el, e); });
     function load() {
-      var q = new URLSearchParams();
-      ["instrument", "tenor", "max_minimum", "closing_by"].forEach(function (k) { if (form.elements[k].value) q.set(k, form.elements[k].value); });
+      var q = new URLSearchParams(), shown = new URLSearchParams();
+      Object.keys(state).forEach(function (k) {
+        shown.set(k, state[k]);
+        if (k === "closing_within") q.set("closing_by", addDays(today, Number(state[k])));
+        else q.set(k, state[k]);
+      });
       el.setAttribute("aria-busy", "true");
       api("/hub/public/offers?" + q.toString()).then(function (d) {
         list(el, d.offers, "../", "No approved offers match these filters.");
         doc.getElementById("offers-count").textContent = d.offers.length + (d.offers.length === 1 ? " row" : " rows");
-        root.history.replaceState(null, "", "?" + q.toString());
+        root.history.replaceState(null, "", shown.toString() ? "?" + shown.toString() : root.location.pathname);
       }).catch(function (e) { fail(el, e); }).then(function () { el.removeAttribute("aria-busy"); });
     }
-    form.addEventListener("submit", function (e) { e.preventDefault(); load(); });
-    form.addEventListener("reset", function () { setTimeout(load, 0); });
   };
 
   pages.archive = function () {
     var el = doc.getElementById("archive-list");
     api("/hub/public/archive").then(function (d) { list(el, d.offers, "../", "No closed offers yet."); }).catch(function (e) { fail(el, e); });
   };
+
+  function fact(label, value, title) {
+    return '<div class="hub-fact' + (value === NOT_PUBLISHED ? " is-missing" : "") + '"' + (title ? ' title="' + esc(title) + '"' : "") + "><span>" + esc(label) + "</span><strong>" + esc(value) + "</strong></div>";
+  }
+  function hostOf(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return url; } }
 
   pages.offer = function () {
     var el = doc.getElementById("offer-detail");
@@ -219,22 +315,33 @@
     Promise.all([api("/hub/public/offers/" + encodeURIComponent(slug)), api("/hub/public/schema")]).then(function (res) {
       var o = res[0], type = res[1].types.filter(function (t) { return t.key === o.instrument_type; })[0];
       doc.title = offerTitle(o) + ": " + o.instrument_label + " | Waterline";
+      var f = o.fields || {}, when = whenText(o);
       var rows = [[o.name_label, o.name]];
       if (type.series_label) rows.push([type.series_label, missing(o.series) ? NOT_PUBLISHED : o.series]);
       if (type.tranche_label) rows.push([type.tranche_label, missing(o.tranche) ? NOT_PUBLISHED : o.tranche]);
       if (o.time_limited || o.opening_date || o.closing_date) {
         rows.push(["Opening date (Lagos)", fmtDate(o.opening_date)], ["Closing date (Lagos)", fmtDate(o.closing_date)]);
       }
-      type.fields.forEach(function (f) {
-        if (f.key === "is_listed" && !type.can_be_listed) return;
-        rows.push([f.label, fmtValue(f, o.fields[f.key])]);
+      type.fields.forEach(function (fl) {
+        if (fl.key === "is_listed" && !type.can_be_listed) return;
+        rows.push([fl.label, fmtValue(fl, f[fl.key])]);
       });
       if (!o.time_limited) rows.push(["Date of latest data", fmtDate(o.data_date)]);
-      var src = o.source_url ? '<a href="' + esc(o.source_url) + '" rel="nofollow noopener">' + esc(o.source_url) + "</a>" : NOT_PUBLISHED;
-      el.innerHTML = '<p class="hub-type">' + esc(o.instrument_label) + "</p><h1>" + esc(offerTitle(o)) + "</h1><p>" + badges(o) + "</p>" +
-        (o.is_test_data ? '<p class="hub-test-note">TEST DATA: this row is for testing only and is not a real open offer.</p>' : "") +
-        '<dl class="hub-dl">' + rows.map(function (r) { return "<dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("") +
-        "<dt>Source</dt><dd>" + src + "</dd><dt>Date checked</dt><dd>" + esc(fmtDate(o.source_checked_on)) + "</dd></dl>";
+      var facts = fact("Tenor", tenorText(o)) + fact("Minimum subscription", fmtMoney(o.minimum_subscription_ngn)) +
+        fact("Rating", shortRating(o), ratingSummary(o)) + fact(when.label, when.value);
+      if ("offer_size_ngn" in (type.fields.reduce(function (a, x) { a[x.key] = 1; return a; }, {}))) facts += fact("Offer size", fmtMoney(f.offer_size_ngn));
+      var source = o.source_url
+        ? '<a class="hub-source" href="' + esc(o.source_url) + '" rel="nofollow noopener">' + C.icon("commercial_paper", "hub-icon hub-icon-sm") + '<span><span class="hub-source-k">Source</span><strong>' +
+          esc(hostOf(o.source_url)) + '</strong><span class="hub-sub">Checked ' + esc(fmtDate(o.source_checked_on)) + "</span></span></a>"
+        : '<div class="hub-source is-missing"><span><span class="hub-source-k">Source</span><strong>' + NOT_PUBLISHED + "</strong></span></div>";
+      el.innerHTML = '<div class="hub-detail-head"><span class="hub-card-icon hub-card-icon-lg">' + C.icon(o.instrument_type) + '</span><div><p class="hub-type">' + esc(o.instrument_label) +
+        "</p><h1>" + esc(offerTitle(o)) + "</h1><p>" + badges(o) + "</p></div></div>" +
+        (o.is_test_data ? '<p class="hub-test-note">TEST DATA: for testing only, not a real open offer.</p>' : "") +
+        bigRate(o, "hub-rate-lg") + '<div class="hub-facts-grid">' + facts + "</div>" + (C.offerTimeline ? C.offerTimeline(o) : "") + source +
+        '<details class="hub-more"><summary>All published fields</summary><dl class="hub-dl">' +
+        rows.map(function (r) { return "<dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("") +
+        "<dt>Source</dt><dd>" + (o.source_url ? '<a href="' + esc(o.source_url) + '" rel="nofollow noopener">' + esc(o.source_url) + "</a>" : NOT_PUBLISHED) +
+        "</dd><dt>Date checked</dt><dd>" + esc(fmtDate(o.source_checked_on)) + "</dd></dl></details>";
     }).catch(function (e) { fail(el, e); });
   };
 
@@ -436,7 +543,7 @@
   }
 
   root.WLHub = {
-    api: api, esc: esc, fmt: pure, fieldInputs: fieldInputs, readFields: readFields, ratingRow: ratingRow, badges: badges,
+    api: api, esc: esc, fmt: pure, fieldInputs: fieldInputs, readFields: readFields, ratingRow: ratingRow, badges: badges, chip: chip,
     offerTitle: offerTitle, previewKey: KEY,
     init: function (page) { navToggle(); lendersLinks(); if (pages[page]) pages[page](); }
   };

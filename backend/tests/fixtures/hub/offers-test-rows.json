@@ -1,0 +1,34 @@
+[
+  {
+    "instrument_type": "commercial_paper", "issuer": "Agro-Eknor", "series": "Series 1", "tranche": "Tranche A",
+    "closing_date": "2026-11-27",
+    "ratings": [{"agency": "DataPro", "grade": "A2 / A-", "expiry": null, "belongs_to": "issuer"}],
+    "yield_pct": "22.0001", "discount_rate_pct": "18.9209", "tenor_days": 270, "minimum_subscription_ngn": 5000000,
+    "source_url": "https://proshare.co/articles/nigerias-financial-market-offerings-this-week-from-november-25-2026",
+    "date_checked": "2027-01-02", "status": "Draft", "is_test_data": true
+  },
+  {
+    "instrument_type": "commercial_paper", "issuer": "Agro-Eknor", "series": "Series 1", "tranche": "Tranche B",
+    "closing_date": "2026-11-27",
+    "ratings": [{"agency": "DataPro", "grade": "A2 / A-", "expiry": null, "belongs_to": "issuer"}],
+    "yield_pct": "23.75", "discount_rate_pct": "19.2020", "tenor_days": 364, "minimum_subscription_ngn": 5000000,
+    "source_url": "https://proshare.co/articles/nigerias-financial-market-offerings-this-week-from-november-25-2026",
+    "date_checked": "2027-01-02", "status": "Draft", "is_test_data": true
+  },
+  {
+    "instrument_type": "commercial_paper", "issuer": "Veritasi Non-Interest SPV", "series": "Series 1",
+    "closing_date": "2026-11-30",
+    "ratings": [{"agency": null, "grade": null, "expiry": null, "belongs_to": "originator"}],
+    "is_non_interest": true, "profit_rate_pct": "23.00", "tenor_days": 364, "minimum_subscription_ngn": 5000000,
+    "source_url": "https://proshare.co/articles/nigerias-financial-market-offerings-this-week-from-november-25-2026",
+    "date_checked": "2027-01-02", "status": "Draft", "is_test_data": true
+  },
+  {
+    "instrument_type": "commercial_paper", "issuer": "Ojaja Pan Africa", "series": "Series 4 and 5",
+    "closing_date": "2026-12-02",
+    "ratings": [{"agency": "DataPro", "grade": "A1", "expiry": null, "belongs_to": "issuer"},
+                {"agency": "GCR", "grade": "A3(NG)", "expiry": null, "belongs_to": "issuer"}],
+    "source_url": "https://proshare.co/articles/nigerias-financial-market-offerings-this-week-from-november-25-2026",
+    "date_checked": "2027-01-02", "status": "Draft", "is_test_data": true
+  }
+]

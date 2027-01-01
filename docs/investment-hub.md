@@ -10,11 +10,13 @@ Nothing here is live until Richard approves a release.
 | Part | Path |
 | --- | --- |
 | Pages (static, no build step) | `hub/` → served at `/hub/` behind the preview password |
-| Shared page code and styles | `assets/hub.js`, `assets/hub.css` (new files; existing assets untouched) |
+| Shared page code and styles | `assets/hub.js`, `assets/hub-charts.js` (inline SVG charts and icons), `assets/hub.css` (new files; existing assets untouched) |
 | API | `backend/app/hub/` (`/hub/public/*`, `/hub/pages/*`, `/hub/admin/*`) |
 | Tables | `hub_*`, migration `9c4e2a7b5d13` (new tables only, no data) |
 | Release switch | `deploy/site-release.json` + `scripts/site_release.py` |
-| Tests | `backend/tests/test_hub.py`, `backend/tests/test_hub_site.py`, `backend/tests/js/hub/` |
+| Chart data (approved rows only) | `backend/app/hub/trends.py` → `GET /hub/public/trends` |
+| Import and fetchers | `backend/app/hub/importer.py`, `backend/app/hub/fetchers/` (off by default) |
+| Tests | `backend/tests/test_hub.py`, `backend/tests/test_hub_site.py`, `backend/tests/test_hub_phase1b.py`, `backend/tests/js/hub/`, fixtures in `backend/tests/fixtures/hub/` |
 
 ## Password preview
 
@@ -51,6 +53,69 @@ Nothing here is live until Richard approves a release.
   checked date.
 - No payments, reservations, expressions of interest or invest actions; no
   BVN, NIN, ID documents or account numbers.
+
+## Pages and charts (phase 1b)
+
+- Visual first: at most one short line under each heading; longer text sits
+  behind "More" toggles (`<details class="hub-more">`). A test enforces this
+  (`test_no_more_than_one_short_line_under_each_heading`).
+- Home: headline figures (open offers, closing this week, lowest minimum,
+  latest T-bill stop rate, each with its date), a closing-soon timeline,
+  rates by tenor (dots; the shape shows the rate type), the instrument mix
+  and the sign-up. Trends (`/hub/trends/`): T-bill stop rates by tenor, FGN
+  Savings Bond coupons by month, money market fund yields for the latest SEC
+  week. Learn: a diagram and three bullets per explainer.
+- Charts are inline SVG (`assets/hub-charts.js`), no library, no CDN. Each is a
+  `<figure>` with a title, description, focusable marks with labels, a
+  tooltip on hover and focus, and a "Show the data" table. They are built
+  only from approved rows; a chart with no data is left out (its section
+  stays `hidden`). Colours (`--viz-*` in `hub.css`) were checked with a
+  colour-blindness validator; the scatter adds marker shapes.
+- Rates by tenor and the mix show only the latest auction per T-bill tenor or
+  FGN bond; the history is on Trends.
+
+## Daily data: import and fetchers
+
+**Import offers** (hub admin → Import offers, `POST /hub/admin/import`, add
+`?dry_run=true` to check a file without saving). The file is a JSON array of
+records: `instrument_type`, that type's fields (flat or under `fields`; the
+name may be `name` or `issuer`), `source_url`, `date_checked` and `status`
+"Draft". Sample daily files are expected at
+`/workspace/waterline-invest/offers/YYYY-MM-DD.json` and `latest.json`; the
+test fixture `backend/tests/fixtures/hub/offers-test-rows.json` holds the
+guide's test rows.
+
+- Every record lands as a Draft and runs the phase 1 checks. Another status in
+  the file is ignored and reported.
+- A record without a source link is rejected and listed (so is anything the
+  phase 1 cleaning refuses: unknown type, private deal, tracking codes, bad
+  numbers, unknown fields).
+- Duplicates: same issuer, series and tranche, or for T-bills the same auction
+  date and tenor (the approval check uses the same rule). A duplicate
+  updates the existing Draft and the screen lists each changed field. An
+  approved row is never touched: a change to it lands as a new Draft marked
+  as its possible duplicate; withdraw the approved row before approving it.
+
+**Fetchers** (`backend/app/hub/fetchers/`): CBN T-bill results, DMO FGN bond
+results, DMO Savings Bond offer, SEC weekly NAV report. **All off by default.**
+Each runs only when the master switch and its own switch are on (hub admin →
+Daily fetchers), its page address is set on its own site (cbn.gov.ng,
+dmo.gov.ng, sec.gov.ng), the date its site's terms were checked is recorded,
+it has not run today (Lagos), and robots.txt allows it. User agent
+`WaterlineHubFetcher/1.0 (+https://waterline.ng/about/; …)`. Records go
+through the importer, so they are Drafts only. On failure it logs a
+`fetch_failed` event and does nothing else. The parsers read HTML pages with
+the standard library; they were written against saved test fixtures shaped
+like those pages (made-up figures), so check each against its live page
+before switching it on. PDF notices are not parsed.
+
+Cron (named, **not installed**; use the app's Python virtualenv), once a day:
+
+```
+15 7 * * * cd ~/waterline_backend && python -m app.hub.fetchers >> tmp/hub-fetchers.log 2>&1
+```
+
+No new env key and no migration: settings live in `hub_setting`.
 
 ## Email (Brevo, mocked)
 

@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.hub import brevo as brevo_mod
-from app.hub import checks, emails, pages, service, settings_store
+from app.hub import checks, emails, pages, service, settings_store, trends
 from app.hub import instruments as ins
 from app.hub.models import HubForwardVisit, HubOffer, HubSubscriber, OfferStatus, SubscriberStatus
 from app.hub.preview_auth import require_preview, require_preview_html, require_preview_unless_released
@@ -115,6 +115,13 @@ def closing_soon(limit: int = 6, db: Session = Depends(get_db)):
     t = today()
     rows = [o for o in service.current_offers(db, t) if service.time_limited(o) and o.closing_date]
     return {"today_lagos": t.isoformat(), "offers": [service.serialize(o, t) for o in rows[: max(1, min(limit, 20))]]}
+
+
+@router.get("/trends")
+def trends_(db: Session = Depends(get_db)):
+    """Headline figures and chart data, from approved rows only. Empty
+    blocks mean "leave that chart out"."""
+    return trends.build(db, today())
 
 
 @router.get("/archive")

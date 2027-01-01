@@ -51,7 +51,10 @@ A loan-book structured-finance platform for Nigerian lenders, in three parts:
    Brevo is mocked and sending is off in code. The live homepage is unchanged
    until `deploy/site-release.json` says `"hub_release": true` (only with
    Richard's approval), which moves the former homepage to `/lenders/` at
-   deploy. Full reference: `docs/investment-hub.md`.
+   deploy. Phase 1b adds charts (inline SVG, approved rows only), an admin
+   JSON import (Drafts only; approved rows never touched) and optional
+   fetchers that are off by default (cron named, not installed). Full
+   reference: `docs/investment-hub.md`.
 
 ## Architecture
 

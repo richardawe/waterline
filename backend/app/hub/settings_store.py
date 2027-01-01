@@ -19,6 +19,12 @@ FEATURES = {
     "drafts": "Learn and monthly recap drafts",
 }
 
+# Optional daily fetchers (app/hub/fetchers). Every one is off by default.
+FETCHER_KEYS = ("cbn_tbills", "dmo_fgn_bonds", "dmo_savings_bonds", "sec_weekly_nav")
+_DICT_SETTINGS = ("fetchers", "fetcher_urls", "fetcher_terms_checked_on")
+# Written by the fetchers themselves; not editable in admin.
+INTERNAL = ("fetcher_last_run",)
+
 DEFAULTS = {
     "features": {k: False for k in FEATURES},
     # When true, the core tracker API (offers, archive, sign-up) answers
@@ -28,6 +34,11 @@ DEFAULTS = {
     "sender_email": "",
     "sender_name": "Waterline",
     "brevo_list_id": "",
+    "fetchers_enabled": False,
+    "fetchers": {k: False for k in FETCHER_KEYS},
+    "fetcher_urls": {k: "" for k in FETCHER_KEYS},
+    "fetcher_terms_checked_on": {k: "" for k in FETCHER_KEYS},
+    "fetcher_last_run": {},
 }
 
 _SENDER = re.compile(r"^[^@\s]+@(?:[a-z0-9-]+\.)*waterline\.ng$", re.I)
@@ -47,11 +58,17 @@ def get(db: Session, key: str):
         merged = dict(DEFAULTS["features"])
         merged.update({k: bool(v) for k, v in (value or {}).items() if k in FEATURES})
         return merged
+    if key in _DICT_SETTINGS:
+        merged = dict(DEFAULTS[key])
+        merged.update({k: v for k, v in (value or {}).items() if k in FETCHER_KEYS})
+        return merged
+    if key == "fetcher_last_run":
+        return dict(value or {})
     return value
 
 
 def all_settings(db: Session) -> dict:
-    return {k: get(db, k) for k in DEFAULTS}
+    return {k: get(db, k) for k in DEFAULTS if k not in INTERNAL}
 
 
 def feature_on(db: Session, name: str) -> bool:
@@ -67,8 +84,28 @@ def put(db: Session, key: str, value) -> None:
         current = get(db, "features")
         current.update({k: bool(v) for k, v in value.items()})
         value = current
-    elif key == "public_release":
+    elif key in ("public_release", "fetchers_enabled"):
         value = bool(value)
+    elif key in _DICT_SETTINGS:
+        if not isinstance(value, dict) or set(value) - set(FETCHER_KEYS):
+            raise SettingError("Unknown fetcher")
+        current = get(db, key)
+        for k, v in value.items():
+            if key == "fetchers":
+                current[k] = bool(v)
+            elif key == "fetcher_terms_checked_on":
+                v = str(v or "").strip()
+                if v and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+                    raise SettingError("Use the date format YYYY-MM-DD for the terms check")
+                current[k] = v
+            else:
+                v = str(v or "").strip()[:500]
+                if v and not v.startswith("https://"):
+                    raise SettingError("Fetcher page addresses must start with https://")
+                current[k] = v
+        value = current
+    elif key == "fetcher_last_run":
+        value = dict(value or {})
     elif key == "sender_email":
         value = (value or "").strip()
         if value and not _SENDER.match(value):

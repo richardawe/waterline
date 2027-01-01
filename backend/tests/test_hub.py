@@ -282,12 +282,17 @@ def test_check_helper_matches_the_guide_formula():
     assert checks.yield_check(instruments.TYPES["fund"], {"published_return_pct": "20"}) is None
 
 
-def test_test_rows_are_marked_and_need_a_real_source_before_approval(hub):
+def test_test_rows_are_marked_and_carry_the_proshare_source(hub):
+    # Phase 1b: the guide's test rows cite Proshare's round-up (checked 2 Jan
+    # 2027) and stay marked TEST DATA.
     rows = load_test_rows(hub)
     assert hub.post("/hub/admin/test-data/load", headers=ADM).json()["created"] == 0  # no duplicates
     for row in rows.values():
-        assert row["is_test_data"] and row["source_url"] is None
-        assert "source_missing" in [c["code"] for c in row["checks"]]
+        assert row["is_test_data"] and row["stored_status"] == "Draft"
+        assert row["source_url"] == "https://proshare.co/articles/nigerias-financial-market-offerings-this-week-from-november-25-2026"
+        assert row["source_checked_on"] == "2027-01-02"
+        assert "source_missing" not in [c["code"] for c in row["checks"]]
+        assert "TEST DATA" in row["notes"]
     ojaja = rows[("Ojaja Pan Africa", None)]
     assert ojaja["fields"].get("yield_pct") is None and ojaja["tenor_days"] is None
     assert [r["agency"] for r in ojaja["fields"]["ratings"]] == ["DataPro", "GCR"]

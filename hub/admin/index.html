@@ -28,18 +28,21 @@
     <div class="hub-tabs" role="tablist" aria-label="Admin sections">
       <button role="tab" data-tab="rows" aria-selected="true">Rows</button>
       <button role="tab" data-tab="edit">Add a row</button>
+      <button role="tab" data-tab="import">Import offers</button>
       <button role="tab" data-tab="edition">Weekly approval list</button>
       <button role="tab" data-tab="measures">Weekly measures</button>
       <button role="tab" data-tab="outbox">Email outbox</button>
       <button role="tab" data-tab="drafts">Drafts</button>
       <button role="tab" data-tab="exports">Exports</button>
       <button role="tab" data-tab="settings">Settings</button>
+      <button role="tab" data-tab="fetchers">Daily fetchers</button>
       <button role="tab" data-tab="log">Log</button>
       <button type="button" id="signout">Sign out</button>
     </div>
     <section class="hub-panel" id="panel" role="tabpanel" aria-live="polite"></section>
   </div>
 </div></main>
+<script src="/assets/hub-charts.js?v=__ASSET_VERSION__"></script>
 <script src="/assets/hub.js?v=__ASSET_VERSION__"></script>
 <script>
 (function () {
@@ -229,6 +232,76 @@
           brevo_list_id: form.elements.brevo_list_id.value, public_release: form.elements.public_release.checked } })
           .then(function (n) { settings = n; form.querySelector(".hub-status").textContent = "Saved."; })
           .catch(function (err) { form.querySelector(".hub-status").textContent = err.message; });
+      });
+    }).catch(fail);
+  };
+  function val(v) { return v == null || v === "" ? "(empty)" : typeof v === "object" ? JSON.stringify(v) : String(v); }
+  function diffHtml(changes) {
+    if (!changes || !changes.length) return "";
+    return '<table class="hub-diff"><thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>' +
+      changes.map(function (c) { return "<tr><th scope=\"row\">" + esc(c.field) + '</th><td class="before">' + esc(val(c.before)) + '</td><td class="after">' + esc(val(c.after)) + "</td></tr>"; }).join("") + "</tbody></table>";
+  }
+  function importReport(r) {
+    function item(x, extra) {
+      return "<li><strong>" + esc(x.title) + "</strong> " + (x.instrument_label ? '<span class="hub-sub">' + esc(x.instrument_label) + "</span> " : "") +
+        (x.is_test_data ? '<span class="hub-badge is-test">TEST DATA</span>' : "") + (extra || "") + (x.checks ? checksHtml(x.checks) : "") + diffHtml(x.changes) + "</li>";
+    }
+    function block(title, rows, fn) { return "<h2>" + esc(title) + " (" + rows.length + ")</h2>" + (rows.length ? '<ul class="hub-import-list">' + rows.map(fn).join("") + "</ul>" : '<p class="hub-sub">None.</p>'); }
+    return "<p><strong>" + (r.dry_run ? "Check only: nothing was saved." : "Imported. Every row is a Draft; nothing is public until approved.") + "</strong> " + r.total + " records in the file.</p>" +
+      block("New drafts", r.created, function (x) { return item(x); }) +
+      block("Drafts updated", r.updated, function (x) { return item(x); }) +
+      block("Changes to approved rows (saved as new drafts; approved rows untouched)", r.drafts_for_approved, function (x) { return item(x, ' <span class="hub-sub">approved row: ' + esc(x.approved_slug) + "</span>"); }) +
+      block("Unchanged", r.unchanged, function (x) { return "<li>" + esc(x.title) + ' <span class="hub-sub">' + esc(x.note) + "</span></li>"; }) +
+      block("Rejected", r.rejected, function (x) { return '<li class="hub-error">Record ' + x.index + ": " + esc(x.title) + " — " + esc(x.reason) + "</li>"; }) +
+      (r.status_notes.length ? block("Notes", r.status_notes, function (x) { return "<li>Record " + x.index + ": " + esc(x.note) + "</li>"; }) : "");
+  }
+  views.import = function () {
+    panel.innerHTML = '<h2>Import offers</h2><p class="hub-sub">A JSON array of records: instrument_type, its fields, source_url, date_checked and status Draft. Everything lands as a Draft.</p>' +
+      '<form id="import-form" class="hub-form"><div><label for="im-file">Offers file (.json)</label><input id="im-file" type="file" accept=".json,application/json" required></div>' +
+      '<div class="hub-row-actions"><button class="btn btn-outline" type="submit" data-dry="1">Check file</button><button class="btn btn-primary" type="submit" data-dry="0">Import as Drafts</button></div>' +
+      '<p class="hub-status" role="status"></p></form><div id="import-result" aria-live="polite"></div>';
+    var form = document.getElementById("import-form"), dry = true;
+    form.addEventListener("click", function (e) { var b = e.target.closest("[data-dry]"); if (b) dry = b.getAttribute("data-dry") === "1"; });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var file = document.getElementById("im-file").files[0], status = form.querySelector(".hub-status");
+      if (!file) { status.textContent = "Choose a file first."; return; }
+      file.text().then(function (text) {
+        var data;
+        try { data = JSON.parse(text); } catch (err) { throw new Error("This file is not valid JSON."); }
+        status.textContent = dry ? "Checking…" : "Importing…";
+        return call("/hub/admin/import" + (dry ? "?dry_run=true" : ""), { method: "POST", body: data });
+      }).then(function (r) { status.textContent = ""; document.getElementById("import-result").innerHTML = importReport(r); })
+        .catch(function (err) { status.textContent = err.message; });
+    });
+  };
+  views.fetchers = function () {
+    call("/hub/admin/fetchers").then(function (s) {
+      var keys = Object.keys(s.labels);
+      panel.innerHTML = '<h2>Daily fetchers</h2><p class="hub-sub">Off by default. Each fetch makes Draft rows only, at most once a day, and respects robots.txt.</p>' +
+        '<form id="fetch-form" class="hub-form"><label class="hub-check"><input type="checkbox" name="enabled"' + (s.enabled ? " checked" : "") + "> Fetchers switched on (master switch)</label>" +
+        keys.map(function (k) {
+          var last = s.last_run[k];
+          return '<fieldset><legend>' + esc(s.labels[k]) + '</legend><label class="hub-check"><input type="checkbox" name="on-' + k + '"' + (s.switches[k] ? " checked" : "") + "> Switched on</label>" +
+            '<div><label for="fu-' + k + '">Page address (on https://' + esc(s.hosts[k]) + ')</label><input id="fu-' + k + '" name="url-' + k + '" type="url" value="' + esc(s.urls[k]) + '" placeholder="https://"></div>' +
+            '<div><label for="ft-' + k + '">Date the site\'s terms were checked</label><input id="ft-' + k + '" name="terms-' + k + '" type="date" value="' + esc(s.terms_checked_on[k]) + '"></div>' +
+            '<p class="hub-sub">Last run: ' + (last ? esc(last.date + " (" + last.result + ")") : "never") + "</p></fieldset>";
+        }).join("") +
+        '<p class="hub-sub">User agent: ' + esc(s.user_agent) + '</p><p class="hub-sub">Cron command (named, <strong>not installed</strong>): <code>' + esc(s.cron_command) + "</code></p>" +
+        '<div class="hub-row-actions"><button class="btn btn-primary" type="submit">Save</button><button class="btn btn-outline" type="button" id="fetch-run">Run switched-on fetchers now</button></div><p class="hub-status" role="status"></p></form>';
+      var form = document.getElementById("fetch-form"), st = form.querySelector(".hub-status");
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var on = {}, urls = {}, terms = {};
+        keys.forEach(function (k) { on[k] = form.elements["on-" + k].checked; urls[k] = form.elements["url-" + k].value; terms[k] = form.elements["terms-" + k].value; });
+        call("/hub/admin/settings", { method: "PUT", body: { fetchers_enabled: form.elements.enabled.checked, fetchers: on, fetcher_urls: urls, fetcher_terms_checked_on: terms } })
+          .then(function () { st.textContent = "Saved."; }).catch(function (err) { st.textContent = err.message; });
+      });
+      document.getElementById("fetch-run").addEventListener("click", function () {
+        st.textContent = "Running…";
+        call("/hub/admin/fetchers/run", { method: "POST" }).then(function (d) {
+          st.textContent = d.results.map(function (r) { return s.labels[r.fetcher] + ": " + r.result + (r.reason ? " (" + r.reason + ")" : "") + (r.created != null ? ", " + r.created + " new, " + r.updated + " updated" : ""); }).join(" · ");
+        }).catch(function (err) { st.textContent = err.message; });
       });
     }).catch(fail);
   };

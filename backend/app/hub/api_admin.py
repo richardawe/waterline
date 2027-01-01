@@ -7,7 +7,7 @@ admin API credentials. Nothing here sends, posts or schedules anything.
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.hub import brevo as brevo_mod
-from app.hub import checks, emails, exports, reports, service, settings_store, test_data
+from app.hub import checks, emails, exports, importer, reports, service, settings_store, test_data
 from app.hub import instruments as ins
 from app.hub.api_public import build_offer, require_feature, today
 from app.hub.models import (
@@ -147,6 +147,17 @@ def load_test_data(db: Session = Depends(get_db)):
     return {"created": len(created)}
 
 
+@router.post("/import")
+def import_offers(records=Body(...), dry_run: bool = False, db: Session = Depends(get_db)):
+    """'Import offers': a JSON array of records. Every record lands as a Draft
+    and runs the phase 1 checks; records without a source are rejected;
+    duplicates update a Draft and never an approved row. With dry_run=true
+    the file is checked and nothing is saved."""
+    report = importer.run(db, records, today(), origin="import", dry_run=dry_run)
+    db.commit()
+    return report
+
+
 # --- settings and outbox -----------------------------------------------------
 
 @router.get("/settings")
@@ -159,12 +170,34 @@ def get_settings_(db: Session = Depends(get_db)):
 def put_settings(body: dict, db: Session = Depends(get_db)):
     try:
         for key, value in body.items():
+            if key in settings_store.INTERNAL:
+                raise settings_store.SettingError(f"{key} is set by the system")
             settings_store.put(db, key, value)
     except settings_store.SettingError as e:
         raise HTTPException(422, str(e)) from None
     service.log(db, "settings_changed", keys=sorted(body))
     db.commit()
     return get_settings_(db)
+
+
+@router.get("/fetchers")
+def fetchers_status(db: Session = Depends(get_db)):
+    """Optional daily fetchers: switches (off by default), addresses, the
+    terms-check dates, the last run and the cron command (not installed)."""
+    from app.hub import fetchers
+
+    return fetchers.status(db)
+
+
+@router.post("/fetchers/run")
+def fetchers_run(db: Session = Depends(get_db)):
+    """Runs the switched-on fetchers now (same rules as the cron job: at
+    most once a day each, robots.txt respected, Drafts only)."""
+    from app.hub import fetchers
+
+    results = fetchers.run_all(db, today())
+    db.commit()
+    return {"results": results}
 
 
 @router.get("/outbox")
