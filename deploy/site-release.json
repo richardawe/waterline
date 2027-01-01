@@ -1,0 +1,5 @@
+{
+  "_comment": "Investment hub release switch. Read by scripts/site_release.py at deploy and by backend/scripts/build_blog_static.py. While hub_release is false the live homepage is unchanged. lenders_path is the one place to change the former homepage's new address. See docs/investment-hub.md.",
+  "hub_release": false,
+  "lenders_path": "/lenders/"
+}

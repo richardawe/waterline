@@ -104,6 +104,7 @@ jobs:
         run: |
           sed -i "s/__ASSET_VERSION__/${GITHUB_SHA}/g" index.html preview/index.html admin.html
           find collections -name '*.html' -exec sed -i "s/__ASSET_VERSION__/${GITHUB_SHA}/g" {} +
+          find hub -name '*.html' -exec sed -i "s/__ASSET_VERSION__/${GITHUB_SHA}/g" {} +
 
       - name: Render private preview access
         run: |
@@ -116,7 +117,15 @@ jobs:
           fi
           cp deploy/.htaccess.preview.template .htaccess
           sed "s#__HTPASSWD_ABS_PATH__#${HTPASSWD_PATH}#" deploy/.htaccess.private-preview.template > preview/.htaccess
+          # The investment hub preview (/hub/) sits behind the same password.
+          sed "s#__HTPASSWD_ABS_PATH__#${HTPASSWD_PATH}#" deploy/.htaccess.private-preview.template > hub/.htaccess
           printf '%s:%s\n' "$PREVIEW_USER" "$(openssl passwd -apr1 "$PREVIEW_PASS")" > .htpasswd
+
+      # Investment hub release switch (deploy/site-release.json). While
+      # "hub_release" is false this changes nothing and the homepage stays as
+      # it is. See docs/investment-hub.md before turning it on.
+      - name: Apply investment hub release switch
+        run: python3 scripts/site_release.py
 
       - name: Deploy static site via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
@@ -141,7 +150,7 @@ jobs:
 
       - name: Clean up generated secrets from the runner
         if: always()
-        run: rm -f .htaccess .htpasswd preview/.htaccess assets/config.js
+        run: rm -f .htaccess .htpasswd preview/.htaccess hub/.htaccess assets/config.js
 
   deploy-backend:
     needs: test-backend
@@ -191,6 +200,20 @@ jobs:
           mkdir -p backend/tmp
           date -u +%FT%TZ > backend/tmp/restart.txt
 
+      # The hub API checks the same preview password as /preview/ and /hub/.
+      # Only a salted hash is written (never the password), to a git-ignored
+      # file beside the app. Without it the hub API stays closed (503).
+      - name: Render investment hub preview password hash
+        env:
+          PREVIEW_USER: ${{ secrets.PREVIEW_BASIC_AUTH_USER }}
+          PREVIEW_PASS: ${{ secrets.PREVIEW_BASIC_AUTH_PASSWORD }}
+        run: |
+          if [ -z "$PREVIEW_USER" ] || [ -z "$PREVIEW_PASS" ]; then
+            echo "::warning::Preview credentials are not set; the hub API stays closed."
+          else
+            python3 scripts/hub_preview_auth.py backend/hub_preview_auth.json
+          fi
+
       - name: Deploy backend source via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
@@ -226,3 +249,7 @@ jobs:
             alembic upgrade head
             touch tmp/restart.txt
             echo "Dependencies installed, migrations applied, app restarted."
+
+      - name: Clean up the hub preview password hash from the runner
+        if: always()
+        run: rm -f backend/hub_preview_auth.json

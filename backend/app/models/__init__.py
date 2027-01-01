@@ -65,3 +65,13 @@ from app.collections.models import (  # noqa: F401
     UploadBatch,
     WaitlistEntry,
 )
+from app.hub.models import (  # noqa: F401
+    HubDraft,
+    HubEdition,
+    HubEmailOutbox,
+    HubEvent,
+    HubForwardVisit,
+    HubOffer,
+    HubSetting,
+    HubSubscriber,
+)

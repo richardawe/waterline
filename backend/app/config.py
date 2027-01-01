@@ -67,6 +67,11 @@ class Settings(BaseSettings):
     # across all visitors. Over it, the form sends nothing and answers as usual.
     collections_form_email_hourly_cap: int = 30
 
+    # Investment hub (app/hub/). The Brevo API key is read only from the
+    # server-side env var BREVO_API_KEY and is never in the repo. Sending is
+    # switched off in code in phase 1 (app/hub/brevo.py), so it is unused.
+    brevo_api_key: str | None = None
+
     @property
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.api_cors_origins.split(",") if o.strip()]
