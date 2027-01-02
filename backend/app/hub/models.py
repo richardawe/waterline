@@ -178,3 +178,64 @@ class HubEvent(Base):
     action: Mapped[str] = mapped_column(String(60), nullable=False)
     detail: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class HubPartner(Base):
+    """A firm licensed by the SEC that visitors can ask to be introduced to
+    ("Connect me with this firm"). Admin-managed; no rows are ever added by
+    code or a migration. The button shows only when an active partner
+    covers the offer's instrument type."""
+
+    __tablename__ = "hub_partner"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    sec_licence_type: Mapped[str] = mapped_column(String(120), nullable=False)  # as on the SEC register
+    sec_licence_number: Mapped[str] = mapped_column(String(80), nullable=False)
+    instrument_types: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # instrument type keys covered
+    intro_email: Mapped[str] = mapped_column(String(320), nullable=False)  # where introductions are forwarded
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class IntroStatus:
+    NEW = "new"
+    SENT = "sent_to_partner"
+    CLOSED = "closed"
+
+    ALL = [NEW, SENT, CLOSED]
+    LABELS = {NEW: "New", SENT: "Sent to partner", CLOSED: "Closed"}
+
+
+class HubIntroRequest(Base):
+    """A visitor's request to be connected with a partner about one offer.
+    Name, email, optional phone and amount range, and the consent they
+    ticked (its exact text). Never a BVN, bank details or ID. Shown in admin
+    for forwarding by hand while sending is off."""
+
+    __tablename__ = "hub_intro_request"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    offer_id: Mapped[Optional[str]] = mapped_column(String(36))
+    offer_slug: Mapped[str] = mapped_column(String(200), nullable=False)
+    offer_title: Mapped[str] = mapped_column(String(400), nullable=False)  # as shown when the request was made
+    instrument_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    partner_id: Mapped[Optional[str]] = mapped_column(String(36))
+    partner_name: Mapped[str] = mapped_column(String(200), nullable=False)  # as named in the consent
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)  # stored lower-case
+    phone: Mapped[Optional[str]] = mapped_column(String(40))
+    amount_range: Mapped[Optional[str]] = mapped_column(String(20))
+    consent_text: Mapped[str] = mapped_column(Text, nullable=False)
+    consent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default=IntroStatus.NEW)
+    status_changed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        Index("ix_hub_intro_request_status", "status"),
+        Index("ix_hub_intro_request_email_created", "email", "created_at"),
+        Index("ix_hub_intro_request_created", "created_at"),
+    )

@@ -78,7 +78,7 @@ def _title(rec: dict) -> str:
     return " ".join(str(p) for p in (name, rec.get("series"), rec.get("tranche")) if p)
 
 
-FACTSHEET_FIELDS = ("fund_manager", "minimum_subscription_ngn", "minimum_additional_ngn", "fees", "redemption_terms")
+FACTSHEET_FIELDS = ("fund_manager", "manager_url", "minimum_subscription_ngn", "minimum_additional_ngn", "fees", "redemption_terms")
 FACTSHEET_KEYS = set(FACTSHEET_FIELDS) | {"fund_name", "rating", "rating_agency", "sources", "source_dates", "notes"}
 
 

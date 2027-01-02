@@ -18,15 +18,17 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.hub import brevo as brevo_mod
-from app.hub import checks, emails, pages, service, settings_store, trends
+from app.collections import email_check, form_guard
+from app.hub import checks, emails, how_to_buy, intros, pages, service, settings_store, trends
 from app.hub import instruments as ins
-from app.hub.models import HubForwardVisit, HubOffer, HubSubscriber, OfferStatus, SubscriberStatus
+from app.hub.models import (HubForwardVisit, HubIntroRequest, HubOffer, HubPartner, HubSubscriber, IntroStatus, OfferStatus,
+                            SubscriberStatus)
 from app.hub.preview_auth import (require_preview, require_preview_html, require_preview_unless_released,
                                   require_submissions_open)
 from app.hub.reports import INVESTOR_TYPES, SIZE_BANDS
@@ -99,9 +101,10 @@ def schema():
 def offers(instrument: str | None = None, tenor: str | None = None, max_minimum: int | None = None,
            closing_by: date | None = None, db: Session = Depends(get_db)):
     t = today()
+    wording = _wording(db)
     out = []
     for o in service.current_offers(db, t):
-        d = service.serialize(o, t)
+        d = _with_how_to_buy(service.serialize(o, t), wording)
         if instrument and d["instrument_type"] != instrument:
             continue
         if tenor and d["tenor_band"] != tenor:
@@ -118,7 +121,9 @@ def offers(instrument: str | None = None, tenor: str | None = None, max_minimum:
 def closing_soon(limit: int = 6, db: Session = Depends(get_db)):
     t = today()
     rows = [o for o in service.current_offers(db, t) if service.time_limited(o) and o.closing_date]
-    return {"today_lagos": t.isoformat(), "offers": [service.serialize(o, t) for o in rows[: max(1, min(limit, 20))]]}
+    wording = _wording(db)
+    return {"today_lagos": t.isoformat(),
+            "offers": [_with_how_to_buy(service.serialize(o, t), wording) for o in rows[: max(1, min(limit, 20))]]}
 
 
 @router.get("/trends")
@@ -139,7 +144,102 @@ def offer_detail(slug: str, db: Session = Depends(get_db)):
     offer = db.scalar(select(HubOffer).where(HubOffer.slug == slug))
     if offer is None or not service.is_public(offer):
         raise HTTPException(404, "Offer not found")
-    return service.serialize(offer, today())
+    d = _with_how_to_buy(service.serialize(offer, today()), _wording(db))
+    d["connect"] = intros.connect_block(db, d)
+    return d
+
+
+def _wording(db: Session) -> dict:
+    return how_to_buy.effective(settings_store.get(db, "how_to_buy"))
+
+
+def _with_how_to_buy(d: dict, wording: dict) -> dict:
+    d["how_to_buy"] = how_to_buy.for_offer(d, wording)
+    return d
+
+
+# --- "Connect me with this firm" -------------------------------------------
+
+class IntroIn(BaseModel):
+    """Name, email, optional phone and amount range, and consent. Any other
+    field (a BVN, bank details, ID) is refused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    offer_slug: str = Field(min_length=1, max_length=200)
+    partner_id: str | None = Field(default=None, max_length=36)
+    name: str = Field(min_length=1, max_length=200)
+    email: str = Field(min_length=3, max_length=320)
+    phone: str | None = Field(default=None, max_length=40)
+    amount_range: str | None = None
+    consent: bool = False
+    website: str | None = None  # honeypot: people leave it empty
+    turnstile_token: str | None = Field(default=None, max_length=2048)
+
+
+INTRO_REPLY = ("Thank you. We will pass your details to {partner}, who will contact you. "
+               "Waterline does not hold money or give advice.")
+INTRO_NOTE = "Email sending is switched off for now, so we pass on your details by hand."
+
+
+@router.post("/intro-requests")
+def intro_request(body: IntroIn, request: Request, db: Session = Depends(get_db),
+                  brevo: brevo_mod.BrevoClient = Depends(brevo_mod.get_brevo_client)):
+    """Stores one request to be connected with the partner covering this
+    offer. Sends nothing while sending is off; admin forwards it by hand."""
+    _limit(request, "intro")
+    offer = db.scalar(select(HubOffer).where(HubOffer.slug == body.offer_slug))
+    if offer is None or not service.is_public(offer):
+        raise HTTPException(404, "Offer not found")
+    t = today()
+    d = service.serialize(offer, t)
+    block = intros.connect_block(db, d)
+    if block is None:
+        raise HTTPException(404, "No licensed firm is available for this offer.")
+    partner = block["partner"]
+    if body.partner_id and body.partner_id != partner["id"]:
+        raise HTTPException(409, "The firm for this offer has changed. Reload the page and check the details.")
+    reply = {"message": INTRO_REPLY.format(partner=partner["name"]),
+             "preview_note": None if intros.sending_possible() else INTRO_NOTE}
+    if body.website:
+        return reply
+    name = " ".join(body.name.split())
+    email = body.email.strip().lower()
+    phone = " ".join((body.phone or "").split()) or None
+    if not name:
+        raise HTTPException(422, "Enter your name.")
+    if not EMAIL_RE.match(email) or not email_check.syntax_ok(email):
+        raise HTTPException(422, "Enter a valid email address.")
+    if phone and (not intros.PHONE_RE.match(phone) or sum(c.isdigit() for c in phone) < 7):
+        raise HTTPException(422, "Enter a valid phone number, or leave it empty.")
+    if body.amount_range and body.amount_range not in intros.AMOUNT_RANGES:
+        raise HTTPException(422, "Choose an amount range from the list, or leave it empty.")
+    if not body.consent:
+        raise HTTPException(422, "Tick the box to agree before we pass on your details.")
+    # PR #112's guard: a failed Turnstile check, a repeat or the hourly cap
+    # store nothing and get the same answer.
+    if not form_guard.turnstile_ok(body.turnstile_token):
+        return reply
+    now = service.now()
+    if intros.repeat_request(db, email, offer.slug, now) or intros.over_hourly_cap(db, now):
+        return reply
+    if email_check.problem(email):
+        raise HTTPException(422, "Enter an email address that can receive mail.")
+    p = db.get(HubPartner, partner["id"])
+    r = HubIntroRequest(offer_id=offer.id, offer_slug=offer.slug, offer_title=_offer_title(d), instrument_type=offer.instrument_type,
+                        partner_id=p.id, partner_name=p.name, name=name, email=email, phone=phone,
+                        amount_range=body.amount_range or None, consent_text=block["consent_text"], consent_at=now,
+                        status=IntroStatus.NEW, created_at=now)
+    db.add(r)
+    db.flush()
+    sent = intros.send_if_possible(db, r, p, brevo, _sender(db))
+    service.log(db, "intro_request", request_id=r.id, offer_id=offer.id, partner_id=p.id, sent=sent)
+    db.commit()
+    return reply
+
+
+def _offer_title(d: dict) -> str:
+    return " ".join(x for x in (d.get("name"), d.get("series"), d.get("tranche")) if x)[:400]
 
 
 # --- sign-up, confirmation, preferences, unsubscribe -----------------------

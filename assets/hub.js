@@ -189,7 +189,45 @@
   function card(o, base) {
     return '<article class="hub-card"><div class="hub-card-head"><span class="hub-card-icon">' + C().icon(o.instrument_type) + '</span><div class="hub-card-title"><p class="hub-type">' +
       esc(o.instrument_label) + '</p><h3><a href="' + esc(detailHref(o, base)) + '">' + esc(offerTitle(o)) + "</a></h3></div></div>" +
-      '<div class="hub-card-badges">' + badges(o) + "</div>" + bigRate(o) + summaryHtml(o) + chips(o) + "</article>";
+      '<div class="hub-card-badges">' + badges(o) + "</div>" + bigRate(o) + summaryHtml(o) + chips(o) + buyShort(o) + "</article>";
+  }
+
+  // ---------------------------------------------------------------- how to buy (pure; tested with node)
+  // The wording comes from the API (hub admin → How to buy). The
+  // information-only notice is on About and Terms (footer links), not here.
+  function buyShort(o) {
+    var b = o.how_to_buy;
+    if (!b || missing(b.short)) return "";
+    return '<p class="hub-card-buy"><span class="hub-card-buy-k">How to buy</span> ' + esc(b.short) + "</p>";
+  }
+  function buyPanel(o) {
+    var b = o.how_to_buy;
+    if (!b || missing(b.text)) return "";
+    var link = b.manager_url ? '<p class="hub-buy-link"><a href="' + esc(b.manager_url) + '" rel="nofollow noopener">' +
+      esc((b.manager_name ? b.manager_name + ": " : "Fund manager: ") + hostName(b.manager_url)) + "</a></p>" : "";
+    return '<section class="hub-buy" aria-labelledby="buy-h"><h2 id="buy-h">How to buy</h2><p>' + esc(b.text) + "</p>" + link + connectHtml(o) + "</section>";
+  }
+  function hostName(url) { var m = /^https?:\/\/(?:www\.)?([^\/?#:]+)/i.exec(String(url)); return m ? m[1] : String(url); }
+  // "Connect me with this firm": only when an active partner covers this
+  // type (the API sends `connect`, or null). Name, email, optional phone and
+  // amount range, and an unticked consent box. Never a BVN, bank details or ID.
+  function connectHtml(o) {
+    var c = o.connect;
+    if (!c || !c.partner) return "";
+    var p = c.partner, ranges = c.amount_ranges || {};
+    return '<div class="hub-connect"><p class="hub-connect-firm"><strong>' + esc(p.name) + '</strong> <span class="hub-sub">SEC licence: ' +
+      esc(p.sec_licence_type) + ", " + esc(p.sec_licence_number) + "</span></p>" +
+      '<button type="button" class="btn btn-primary" id="connect-open" aria-expanded="false" aria-controls="connect-form">Connect me with this firm</button>' +
+      '<form id="connect-form" class="hub-form hub-connect-form" hidden novalidate>' +
+      '<div><label for="cn-name">Your name</label><input id="cn-name" name="name" required maxlength="200" autocomplete="name"></div>' +
+      '<div><label for="cn-email">Email</label><input id="cn-email" name="email" type="email" required maxlength="320" autocomplete="email"></div>' +
+      '<div><label for="cn-phone">Phone <span class="hub-sub">Optional</span></label><input id="cn-phone" name="phone" type="tel" maxlength="40" autocomplete="tel"></div>' +
+      '<div><label for="cn-amount">Amount range <span class="hub-sub">Optional</span></label><select id="cn-amount" name="amount_range"><option value="">Prefer not to say</option>' +
+      Object.keys(ranges).map(function (k) { return '<option value="' + esc(k) + '">' + esc(ranges[k]) + "</option>"; }).join("") + "</select></div>" +
+      '<label class="hub-check"><input type="checkbox" name="consent" required> <span>' + esc(c.consent_text) + "</span></label>" +
+      '<div class="sr-only" aria-hidden="true"><label for="cn-website">Leave this empty</label><input id="cn-website" name="website" tabindex="-1" autocomplete="off"></div>' +
+      '<div class="hub-turnstile" id="connect-turnstile"></div>' +
+      '<div><button class="btn btn-primary" type="submit">Send my details</button></div><p class="hub-status" role="status"></p></form></div>';
   }
 
   // A missing figure is an empty cell: no dash and no "Not published", seen or read out.
@@ -303,7 +341,8 @@
     offerTitle: offerTitle, whenText: whenText, tenorText: tenorText, fmtMoneyShort: fmtMoneyShort, cardFacts: cardFacts,
     detailRows: detailRows, figureSources: figureSources, isMoneyMarket: isMoneyMarket, shortRating: shortRatingText, card: card, chips: chips, bigRate: bigRate, badges: badges,
     rateText: rateText, cell: cell, table: table, snapshot: snapshot, snapshotTiles: snapshotTiles, typeFigure: typeFigure, groupOffers: groupOffers, groupedList: groupedList,
-    viewToggle: viewToggle, filterButton: filterButton, activeFilters: activeFilters };
+    viewToggle: viewToggle, filterButton: filterButton, activeFilters: activeFilters,
+    buyShort: buyShort, buyPanel: buyPanel, connectHtml: connectHtml };
   if (typeof module !== "undefined" && module.exports) { module.exports = pure; return; }
 
   // ---------------------------------------------------------------- API (public: no password)
@@ -539,7 +578,7 @@
       el.innerHTML = '<div class="hub-detail-head"><span class="hub-card-icon hub-card-icon-lg">' + C().icon(o.instrument_type) + '</span><div><p class="hub-type">' + esc(o.instrument_label) +
         "</p><h1>" + esc(offerTitle(o)) + "</h1><p>" + badges(o) + "</p></div></div>" +
         (o.is_test_data ? '<p class="hub-test-note">TEST DATA: for testing only, not a real open offer.</p>' : "") +
-        bigRate(o, "hub-rate-lg") + summaryHtml(o, "hub-detail-summary") + (facts ? '<div class="hub-facts-grid">' + facts + "</div>" : "") + (C().offerTimeline ? C().offerTimeline(o) : "") + source +
+        bigRate(o, "hub-rate-lg") + summaryHtml(o, "hub-detail-summary") + (facts ? '<div class="hub-facts-grid">' + facts + "</div>" : "") + (C().offerTimeline ? C().offerTimeline(o) : "") + source + buyPanel(o) +
         '<details class="hub-more"><summary>All published fields</summary><dl class="hub-dl">' +
         rows.map(function (r) { return "<dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("") +
         (o.source_url ? '<dt>Source</dt><dd><a href="' + esc(o.source_url) + '" rel="nofollow noopener">' + esc(o.source_url) + "</a></dd>" : "") +
@@ -548,8 +587,56 @@
             (x[2] ? (x[1] ? " " : "") + '<span class="hub-sub">' + esc(x[2]) + "</span>" : "") + "</dd>";
         }).join("") +
         (o.source_checked_on ? "<dt>Date checked</dt><dd>" + esc(fmtDate(o.source_checked_on)) + "</dd>" : "") + "</dl></details>";
+      connectForm(o);
     }).catch(function (e) { fail(el, e); });
   };
+
+  // Cloudflare Turnstile, loaded only when the API gives a site key (the
+  // same keys as the Collections forms). Without one the form still has the
+  // honeypot and the server-side limits.
+  var tsLoad = null;
+  function turnstile(siteKey, slot) {
+    var w = { id: null, token: function () { return ""; }, reset: function () {} };
+    if (!siteKey || !slot) return w;
+    if (!tsLoad) tsLoad = new Promise(function (resolve, reject) {
+      var s = doc.createElement("script");
+      s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      s.async = true; s.onload = function () { resolve(root.turnstile); }; s.onerror = reject;
+      doc.head.appendChild(s);
+    });
+    tsLoad.then(function (t) { w.id = t.render(slot, { sitekey: siteKey }); }).catch(function () {});
+    w.token = function () { return w.id !== null && root.turnstile ? (root.turnstile.getResponse(w.id) || "") : ""; };
+    w.reset = function () { if (w.id !== null && root.turnstile) root.turnstile.reset(w.id); };
+    return w;
+  }
+  function connectForm(o) {
+    var btn = doc.getElementById("connect-open"), form = doc.getElementById("connect-form");
+    if (!btn || !form || !o.connect) return;
+    var ts = null, status = form.querySelector(".hub-status");
+    btn.addEventListener("click", function () {
+      form.hidden = !form.hidden;
+      btn.setAttribute("aria-expanded", String(!form.hidden));
+      if (!form.hidden) {
+        if (!ts) ts = turnstile(o.connect.turnstile_site_key, doc.getElementById("connect-turnstile"));
+        form.elements.name.focus();
+      }
+    });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var el = form.elements;
+      if (!el.name.value.trim() || !el.email.value.trim()) { status.textContent = "Enter your name and email."; return; }
+      if (!el.consent.checked) { status.textContent = "Tick the box to agree before we pass on your details."; return; }
+      var body = { offer_slug: o.slug, partner_id: o.connect.partner.id, name: el.name.value, email: el.email.value,
+        phone: el.phone.value || null, amount_range: el.amount_range.value || null, consent: el.consent.checked,
+        website: el.website.value, turnstile_token: ts ? ts.token() : null };
+      status.textContent = "Sending…";
+      api("/hub/public/intro-requests", { method: "POST", body: body }).then(function (d) {
+        form.reset();
+        status.textContent = d.message + (d.preview_note ? " " + d.preview_note : "");
+        if (ts) ts.reset();
+      }).catch(function (err) { status.textContent = err.message; if (ts) ts.reset(); });
+    });
+  }
 
   pages.confirm = function () {
     var el = doc.getElementById("confirm-result");

@@ -294,7 +294,7 @@ def test_no_lawyer_draft_text_in_public_output(hub, monkeypatch, tmp_path):
     cfg = hub.get("/hub/public/config").json()
     assert "notice_status" not in cfg and cfg["notice"] == service.NOTICE
     subject, text, html = emails.confirmation("Ada", "t" * 20, "m" * 20)
-    outputs = [json.dumps(cfg), text, html, json.dumps(exports.as_json([], date(2026, 11, 20))), pages._notice()]
+    outputs = [json.dumps(cfg), text, html, json.dumps(exports.as_json([], date(2026, 11, 20))), pages._footer()]
     for out in outputs:
         assert "lawyer" not in out.lower() and "draft notice" not in out.lower()
 
@@ -796,7 +796,9 @@ def test_search_pages_and_sitemap_cover_approved_rows_only(hub):
         assert ld["@context"] == "https://schema.org"
         assert f'<link rel="canonical" href="https://waterline.ng{path}">' in html
         assert '<meta name="robots" content="noindex,nofollow,noarchive">' in html
-        assert "Waterline publishes information only" in html
+        assert "Notice." not in html and "Waterline publishes information only" not in html  # on About and Terms
+        for p in ("about", "terms", "privacy"):
+            assert f'<a href="https://waterline.ng/{p}/">' in html
         titles.add(re.search(r"<title>(.*?)</title>", html).group(1))
     assert len(titles) == 3  # each title is unique
     # Basic auth prompt for browsers, and closed offers keep their address.

@@ -188,3 +188,12 @@ rect.hub-mark:focus-visible,path.hub-mark:focus-visible{stroke:var(--navy);strok
 .hub-diff{width:100%;margin-top:6px;border-collapse:collapse;font-size:13px}.hub-diff th,.hub-diff td{padding:4px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
 .hub-diff .before{color:var(--red)}.hub-diff .after{color:var(--green)}
 .hub-page>section:not(.hub-section){margin-top:40px}
+/* How to buy (offer page panel, card line) and "Connect me with this firm" */
+.hub-buy{margin-top:24px;padding:18px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface);max-width:640px}
+.hub-buy h2{margin:0 0 8px;font-size:20px}.hub-buy p{margin:0 0 10px;line-height:1.55}
+.hub-buy-link a{font-weight:600;overflow-wrap:anywhere}
+.hub-card-buy{margin:0;font-size:14px;line-height:1.5;color:var(--text)}
+.hub-card-buy-k{font-weight:700;color:var(--navy)}
+.hub-connect{margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
+.hub-connect-firm{margin:0 0 10px}.hub-connect .btn{min-height:44px}
+.hub-connect-form{margin-top:14px}
