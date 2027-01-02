@@ -33,6 +33,9 @@
       <button role="tab" data-tab="howtobuy">How to buy</button>
       <button role="tab" data-tab="partners">Partners</button>
       <button role="tab" data-tab="intros">Intro requests</button>
+      <button role="tab" data-tab="routes">Routes</button>
+      <button role="tab" data-tab="clicks">Route clicks</button>
+      <button role="tab" data-tab="demand">Demand</button>
       <button role="tab" data-tab="outbox">Email outbox</button>
       <button role="tab" data-tab="drafts">Drafts</button>
       <button role="tab" data-tab="exports">Exports</button>
@@ -314,6 +317,113 @@
         }).join("") || '<p class="hub-empty">No requests yet.</p>');
     }).catch(fail);
   };
+  // Routes: "Where you can buy this" on offer pages, alphabetically by firm.
+  function ymd(iso) { return iso ? F.fmtDate(iso) : ""; }
+  function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return u; } }
+  views.routes = function (editing) {
+    call("/hub/admin/routes").then(function (d) {
+      var r = editing ? d.routes.filter(function (x) { return x.id === editing; })[0] : null, types = d.instrument_types;
+      panel.innerHTML = '<h2>Routes</h2><p class="hub-sub">Shown on offer pages as “' + esc(d.label) + '”, alphabetically by firm, with no ranking. A route covers every offer of its types, or one offer only. Links go through /go/ and are counted. With no active route, the offer shows the How to buy wording instead.</p>' +
+        '<h2>Import routes</h2><form id="route-import" class="hub-form"><div><label for="ri-file">Routes file (.json)</label><input id="ri-file" type="file" accept=".json,application/json" required></div>' +
+        '<div class="hub-row-actions"><button class="btn btn-outline" type="submit" data-dry="1">Check file</button><button class="btn btn-primary" type="submit" data-dry="0">Import routes</button></div><p class="hub-status" role="status"></p></form><div id="route-import-result"></div>' +
+        "<h2>" + d.routes.length + " routes</h2>" +
+        (d.routes.map(function (x) {
+          return '<div class="hub-row"><div class="hub-row-head"><div><strong>' + esc(x.firm) + '</strong><p class="hub-sub">' +
+            esc(x.offer_slug ? "Only: " + (x.offer_title || x.offer_slug) : x.instrument_types.map(function (t) { return types[t] || t; }).join(", ")) + "</p></div><div>" +
+            '<span class="hub-badge' + (x.active ? " is-open" : "") + '">' + (x.active ? "Active" : "Not active") + "</span></div></div>" +
+            '<p class="hub-sub">Link: <a href="' + esc(x.url) + '" rel="noopener">' + esc(hostOf(x.url)) + "</a>" + (x.minimum ? " · Minimum " + esc(x.minimum) : "") +
+            ' · Source: <a href="' + esc(x.source_url) + '" rel="noopener">' + esc(hostOf(x.source_url)) + "</a> · Checked " + esc(ymd(x.checked_date)) + "</p>" +
+            '<div class="hub-row-actions"><button class="btn btn-outline" data-act="route-edit" data-id="' + esc(x.id) + '">Edit</button>' +
+            '<button class="btn btn-outline" data-act="route-toggle" data-id="' + esc(x.id) + '">' + (x.active ? "Switch off" : "Switch on") + "</button>" +
+            '<button class="btn btn-outline" data-act="route-delete" data-id="' + esc(x.id) + '">Delete</button></div></div>';
+        }).join("") || '<p class="hub-empty">No routes yet, so every offer shows the How to buy wording.</p>') +
+        "<h2>" + (r ? "Edit " + esc(r.firm) : "Add a route") + '</h2><form id="route-form" class="hub-form">' +
+        '<div><label for="rt-firm">Firm</label><input id="rt-firm" name="firm" required maxlength="200" value="' + esc(r ? r.firm : "") + '"></div>' +
+        '<fieldset><legend>What you can buy there</legend><div class="hub-checks">' + Object.keys(types).map(function (t) {
+          return '<label class="hub-check"><input type="checkbox" name="rt-types" value="' + esc(t) + '"' + (r && r.instrument_types.indexOf(t) >= 0 ? " checked" : "") + "> " + esc(types[t]) + "</label>";
+        }).join("") + "</div></fieldset>" +
+        '<div><label for="rt-offer">Offer or fund <span class="hub-sub">Optional</span></label><select id="rt-offer" name="offer_slug"><option value="">Every offer of these types</option>' +
+        d.offers.map(function (o) { return '<option value="' + esc(o.slug) + '"' + (r && r.offer_slug === o.slug ? " selected" : "") + ">" + esc(o.title) + "</option>"; }).join("") + "</select></div>" +
+        '<div><label for="rt-url">Link <span class="hub-sub">The firm’s own sign-up or product page</span></label><input id="rt-url" name="url" type="url" required value="' + esc(r ? r.url : "") + '"></div>' +
+        '<div class="hub-form-row"><div><label for="rt-min">Minimum <span class="hub-sub">Optional, as published</span></label><input id="rt-min" name="minimum" maxlength="120" placeholder="For example ₦5,000" value="' + esc(r && r.minimum ? r.minimum : "") + '"></div>' +
+        '<div><label for="rt-checked">Date checked</label><input id="rt-checked" name="checked_date" type="date" required value="' + esc(r ? r.checked_date : "") + '"></div></div>' +
+        '<div><label for="rt-src">Source <span class="hub-sub">The firm’s official page</span></label><input id="rt-src" name="source_url" type="url" required value="' + esc(r ? r.source_url : "") + '"></div>' +
+        '<label class="hub-check"><input type="checkbox" name="active"' + (!r || r.active ? " checked" : "") + "> Active (shown on offer pages)</label>" +
+        '<div class="hub-row-actions"><button class="btn btn-primary" type="submit">' + (r ? "Save changes" : "Add route") + "</button>" + (r ? '<button class="btn btn-outline" type="button" data-act="route-new">Cancel</button>' : "") + '</div><p class="hub-status" role="status"></p></form>';
+      var form = document.getElementById("route-form");
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var el = form.elements, body = { firm: el.firm.value, offer_slug: el.offer_slug.value || null, url: el.url.value, minimum: el.minimum.value || null,
+          source_url: el.source_url.value, checked_date: el.checked_date.value, active: el.active.checked,
+          instrument_types: Array.prototype.slice.call(form.querySelectorAll('input[name="rt-types"]:checked')).map(function (i) { return i.value; }) };
+        call(r ? "/hub/admin/routes/" + r.id : "/hub/admin/routes", { method: r ? "PUT" : "POST", body: body }).then(function () { views.routes(); })
+          .catch(function (err) { form.querySelector(".hub-status").textContent = err.message; });
+      });
+      var imp = document.getElementById("route-import"), dry = true;
+      imp.addEventListener("click", function (e) { var b = e.target.closest("[data-dry]"); if (b) dry = b.getAttribute("data-dry") === "1"; });
+      imp.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var file = document.getElementById("ri-file").files[0], st = imp.querySelector(".hub-status");
+        if (!file) { st.textContent = "Choose a file first."; return; }
+        file.text().then(function (text) {
+          var data; try { data = JSON.parse(text); } catch (err) { throw new Error("This file is not valid JSON."); }
+          st.textContent = dry ? "Checking…" : "Importing…";
+          return call("/hub/admin/routes/import" + (dry ? "?dry_run=true" : ""), { method: "POST", body: data });
+        }).then(function (rep) {
+          st.textContent = (rep.dry_run ? "Check only: nothing was saved. " : "Imported. ") + rep.total + " records: " + rep.created.length + " new, " + rep.updated.length + " updated, " + rep.rejected.length + " rejected.";
+          document.getElementById("route-import-result").innerHTML =
+            (rep.rejected.length ? '<ul class="hub-import-list">' + rep.rejected.map(function (x) { return '<li class="hub-error">Record ' + x.index + ": " + esc(x.firm) + " — " + esc(x.reason) + "</li>"; }).join("") + "</ul>" : "") +
+            (rep.no_matching_offer.length ? '<p class="hub-sub">No offer here yet for: ' + esc(rep.no_matching_offer.map(function (x) { return x.offer_slug; }).join(", ")) + ". These routes show once that offer is published.</p>" : "");
+          if (!rep.dry_run) setTimeout(function () { views.routes(); }, 1500);
+        }).catch(function (err) { st.textContent = err.message; });
+      });
+    }).catch(fail);
+  };
+  var PERIOD_LABELS = [["last_7_days", "7 days"], ["last_30_days", "30 days"], ["all_time", "All time"]];
+  function periodCounts(g, sessions) {
+    return PERIOD_LABELS.map(function (p) { return '<span class="hub-badge">' + esc(p[1]) + ": " + esc(g[p[0]]) + (sessions ? " (" + esc(g[p[0] + "_sessions"]) + " sessions)" : "") + "</span>"; }).join(" ");
+  }
+  views.clicks = function () {
+    call("/hub/admin/clicks").then(function (d) {
+      function block(title, rows) {
+        return "<h2>" + esc(title) + "</h2>" + (rows.length ? rows.map(function (g) {
+          return '<div class="hub-row"><strong>' + esc(g.label) + "</strong><p>" + periodCounts(g, true) + "</p></div>";
+        }).join("") : '<p class="hub-empty">No clicks yet.</p>');
+      }
+      panel.innerHTML = '<h2>Route clicks</h2><p class="hub-sub">Clicks on “Where you can buy this” links, through /go/. No IP address, user agent or personal data is stored; known bots are not counted. Sessions are distinct browser tabs.</p>' +
+        "<p>" + periodCounts(d.totals) + "</p>" +
+        '<div class="hub-row-actions"><button class="btn btn-outline" data-act="clicks-csv">Download CSV</button></div>' +
+        block("By offer", d.offer) + block("By firm", d.firm) + block("By instrument", d.instrument);
+    }).catch(fail);
+  };
+  views.demand = function () {
+    Promise.all([call("/hub/admin/demand"), call("/hub/admin/invest-question")]).then(function (res) {
+      var d = res[0], q = res[1], L = d.labels;
+      function breakdown(g) {
+        return ["amount_range", "timing", "preferred_route"].map(function (k) {
+          return '<p class="hub-sub">' + Object.keys(L[k]).filter(function (o) { return g[k][o]; }).map(function (o) { return esc(L[k][o]) + ": " + esc(g[k][o]); }).join(" · ") + "</p>";
+        }).join("");
+      }
+      function block(title, rows) {
+        return "<h2>" + esc(title) + "</h2>" + (rows.length ? rows.map(function (g) {
+          return '<div class="hub-row"><div class="hub-row-head"><div><strong>' + esc(g.label) + '</strong></div><div><span class="hub-badge">' + esc(g.answers) + (g.answers === 1 ? " answer" : " answers") + "</span>" +
+            '<span class="hub-badge">' + esc(g.with_email) + " with email</span></div></div>" + breakdown(g) + "</div>";
+        }).join("") : '<p class="hub-empty">No answers yet.</p>');
+      }
+      panel.innerHTML = '<h2>Demand: “I want to buy this”</h2><p class="hub-sub">Answers on offer pages. An email is kept only with the consent box ticked. The CSV has counts only, no email addresses. Nothing is sent.</p>' +
+        '<p><span class="hub-badge">' + esc(d.total.answers) + (d.total.answers === 1 ? " answer" : " answers") + '</span><span class="hub-badge">' + esc(d.total.with_email) + " with email</span></p>" +
+        '<div class="hub-row-actions"><button class="btn btn-outline" data-act="demand-csv">Download CSV</button></div>' +
+        block("By instrument", d.by_instrument) + block("By offer", d.by_offer) +
+        (d.recent.length ? '<details class="hub-more"><summary>Latest answers (' + d.recent.length + ')</summary><div class="hub-more-body">' + d.recent.map(function (r) {
+          return '<div class="hub-row"><strong>' + esc(r.offer_title) + '</strong><p class="hub-sub">' + esc(L.amount_range[r.amount_range]) + " · " + esc(L.timing[r.timing]) + " · " + esc(L.preferred_route[r.preferred_route]) +
+            (r.email ? " · " + esc(r.email) + " (consent " + esc(String(r.consent_at).slice(0, 16).replace("T", " ")) + " UTC)" : "") + " · " + esc(String(r.created_at).slice(0, 16).replace("T", " ")) + " UTC</p></div>";
+        }).join("") + "</div></details>" : "") +
+        "<h2>Homepage: “" + esc(q.question) + "”</h2><p class=\"hub-sub\">One answer per session. No personal data.</p>" +
+        q.answers.map(function (a) { return '<div class="hub-row"><strong>' + esc(a.label) + "</strong><p>" + periodCounts(a) + "</p></div>"; }).join("") +
+        "<p>Total: " + periodCounts(q.totals) + "</p>" +
+        '<div class="hub-row-actions"><button class="btn btn-outline" data-act="invest-csv">Download CSV</button></div>';
+    }).catch(fail);
+  };
   function val(v) { return v == null || v === "" ? "(empty)" : typeof v === "object" ? JSON.stringify(v) : String(v); }
   function diffHtml(changes) {
     if (!changes || !changes.length) return "";
@@ -397,6 +507,24 @@
     var id = b.getAttribute("data-id"), act = b.getAttribute("data-act");
     if (act === "partner-edit") { views.partners(id); return; }
     if (act === "partner-new") { views.partners(); return; }
+    if (act === "route-edit") { views.routes(id); return; }
+    if (act === "route-new") { views.routes(); return; }
+    if (act === "route-toggle" || act === "route-delete") {
+      call("/hub/admin/routes").then(function (d) {
+        var x = d.routes.filter(function (r) { return r.id === id; })[0];
+        if (!x) return;
+        if (act === "route-delete") {
+          if (!confirm("Delete this route? Its past clicks stay counted.")) return;
+          return call("/hub/admin/routes/" + id, { method: "DELETE" });
+        }
+        var body = Object.assign({}, x, { active: !x.active });
+        return call("/hub/admin/routes/" + id, { method: "PUT", body: body });
+      }).then(function () { views.routes(); }).catch(fail);
+      return;
+    }
+    if (act === "clicks-csv") { download("/hub/admin/clicks.csv", "waterline-route-clicks.csv"); return; }
+    if (act === "demand-csv") { download("/hub/admin/demand.csv", "waterline-demand.csv"); return; }
+    if (act === "invest-csv") { download("/hub/admin/invest-question.csv", "waterline-how-people-invest.csv"); return; }
     if (act === "intro-status") { call("/hub/admin/intro-requests/" + id + "/status", { method: "POST", body: { status: b.getAttribute("data-status") } }).then(function () { views.intros(); }).catch(fail); return; }
     if (act === "edit") { call("/hub/admin/offers").then(function (d) { views.edit(d.offers.filter(function (o) { return o.id === id; })[0]); }); return; }
     if (act === "approve-update") { call("/hub/admin/offers/" + id + "/approve-update", { method: "POST" }).then(function () { render(current); }).catch(fail); return; }

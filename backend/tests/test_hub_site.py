@@ -464,8 +464,16 @@ def test_public_pages_never_ask_for_a_password():
     js = _text(ROOT / "assets" / "hub.js")
     # No prompt, no stored secret, no hidden-text input, no preview header.
     secret_input = re.compile(r"type=.pass" + "word", re.I)
-    for gone in ("X-Hub-Preview", "hub-gate", "sessionStorage", "prompt("):
+    for gone in ("X-Hub-Preview", "hub-gate", "prompt("):
         assert gone not in js, gone
+    # sessionStorage holds only a random tab id and answered flags (2 Jan 2027),
+    # through one helper: never a password or any other secret.
+    code = re.sub(r"^\s*//.*$", "", js, flags=re.M)
+    start = code.index("function store(k, v)")
+    end = code.index("\n  }", start)
+    uses = [m.start() for m in re.finditer("sessionStorage", code)]
+    assert uses and all(start < i < end for i in uses), "sessionStorage is used outside store()"
+    assert sorted(set(re.findall(r'store\("([a-z:-]+)"', js))) == ["wl-hub-demand:", "wl-hub-invest", "wl-hub-session"]
     assert not secret_input.search(js)
     js_code = re.sub(r"/\*.*?\*/|^\s*//.*$", "", js, flags=re.S | re.M)
     assert "pass" + "word" not in js_code.lower()  # the word appears only in comments

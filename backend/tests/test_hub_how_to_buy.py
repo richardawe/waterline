@@ -385,7 +385,7 @@ def test_privacy_page_covers_introductions_under_the_ndpa():
 
 def test_offer_page_script_renders_the_panel_and_form_without_identity_fields():
     js = (ROOT / "assets" / "hub.js").read_text(encoding="utf-8")
-    assert "buyPanel(o)" in js and "buyShort(o)" in js and '"/hub/public/intro-requests"' in js
+    assert "buyPanel(o, API, sessionId())" in js and "buyShort(o)" in js and '"/hub/public/intro-requests"' in js
     assert "hub-buy-note" not in js and "Information only." not in js  # no repeated notice in the panel or card
     for name in re.findall(r'name="([a-z_]+)"', js[js.index("function connectHtml"):js.index("var pure")]):
         assert name in ("name", "email", "phone", "amount_range", "consent", "website"), name

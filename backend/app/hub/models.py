@@ -239,3 +239,89 @@ class HubIntroRequest(Base):
         Index("ix_hub_intro_request_email_created", "email", "created_at"),
         Index("ix_hub_intro_request_created", "created_at"),
     )
+
+
+class HubRoute(Base):
+    """A named place to buy an instrument type, or one specific offer or fund
+    ("Where you can buy this" on offer pages). Admin-managed (hub admin →
+    Routes), loaded from a checked data file through the admin import; no
+    rows are ever added by a migration. Listed alphabetically by firm, with
+    no ranking."""
+
+    __tablename__ = "hub_route"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    firm: Mapped[str] = mapped_column(String(200), nullable=False)
+    instrument_types: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # instrument type keys
+    offer_slug: Mapped[Optional[str]] = mapped_column(String(200))  # optional: this offer or fund only
+    url: Mapped[str] = mapped_column(Text, nullable=False)  # the firm's own sign-up or product page
+    minimum: Mapped[Optional[str]] = mapped_column(String(120))  # as published, for example "₦5,000"
+    source_url: Mapped[str] = mapped_column(Text, nullable=False)  # the firm's official page
+    checked_date: Mapped[date] = mapped_column(Date, nullable=False)  # Lagos date the links were checked
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (Index("ix_hub_route_offer", "offer_slug"),)
+
+
+class HubRouteClick(Base):
+    """One click on a route link (/go/<route_id>). The offer, route, firm,
+    instrument type, time, the referring hub page and a hashed random
+    session id. No IP address, no user agent and no personal data."""
+
+    __tablename__ = "hub_route_click"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    route_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    offer_id: Mapped[Optional[str]] = mapped_column(String(36))
+    offer_slug: Mapped[Optional[str]] = mapped_column(String(200))
+    firm: Mapped[str] = mapped_column(String(200), nullable=False)  # as shown when clicked
+    instrument_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    referrer: Mapped[Optional[str]] = mapped_column(String(300))  # hub page path, or another site's host only
+    session_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ix_hub_route_click_created", "created_at"),)
+
+
+class HubDemand(Base):
+    """An "I want to buy this" answer: amount range, timing and preferred
+    route, stored with the offer. Email is optional and kept only with the
+    consent ticked (its exact text). Never a BVN, bank account or ID."""
+
+    __tablename__ = "hub_demand"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    offer_id: Mapped[Optional[str]] = mapped_column(String(36))
+    offer_slug: Mapped[str] = mapped_column(String(200), nullable=False)
+    offer_title: Mapped[str] = mapped_column(String(400), nullable=False)  # as shown when answered
+    instrument_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    amount_range: Mapped[str] = mapped_column(String(20), nullable=False)
+    timing: Mapped[str] = mapped_column(String(20), nullable=False)
+    preferred_route: Mapped[str] = mapped_column(String(20), nullable=False)
+    email: Mapped[Optional[str]] = mapped_column(String(320))  # only with consent; stored lower-case
+    consent_text: Mapped[Optional[str]] = mapped_column(Text)
+    consent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    session_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_hub_demand_offer", "offer_slug"),
+        Index("ix_hub_demand_session_offer", "session_hash", "offer_slug"),
+        Index("ix_hub_demand_created", "created_at"),
+    )
+
+
+class HubInvestAnswer(Base):
+    """The homepage question "How do you invest today?": one answer per
+    session (a hashed random session id). No personal data."""
+
+    __tablename__ = "hub_invest_answer"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    answer: Mapped[str] = mapped_column(String(30), nullable=False)
+    session_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ix_hub_invest_answer_created", "created_at"),)

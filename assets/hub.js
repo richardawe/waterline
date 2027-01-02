@@ -193,19 +193,69 @@
   }
 
   // ---------------------------------------------------------------- how to buy (pure; tested with node)
-  // The wording comes from the API (hub admin → How to buy). The
+  // "Where you can buy this": named routes from the API (hub admin → Routes),
+  // alphabetically by firm, with no ranking. Each link goes through
+  // /go/<route_id>?offer=<slug> (counted, then on to the firm). With no route
+  // the generic wording (hub admin → How to buy) is the fallback. The
   // information-only notice is on About and Terms (footer links), not here.
+  var ROUTES_LABEL = "Where you can buy this";
+  function byFirm(a, b) {
+    var x = String(a.firm).toLowerCase(), y = String(b.firm).toLowerCase();
+    return x < y ? -1 : x > y ? 1 : String(a.what).toLowerCase() < String(b.what).toLowerCase() ? -1 : 1;
+  }
+  function goHref(r, apiBase, session) {
+    return (apiBase || "") + r.go + (session ? "&s=" + encodeURIComponent(session) : "");
+  }
   function buyShort(o) {
+    if (o.route_firms) {
+      return '<p class="hub-card-buy"><span class="hub-card-buy-k">' + ROUTES_LABEL + "</span> " + o.route_firms + (o.route_firms === 1 ? " firm" : " firms") + " listed</p>";
+    }
     var b = o.how_to_buy;
     if (!b || missing(b.short)) return "";
     return '<p class="hub-card-buy"><span class="hub-card-buy-k">How to buy</span> ' + esc(b.short) + "</p>";
   }
-  function buyPanel(o) {
+  function routesPanel(o, apiBase, session) {
+    var rs = (o.routes || []).slice().sort(byFirm);
+    if (!rs.length) return "";
+    return '<section class="hub-buy hub-routes" aria-labelledby="buy-h"><h2 id="buy-h">' + ROUTES_LABEL + '</h2><ul class="hub-route-list">' +
+      rs.map(function (r) {
+        return '<li class="hub-route"><a class="hub-route-firm" href="' + esc(goHref(r, apiBase, session)) + '" rel="nofollow noopener" referrerpolicy="no-referrer-when-downgrade">' +
+          esc(r.firm) + ' <span class="hub-route-host">' + esc(r.host) + "</span></a>" +
+          '<span class="hub-route-what">' + esc(r.what) + "</span>" +
+          (missing(r.minimum) ? "" : '<span class="hub-route-min">Minimum ' + esc(r.minimum) + "</span>") +
+          '<span class="hub-route-src">Source: <a href="' + esc(r.source_url) + '" rel="nofollow noopener">' + esc(r.source_host) + "</a> · Checked " + esc(fmtDate(r.checked_date)) + "</span></li>";
+      }).join("") + "</ul></section>";
+  }
+  function buyPanel(o, apiBase, session) {
+    if (o.routes && o.routes.length) return routesPanel(o, apiBase, session);
     var b = o.how_to_buy;
     if (!b || missing(b.text)) return "";
     var link = b.manager_url ? '<p class="hub-buy-link"><a href="' + esc(b.manager_url) + '" rel="nofollow noopener">' +
       esc((b.manager_name ? b.manager_name + ": " : "Fund manager: ") + hostName(b.manager_url)) + "</a></p>" : "";
-    return '<section class="hub-buy" aria-labelledby="buy-h"><h2 id="buy-h">How to buy</h2><p>' + esc(b.text) + "</p>" + link + connectHtml(o) + "</section>";
+    return '<section class="hub-buy" aria-labelledby="buy-h"><h2 id="buy-h">How to buy</h2><p>' + esc(b.text) + "</p>" + link + "</section>";
+  }
+  // "I want to buy this": on every offer page. Three tap questions, an
+  // optional email and an unticked consent box; never a BVN, bank or ID
+  // field. Once answered, "Connect me with this firm" shows when the API
+  // sends a partner (an active partner covers the type); otherwise nothing.
+  function demandHtml(o, answered) {
+    var dm = o.demand;
+    if (!dm) return "";
+    var head = '<section class="hub-buy hub-demand" id="demand" aria-labelledby="demand-h"><h2 id="demand-h">I want to buy this</h2>';
+    if (answered) {
+      return head + '<p class="hub-demand-done" role="status">Thank you. Your answers are saved.</p>' + (dm.connect_after ? connectHtml(o) : "") + "</section>";
+    }
+    return head + '<form id="demand-form" class="hub-form hub-demand-form" novalidate>' +
+      (dm.questions || []).map(function (q) {
+        return '<fieldset class="hub-taps"><legend>' + esc(q.label) + '</legend><div class="hub-tap-row">' + Object.keys(q.options).map(function (k) {
+          return '<label class="hub-tap"><input type="radio" name="' + esc(q.key) + '" value="' + esc(k) + '" required><span>' + esc(q.options[k]) + "</span></label>";
+        }).join("") + "</div></fieldset>";
+      }).join("") +
+      '<div><label for="dm-email">Email <span class="hub-sub">Optional</span></label><input id="dm-email" name="email" type="email" maxlength="320" autocomplete="email"></div>' +
+      '<label class="hub-check"><input type="checkbox" name="consent"> <span>' + esc(dm.consent_text) + "</span></label>" +
+      '<div class="sr-only" aria-hidden="true"><label for="dm-website">Leave this empty</label><input id="dm-website" name="website" tabindex="-1" autocomplete="off"></div>' +
+      '<div class="hub-turnstile" id="demand-turnstile"></div>' +
+      '<div><button class="btn btn-primary" type="submit">Send my answers</button></div><p class="hub-status" role="status"></p></form></section>';
   }
   function hostName(url) { var m = /^https?:\/\/(?:www\.)?([^\/?#:]+)/i.exec(String(url)); return m ? m[1] : String(url); }
   // "Connect me with this firm": only when an active partner covers this
@@ -342,7 +392,7 @@
     detailRows: detailRows, figureSources: figureSources, isMoneyMarket: isMoneyMarket, shortRating: shortRatingText, card: card, chips: chips, bigRate: bigRate, badges: badges,
     rateText: rateText, cell: cell, table: table, snapshot: snapshot, snapshotTiles: snapshotTiles, typeFigure: typeFigure, groupOffers: groupOffers, groupedList: groupedList,
     viewToggle: viewToggle, filterButton: filterButton, activeFilters: activeFilters,
-    buyShort: buyShort, buyPanel: buyPanel, connectHtml: connectHtml };
+    buyShort: buyShort, buyPanel: buyPanel, connectHtml: connectHtml, routesPanel: routesPanel, demandHtml: demandHtml, goHref: goHref };
   if (typeof module !== "undefined" && module.exports) { module.exports = pure; return; }
 
   // ---------------------------------------------------------------- API (public: no password)
@@ -431,6 +481,7 @@
       fill("mix-section", C().instrumentMix ? C().instrumentMix(t.instrument_mix, { id: "chart-mix", width: chartWidth() }) : "");
     }).catch(function () { /* charts are extras: the page still works without them */ });
     signupForm(doc.getElementById("join-form"));
+    investQuestion();
     var f = new URLSearchParams(root.location.search).get("f");
     if (f) {
       api("/hub/public/config").then(function (cfg) {
@@ -578,7 +629,7 @@
       el.innerHTML = '<div class="hub-detail-head"><span class="hub-card-icon hub-card-icon-lg">' + C().icon(o.instrument_type) + '</span><div><p class="hub-type">' + esc(o.instrument_label) +
         "</p><h1>" + esc(offerTitle(o)) + "</h1><p>" + badges(o) + "</p></div></div>" +
         (o.is_test_data ? '<p class="hub-test-note">TEST DATA: for testing only, not a real open offer.</p>' : "") +
-        bigRate(o, "hub-rate-lg") + summaryHtml(o, "hub-detail-summary") + (facts ? '<div class="hub-facts-grid">' + facts + "</div>" : "") + (C().offerTimeline ? C().offerTimeline(o) : "") + source + buyPanel(o) +
+        bigRate(o, "hub-rate-lg") + summaryHtml(o, "hub-detail-summary") + (facts ? '<div class="hub-facts-grid">' + facts + "</div>" : "") + (C().offerTimeline ? C().offerTimeline(o) : "") + source + buyPanel(o, API, sessionId()) + demandHtml(o, demandAnswered(o)) +
         '<details class="hub-more"><summary>All published fields</summary><dl class="hub-dl">' +
         rows.map(function (r) { return "<dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("") +
         (o.source_url ? '<dt>Source</dt><dd><a href="' + esc(o.source_url) + '" rel="nofollow noopener">' + esc(o.source_url) + "</a></dd>" : "") +
@@ -587,6 +638,7 @@
             (x[2] ? (x[1] ? " " : "") + '<span class="hub-sub">' + esc(x[2]) + "</span>" : "") + "</dd>";
         }).join("") +
         (o.source_checked_on ? "<dt>Date checked</dt><dd>" + esc(fmtDate(o.source_checked_on)) + "</dd>" : "") + "</dl></details>";
+      demandForm(o);
       connectForm(o);
     }).catch(function (e) { fail(el, e); });
   };
@@ -608,6 +660,70 @@
     w.token = function () { return w.id !== null && root.turnstile ? (root.turnstile.getResponse(w.id) || "") : ""; };
     w.reset = function () { if (w.id !== null && root.turnstile) root.turnstile.reset(w.id); };
     return w;
+  }
+  // A random id for this browser tab (sessionStorage), sent with route
+  // clicks and answers; the API stores only a hash of it. No cookie.
+  var memo = {};
+  function store(k, v) {
+    try { if (v === undefined) return root.sessionStorage.getItem(k); root.sessionStorage.setItem(k, v); } catch (e) { if (v === undefined) return memo[k] || null; memo[k] = v; }
+    return v;
+  }
+  function sessionId() {
+    var v = store("wl-hub-session");
+    if (!v || !/^[A-Za-z0-9_-]{16,64}$/.test(v)) {
+      var b = new Uint8Array(16);
+      root.crypto.getRandomValues(b);
+      v = Array.prototype.map.call(b, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+      store("wl-hub-session", v);
+    }
+    return v;
+  }
+  function demandAnswered(o) { return !!store("wl-hub-demand:" + o.slug); }
+  function demandForm(o) {
+    var form = doc.getElementById("demand-form");
+    if (!form || !o.demand) return;
+    var ts = null, status = form.querySelector(".hub-status"), el = form.elements;
+    el.email.addEventListener("input", function () {
+      if (!ts && el.email.value.trim()) ts = turnstile(o.demand.turnstile_site_key, doc.getElementById("demand-turnstile"));
+    });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var a = el.amount_range.value, t = el.timing.value, r = el.preferred_route.value, email = el.email.value.trim();
+      if (!a || !t || !r) { status.textContent = "Tap one answer to each question."; return; }
+      if (email && !el.consent.checked) { status.textContent = "Tick the box to agree, or leave the email empty."; return; }
+      status.textContent = "Sending…";
+      api("/hub/public/demand", { method: "POST", body: { offer_slug: o.slug, amount_range: a, timing: t, preferred_route: r,
+        email: email || null, consent: el.consent.checked, session: sessionId(), website: el.website.value, turnstile_token: ts ? ts.token() : null } })
+        .then(function (d) {
+          store("wl-hub-demand:" + o.slug, "1");
+          if (!d.connect) o.connect = null;
+          var sec = doc.getElementById("demand");
+          sec.outerHTML = demandHtml(o, true);
+          connectForm(o);
+        }).catch(function (err) { status.textContent = err.message; if (ts) ts.reset(); });
+    });
+  }
+  function investQuestion() {
+    var box = doc.getElementById("invest-q"), status = doc.getElementById("invest-q-status");
+    if (!box) return;
+    function done(answer, message) {
+      Array.prototype.forEach.call(box.querySelectorAll("[data-answer]"), function (b) {
+        b.disabled = true;
+        b.setAttribute("aria-pressed", String(b.getAttribute("data-answer") === answer));
+      });
+      status.textContent = message || "Thank you for answering.";
+    }
+    var prev = store("wl-hub-invest");
+    if (prev) { done(prev); return; }
+    box.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-answer]");
+      if (!b || b.disabled) return;
+      var answer = b.getAttribute("data-answer");
+      status.textContent = "Sending…";
+      api("/hub/public/invest-question", { method: "POST", body: { answer: answer, session: sessionId(), website: "" } })
+        .then(function (d) { store("wl-hub-invest", answer); done(answer, d.message); })
+        .catch(function (err) { status.textContent = err.message; });
+    });
   }
   function connectForm(o) {
     var btn = doc.getElementById("connect-open"), form = doc.getElementById("connect-form");
