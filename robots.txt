@@ -11,6 +11,7 @@ Allow: /privacy/
 Allow: /terms/
 Allow: /confirm/
 Allow: /preferences/
+Allow: /missing-offer/
 Disallow: /preview/
 Disallow: /hub/
 Disallow: /admin.html

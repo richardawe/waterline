@@ -1,9 +1,9 @@
-/* Waterline investment hub (phase 1 preview). Shared by every hub page.
+/* Waterline investment hub. Shared by every hub page.
  *
  * Information only: this file never renders a payment, reservation or
  * "invest" action, and shows "Not published" for any missing figure.
- * API calls carry the preview password (X-Hub-Preview); the page asks for
- * it when the API answers 401. See docs/investment-hub.md.
+ * The public pages never ask for a password: an API error is shown as a
+ * message on the page. See docs/investment-hub.md.
  */
 (function (root) {
   "use strict";
@@ -67,47 +67,17 @@
     offerTitle: offerTitle, whenText: whenText, tenorText: tenorText };
   if (typeof module !== "undefined" && module.exports) { module.exports = pure; return; }
 
-  // ---------------------------------------------------------------- API and the preview password
+  // ---------------------------------------------------------------- API (public: no password)
   var API = (root.WATERLINE_API_BASE || "http://localhost:8001").replace(/\/$/, "");
-  var KEY = "wl-hub-preview";
   var doc = root.document;
 
-  function previewPassword() { try { return root.sessionStorage.getItem(KEY) || ""; } catch (e) { return ""; } }
-  var gate = null; // one prompt at a time, shared by calls made in parallel
-  function askPassword(message) {
-    if (gate) return gate;
-    gate = new Promise(function (resolve) {
-      var box = doc.createElement("div");
-      box.className = "hub-gate";
-      box.setAttribute("role", "dialog");
-      box.setAttribute("aria-modal", "true");
-      box.setAttribute("aria-labelledby", "hub-gate-title");
-      box.innerHTML = '<form class="hub-gate-card"><h2 id="hub-gate-title">Password preview</h2>' +
-        "<p>This is a private preview of the new Waterline. Enter the preview password to continue.</p>" +
-        (message ? '<p class="hub-error" role="alert">' + esc(message) + "</p>" : "") +
-        '<label for="hub-gate-pw">Preview password</label><input id="hub-gate-pw" type="password" autocomplete="current-password" required>' +
-        '<button class="btn btn-primary" type="submit">Continue</button></form>';
-      doc.body.appendChild(box);
-      var input = box.querySelector("input");
-      input.focus();
-      box.querySelector("form").addEventListener("submit", function (e) {
-        e.preventDefault();
-        try { root.sessionStorage.setItem(KEY, input.value); } catch (err) { /* private mode */ }
-        box.remove();
-        gate = null;
-        resolve();
-      });
-    });
-    return gate;
-  }
-  function api(path, opts, retried) {
+  // An error from the API (401 included) is shown on the page as a message;
+  // the public pages never ask for a password.
+  function api(path, opts) {
     opts = opts || {};
-    var headers = Object.assign({ "X-Hub-Preview": previewPassword() }, opts.headers || {});
+    var headers = Object.assign({}, opts.headers || {});
     if (opts.body && typeof opts.body !== "string") { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.body); }
     return fetch(API + path, Object.assign({}, opts, { headers: headers })).then(function (r) {
-      if (r.status === 401 && !opts.noGate) {
-        return askPassword(retried ? "That password did not work. Try again." : "").then(function () { return api(path, opts, true); });
-      }
       var type = r.headers.get("content-type") || "";
       var body = type.indexOf("json") >= 0 ? r.json() : r.text();
       return body.then(function (data) {
@@ -544,7 +514,7 @@
 
   root.WLHub = {
     api: api, esc: esc, fmt: pure, fieldInputs: fieldInputs, readFields: readFields, ratingRow: ratingRow, badges: badges, chip: chip,
-    offerTitle: offerTitle, previewKey: KEY,
+    offerTitle: offerTitle,
     init: function (page) { navToggle(); lendersLinks(); if (pages[page]) pages[page](); }
   };
 })(typeof window !== "undefined" ? window : globalThis);

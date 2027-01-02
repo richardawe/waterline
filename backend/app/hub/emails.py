@@ -30,7 +30,7 @@ def forward_url(code: str) -> str:
 
 
 def _footer_text(manage_token: str, forward_code: str | None) -> str:
-    lines = ["", service.NOTICE, f"({service.NOTICE_STATUS})", ""]
+    lines = ["", service.NOTICE, ""]
     if forward_code:
         lines.append(f"Know someone who would find this useful? Forward this link: {forward_url(forward_code)}")
     lines.append(f"Change alerts or unsubscribe: {manage_url(manage_token)}")
@@ -91,7 +91,7 @@ def alert(offer: dict) -> tuple[str, str]:
     name = " ".join(p for p in (offer["name"], offer["series"], offer["tranche"]) if p)
     subject = f"Waterline alert: {offer['instrument_label']}, {name}"
     text = "\n".join(["A new offer matches your alert choices.", *offer_lines(offer),
-                      "", service.NOTICE, f"({service.NOTICE_STATUS})",
+                      "", service.NOTICE,
                       "Each email will include your own unsubscribe and alert settings link."])
     return subject, text
 

@@ -12,8 +12,9 @@ approved pull request, this script, in the deploy runner only:
    things change: relative asset paths become absolute so they still load
    one folder down, and the canonical link points at the new address;
 2. installs the new investment homepage (hub/index.html) at /, and copies
-   the other public hub pages to the site root. Admin and the attention
-   engine pages stay under /hub/, behind the preview password;
+   the other public hub pages (including the missing-offer form) to the
+   site root. Admin stays under /hub/, behind the preview password and the
+   admin API credentials;
 3. appends the redirects below to the site .htaccess;
 4. adds the lenders page to sitemap.xml.
 
@@ -26,6 +27,10 @@ The lenders path lives in one place: deploy/site-release.json.
     python3 scripts/site_release.py                 # apply (deploy)
     python3 scripts/site_release.py --redirects     # print the redirect list
     python3 scripts/site_release.py --root DIR --force-release   # local preview of a release
+    python3 scripts/site_release.py --backend-state backend/hub_release.json  # backend deploy
+
+--backend-state writes only the non-secret {"hub_release": true|false} for
+the API (app/hub/release.py): released, the public hub API needs no password.
 """
 
 import argparse
@@ -39,7 +44,8 @@ CONFIG = Path("deploy") / "site-release.json"
 SITE = "https://waterline.ng"
 
 # Public hub pages copied to the site root at release (folder names under hub/).
-PUBLIC_HUB_PAGES = ["offers", "offer", "trends", "archive", "learn", "about", "privacy", "terms", "confirm", "preferences"]
+PUBLIC_HUB_PAGES = ["offers", "offer", "trends", "archive", "learn", "about", "privacy", "terms", "confirm", "preferences",
+                    "missing-offer"]
 # Never used as the lenders path: existing or reserved site folders.
 RESERVED = {"/", "/hub/", "/collections/", "/blog/", "/preview/", "/assets/", "/fee-tracker/", "/admin/",
             "/deploy/", "/backend/", "/docs/", "/data/", "/standards/", "/scripts/"} | {f"/{p}/" for p in PUBLIC_HUB_PAGES}
@@ -156,12 +162,24 @@ def apply(root: Path, force_release: bool = False) -> list[str]:
     return written
 
 
+def write_backend_state(path: Path, root: Path = ROOT) -> bool:
+    """The deployed release state for the backend. Nothing secret."""
+    released = load_config(root)["hub_release"]
+    path.write_text(json.dumps({"hub_release": released}) + "\n")
+    print(f"Investment hub backend release state: hub_release={str(released).lower()}")
+    return released
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", type=Path, default=ROOT)
     ap.add_argument("--redirects", action="store_true", help="print the redirects a release adds")
     ap.add_argument("--force-release", action="store_true", help="apply even if the switch is off (local copies only)")
+    ap.add_argument("--backend-state", type=Path, help="write the release state file for the backend and stop")
     args = ap.parse_args(argv)
+    if args.backend_state:
+        write_backend_state(args.backend_state, args.root)
+        return 0
     if args.redirects:
         for frm, to, how in redirect_list(load_config(args.root)["lenders_path"]):
             print(f"{frm} -> {to}  [{how}]")

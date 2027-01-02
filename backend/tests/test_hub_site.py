@@ -197,7 +197,14 @@ def test_release_moves_the_former_homepage_to_lenders_unchanged(tmp_path):
     assert '<meta name="wl-lenders-path" content="/lenders/">' in home
     for page in site_release.PUBLIC_HUB_PAGES:
         assert (site / page / "index.html").exists()
-    assert not (site / "admin").exists() and not (site / "missing-offer").exists()  # stay behind the password
+    assert not (site / "admin").exists()  # admin stays under /hub/, behind the password and admin credentials
+    # The missing-offer form is public at /missing-offer/, and public pages link there.
+    assert (site / "missing-offer" / "index.html").exists()
+    assert "noindex" not in _text(site / "missing-offer" / "index.html")
+    for page in ["index.html"] + [f"{p}/index.html" for p in site_release.PUBLIC_HUB_PAGES]:
+        assert "preview-only" not in _text(site / page) and "hub-preview-bar" not in _text(site / page), page
+    for page in ["index.html"] + [f"{p}/index.html" for p in site_release.PUBLIC_HUB_PAGES]:
+        assert "/hub/missing-offer/" not in _text(site / page), page
     # Redirects, sitemap, and /collections/ untouched.
     ht = _text(site / ".htaccess")
     assert "RewriteRule ^waterline\\.html$ /lenders/ [R=301,L]" in ht
@@ -405,3 +412,42 @@ def test_trends_page_is_in_the_release_and_the_nav():
     for page in PUBLIC_PAGES:
         nav = re.search(r'<nav aria-label="Main">.*?</nav>', _text(page), re.S).group(0)
         assert "trends/" in nav, page
+
+
+def test_backend_release_state_follows_the_deployed_switch(tmp_path):
+    from app.hub import release
+
+    out = tmp_path / "hub_release.json"
+    assert site_release.main(["--backend-state", str(out)]) == 0
+    # The committed switch is on, so the deployed backend is released. Nothing else is in the file.
+    assert json.loads(out.read_text()) == {"hub_release": True}
+    site = _copy_site(tmp_path, release=False)
+    off = tmp_path / "off.json"
+    assert site_release.main(["--root", str(site), "--backend-state", str(off)]) == 0
+    assert json.loads(off.read_text()) == {"hub_release": False}
+    assert release.RELEASE_FILE.name == "hub_release.json" and release.RELEASE_FILE.parent.name == "backend"
+
+
+def test_deploy_bundles_the_release_state_into_the_backend():
+    wf = _text(ROOT / ".github" / "workflows" / "deploy.yml")
+    backend_job = wf.split("deploy-backend:")[1]
+    step = backend_job.index("scripts/site_release.py --backend-state backend/hub_release.json")
+    assert step < backend_job.index("Deploy backend source via FTP")
+    assert "hub_release.json" in _text(ROOT / "backend" / ".gitignore")
+
+
+def test_public_pages_never_ask_for_a_password():
+    js = _text(ROOT / "assets" / "hub.js")
+    # No prompt, no stored secret, no hidden-text input, no preview header.
+    secret_input = re.compile(r"type=.pass" + "word", re.I)
+    for gone in ("X-Hub-Preview", "hub-gate", "sessionStorage", "prompt("):
+        assert gone not in js, gone
+    assert not secret_input.search(js)
+    js_code = re.sub(r"/\*.*?\*/|^\s*//.*$", "", js, flags=re.S | re.M)
+    assert "pass" + "word" not in js_code.lower()  # the word appears only in comments
+    for page in PUBLIC_PAGES:
+        html = _text(page)
+        assert not secret_input.search(html) and "/hub/missing-offer/" not in html, page
+    admin = _text(HUB / "admin" / "index.html")
+    assert "X-Hub-Preview" not in admin and "lg-preview" not in admin
+    assert "Authorization" in admin  # admin still signs in with the admin API credentials

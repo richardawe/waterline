@@ -1,8 +1,10 @@
 """Private hub admin API: entry, checks, approval, the weekly approval list,
 the weekly measures report, exports, drafts and settings.
 
-Every route needs both the preview password (X-Hub-Preview) and the existing
-admin API credentials. Nothing here sends, posts or schedules anything.
+Every route needs the existing admin API credentials (HTTP Basic,
+`require_admin`: 401 without them, closed in production if they are not
+configured). No preview password. Nothing here sends, posts or schedules
+anything.
 """
 
 from datetime import date
@@ -22,11 +24,10 @@ from app.hub.models import (
     HubDraft, HubEdition, HubEmailOutbox, HubEvent, HubForwardVisit, HubOffer, HubSubscriber,
     OfferStatus, SubscriberStatus,
 )
-from app.hub.preview_auth import require_preview
 from app.hub.timeutil import EDITION_TIMING, EDITION_WEEKDAY_NAME, next_edition_date
 from app.security import require_admin
 
-router = APIRouter(prefix="/hub/admin", tags=["hub-admin"], dependencies=[Depends(require_preview), Depends(require_admin)])
+router = APIRouter(prefix="/hub/admin", tags=["hub-admin"], dependencies=[Depends(require_admin)])
 
 
 def _get(db: Session, offer_id: str) -> HubOffer:
