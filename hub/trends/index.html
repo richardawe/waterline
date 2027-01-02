@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/tokens.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/assets/theme.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/assets/hub.css?v=__ASSET_VERSION__">
+<link rel="stylesheet" href="/assets/tokens.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/assets/theme.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/assets/hub.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/assets/hub-data.css?v=__ASSET_VERSION__">
 <script src="/assets/config.js"></script>
 </head>
 <body class="marketing">
@@ -25,7 +25,7 @@
   <p class="hub-empty" id="trends-empty">Charts appear once approved data is published.</p>
   <section class="hub-section" id="tbill-section" aria-labelledby="tbill-title" hidden>
     <h2 id="tbill-title">Treasury bill stop rates</h2>
-    <p class="intro">Stop rate by tenor at each primary auction.</p>
+    <p class="intro">Stop rate by tenor at the latest primary auctions.</p>
     <div data-chart></div>
   </section>
   <section class="hub-section" id="savings-section" aria-labelledby="savings-title" hidden>
@@ -35,7 +35,12 @@
   </section>
   <section class="hub-section" id="funds-section" aria-labelledby="funds-title" hidden>
     <h2 id="funds-title">Money market fund yields</h2>
-    <p class="intro">Published figures for the latest SEC week, in order of the figure.</p>
+    <p class="intro">Published figures for the latest SEC week, highest first.</p>
+    <div data-chart></div>
+  </section>
+  <section class="hub-section" id="strip-section" aria-labelledby="strip-title" hidden>
+    <h2 id="strip-title">Where each fund sits</h2>
+    <p class="intro">Low, median and high, with every fund as a dot.</p>
     <div data-chart></div>
   </section>
   <aside class="hub-notice" aria-label="Notice"><strong>Notice.</strong> Waterline publishes information only. We do not sell securities, take investments or give investment advice. Check the official offer documents and speak to a licensed adviser before investing.</aside>

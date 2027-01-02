@@ -30,7 +30,19 @@
     if (missing(v)) return NOT_PUBLISHED;
     return "₦" + String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   }
-  function fmtPercent(v) { return missing(v) ? NOT_PUBLISHED : String(v) + "%"; }
+  // One number format (docs/design-system.md, "Data system"): exactly 2
+  // decimal places, rounded half up on the published decimal (13.905 ->
+  // 13.91). Display only: the stored value is unchanged. Same rule as
+  // rateText in hub-charts.js (a test keeps them identical).
+  function rateText(v) {
+    var m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(v).trim());
+    if (!m) return String(v);
+    var f = (m[3] || "") + "000", h = Number(m[2] + f.slice(0, 2)) + (f.charAt(2) >= "5" ? 1 : 0);
+    var s = String(h);
+    while (s.length < 3) s = "0" + s;
+    return (m[1] && h ? "-" : "") + s.slice(0, -2) + "." + s.slice(-2);
+  }
+  function fmtPercent(v) { return missing(v) ? NOT_PUBLISHED : rateText(v) + "%"; }
   // An expired rating (the API marks it, from its expiry date or the source)
   // always says so: it is never shown as current.
   function ratingText(r) {
@@ -180,10 +192,118 @@
       '<div class="hub-card-badges">' + badges(o) + "</div>" + bigRate(o) + summaryHtml(o) + chips(o) + "</article>";
   }
 
+  // A missing figure is an empty cell: no dash and no "Not published", seen or read out.
+  function cell(v, title) {
+    if (v === NOT_PUBLISHED || missing(v)) return "<td></td>";
+    return "<td" + (title ? ' title="' + esc(title) + '"' : "") + ">" + esc(v) + "</td>";
+  }
+  function table(offers, base, caption) {
+    var rows = offers.map(function (o) {
+      var when = whenText(o), rates = o.rates && o.rates.length ? rateSummary(o) : [];
+      return '<tr><th scope="row"><span class="hub-cell-offer">' + C().icon(o.instrument_type, "hub-icon hub-icon-sm") + '<span><a href="' + esc(detailHref(o, base)) + '">' + esc(offerTitle(o)) +
+        '</a><span class="hub-sub">' + esc(o.instrument_label) + "</span></span></span></th><td>" +
+        (rates.length ? rates.map(function (r) { return '<div class="hub-cell-rate"><strong>' + esc(r.value) + '</strong> <span class="hub-sub">' + esc(r.label) + "</span></div>"; }).join("")
+          : "") +
+        "</td>" + cell(tenorText(o)) + cell(fmtMoney(o.minimum_subscription_ngn)) + cell(shortRatingText(o), ratingSummary(o)) +
+        (when.value === NOT_PUBLISHED ? cell(when.value) : "<td>" + esc(when.value) + (o.time_limited ? "" : '<span class="hub-sub">latest data</span>') + "</td>") + "<td>" + badges(o) + "</td></tr>";
+    }).join("");
+    return '<div class="hub-table-wrap"><table class="hub-table"><caption class="sr-only">' + esc(caption || "Offers") + '</caption><thead><tr><th scope="col">Offer</th><th scope="col">Published rate</th><th scope="col">Tenor</th><th scope="col">Minimum</th><th scope="col">Rating</th><th scope="col">Closes</th><th scope="col">Status</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
+  }
+
+  // ---------------------------------------------------------------- data system: snapshot tiles, grouped offers, view toggle, filter panel (pure)
+  function rateNum(v) { return Number(v); }
+  // The figure a homepage tile shows for one instrument type: the highest
+  // published rate of the rate kind most of its rows publish (a coupon only
+  // when nothing else is published). Shown as published, with its own label.
+  function typeFigure(offers) {
+    var kinds = {};
+    offers.forEach(function (o) {
+      (o.rates || []).forEach(function (r) {
+        if (missing(r.value_pct) || isNaN(rateNum(r.value_pct))) return;
+        var k = kinds[r.label] = kinds[r.label] || { label: r.label, type: r.type, rows: [], offers: {} };
+        k.rows.push({ value_pct: r.value_pct, offer: o });
+        k.offers[o.slug] = true;
+      });
+    });
+    var list = Object.keys(kinds).map(function (k) { return kinds[k]; });
+    if (!list.length) return null;
+    list.sort(function (a, b) {
+      return (Object.keys(b.offers).length - Object.keys(a.offers).length) || ((a.type === "Coupon") - (b.type === "Coupon"));
+    });
+    var kind = list[0], top = kind.rows.reduce(function (a, r) { return !a || rateNum(r.value_pct) > rateNum(a.value_pct) ? r : a; }, null);
+    return { label: kind.label, value_pct: top.value_pct, offer: top.offer, is_test_data: !!top.offer.is_test_data };
+  }
+  function figureWords(label) {
+    // "Stop rate (discount rate, % a year)" -> "highest published stop rate (discount rate, % a year)"
+    var l = String(label).replace(/^published\s+/i, "");
+    return "Highest published " + l.charAt(0).toLowerCase() + l.slice(1);
+  }
+  function snapshot(offers, schema) {
+    var types = (schema && schema.types) || [], order = types.map(function (t) { return t.key; }), by = {};
+    offers.forEach(function (o) { (by[o.instrument_type] = by[o.instrument_type] || []).push(o); });
+    return Object.keys(by).sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); }).map(function (key) {
+      var t = types.filter(function (x) { return x.key === key; })[0] || { plural: by[key][0].instrument_type_label || key };
+      return { key: key, label: t.plural, count: by[key].length, figure: typeFigure(by[key]) };
+    });
+  }
+  function snapshotTile(t, base) {
+    var fig = t.figure;
+    return '<li class="wl-snap wl-i-' + esc(t.key) + '"><a class="wl-snap-link" href="' + esc((base || "") + "offers/?instrument=" + encodeURIComponent(t.key)) + '">' +
+      '<span class="wl-snap-head"><span class="wl-snap-icon">' + C().icon(t.key) + '</span><span class="wl-snap-k">' + esc(t.label) + "</span></span>" +
+      '<span class="wl-snap-count"><strong>' + t.count + "</strong> " + (t.count === 1 ? "offer" : "offers") + "</span>" +
+      (fig ? '<span class="wl-snap-v">' + esc(fmtPercent(fig.value_pct)) + '</span><span class="wl-snap-d">' + esc(figureWords(fig.label)) + "</span>" + (fig.is_test_data ? badge("TEST DATA", "is-test") : "") : "") +
+      '<span class="wl-snap-go" aria-hidden="true">See these offers →</span></a></li>';
+  }
+  function snapshotTiles(offers, schema, base) {
+    var tiles = snapshot(offers || [], schema);
+    if (!tiles.length) return "";
+    return '<ul class="wl-snaps" aria-label="Open offers by instrument">' + tiles.map(function (t) { return snapshotTile(t, base); }).join("") + "</ul>";
+  }
+
+  // Offers grouped by instrument, in the order they first appear (nearest closing first).
+  function groupOffers(offers, schema) {
+    var types = (schema && schema.types) || [], out = [], at = {};
+    offers.forEach(function (o) {
+      if (!(o.instrument_type in at)) {
+        var t = types.filter(function (x) { return x.key === o.instrument_type; })[0];
+        at[o.instrument_type] = out.length;
+        out.push({ key: o.instrument_type, label: t ? t.plural : (o.instrument_type_label || o.instrument_type), offers: [] });
+      }
+      out[at[o.instrument_type]].offers.push(o);
+    });
+    return out;
+  }
+  var GROUP_OPEN_MAX = 10;
+  // Each group is a collapsible section with its count. Small groups start
+  // open; a long one (more than 10 rows) starts folded, unless it is the only one.
+  function groupedList(offers, schema, view, base) {
+    var groups = groupOffers(offers, schema);
+    return groups.map(function (g) {
+      var open = groups.length === 1 || g.offers.length <= GROUP_OPEN_MAX;
+      var body = view === "table" ? '<div class="wl-table-view">' + table(g.offers, base, g.label) + "</div>" : '<div class="hub-cards wl-cards-view">' + g.offers.map(function (o) { return card(o, base); }).join("") + "</div>";
+      return '<details class="wl-group wl-i-' + esc(g.key) + '" data-group="' + esc(g.key) + '"' + (open ? " open" : "") + '><summary><span class="wl-group-icon">' + C().icon(g.key) + '</span><span class="wl-group-k">' + esc(g.label) +
+        '</span><span class="wl-group-n">' + g.offers.length + '<span class="sr-only">' + (g.offers.length === 1 ? " offer" : " offers") + "</span></span></summary>" + body + "</details>";
+    }).join("");
+  }
+  function viewToggle(view) {
+    return '<div class="wl-toggle" role="group" aria-label="Show offers as">' + [["cards", "Cards"], ["table", "Table"]].map(function (v) {
+      return '<button type="button" data-view="' + v[0] + '" aria-pressed="' + String(view === v[0]) + '">' + v[1] + "</button>";
+    }).join("") + "</div>";
+  }
+  // One Filter button (phones) that opens a panel holding every filter.
+  function activeFilters(state, labels) {
+    return Object.keys(state).filter(function (k) { return k !== "view" && state[k]; }).map(function (k) { return (labels[k] && labels[k][state[k]]) || state[k]; });
+  }
+  function filterButton(n) {
+    return '<button type="button" class="btn btn-outline wl-filter-btn" id="filter-toggle" aria-expanded="false" aria-controls="offer-filters">Filter' + (n ? ' <span class="wl-filter-n">' + n + '<span class="sr-only"> on</span></span>' : "") + "</button>";
+  }
+
   var pure = { NOT_PUBLISHED: NOT_PUBLISHED, esc: esc, fmtDate: fmtDate, fmtMoney: fmtMoney, fmtPercent: fmtPercent,
     fmtValue: fmtValue, ratingText: ratingText, rateSummary: rateSummary, ratingSummary: ratingSummary,
     offerTitle: offerTitle, whenText: whenText, tenorText: tenorText, fmtMoneyShort: fmtMoneyShort, cardFacts: cardFacts,
-    detailRows: detailRows, figureSources: figureSources, isMoneyMarket: isMoneyMarket, shortRating: shortRatingText, card: card, chips: chips, bigRate: bigRate, badges: badges };
+    detailRows: detailRows, figureSources: figureSources, isMoneyMarket: isMoneyMarket, shortRating: shortRatingText, card: card, chips: chips, bigRate: bigRate, badges: badges,
+    rateText: rateText, cell: cell, table: table, snapshot: snapshot, snapshotTiles: snapshotTiles, typeFigure: typeFigure, groupOffers: groupOffers, groupedList: groupedList,
+    viewToggle: viewToggle, filterButton: filterButton, activeFilters: activeFilters };
   if (typeof module !== "undefined" && module.exports) { module.exports = pure; return; }
 
   // ---------------------------------------------------------------- API (public: no password)
@@ -214,23 +334,6 @@
 
   // ---------------------------------------------------------------- rendering (visual-first: big rate, equal chips)
   var shortRating = shortRatingText;
-  // A missing figure is a blank cell (read out as "Not published"), not a box.
-  function cell(v, title) {
-    if (v === NOT_PUBLISHED || missing(v)) return '<td><span aria-hidden="true">–</span><span class="sr-only">' + NOT_PUBLISHED + "</span></td>";
-    return "<td" + (title ? ' title="' + esc(title) + '"' : "") + ">" + esc(v) + "</td>";
-  }
-  function table(offers, base) {
-    var rows = offers.map(function (o) {
-      var when = whenText(o), rates = o.rates && o.rates.length ? rateSummary(o) : [];
-      return '<tr><th scope="row"><span class="hub-cell-offer">' + C().icon(o.instrument_type, "hub-icon hub-icon-sm") + '<span><a href="' + esc(detailHref(o, base)) + '">' + esc(offerTitle(o)) +
-        '</a><span class="hub-sub">' + esc(o.instrument_label) + "</span></span></span></th><td>" +
-        (rates.length ? rates.map(function (r) { return '<div class="hub-cell-rate"><strong>' + esc(r.value) + '</strong> <span class="hub-sub">' + esc(r.label) + "</span></div>"; }).join("")
-          : '<span aria-hidden="true">–</span><span class="sr-only">' + NOT_PUBLISHED + "</span>") +
-        "</td>" + cell(tenorText(o)) + cell(fmtMoney(o.minimum_subscription_ngn)) + cell(shortRating(o), ratingSummary(o)) +
-        (when.value === NOT_PUBLISHED ? cell(when.value) : "<td>" + esc(when.value) + (o.time_limited ? "" : '<span class="hub-sub">latest data</span>') + "</td>") + "<td>" + badges(o) + "</td></tr>";
-    }).join("");
-    return '<div class="hub-table-wrap"><table class="hub-table"><caption class="sr-only">Offers</caption><thead><tr><th scope="col">Offer</th><th scope="col">Published rate</th><th scope="col">Tenor</th><th scope="col">Minimum</th><th scope="col">Rating</th><th scope="col">Closes</th><th scope="col">Status</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
-  }
   function list(el, offers, base, empty) {
     if (!offers.length) { el.innerHTML = '<p class="hub-empty">' + esc(empty) + "</p>"; return; }
     el.innerHTML = '<div class="hub-cards">' + offers.map(function (o) { return card(o, base); }).join("") + "</div>" + table(offers, base);
@@ -279,9 +382,13 @@
     api("/hub/public/closing-soon").then(function (d) {
       closingTimeline(el, d.offers, "", "No approved offers are open right now.");
     }).catch(function (e) { fail(el, e); });
+    // Snapshot tiles: one per instrument type, each a link to Offers filtered to that type.
+    Promise.all([api("/hub/public/offers"), api("/hub/public/schema")]).then(function (res) {
+      fill("snapshot-section", snapshotTiles(res[0].offers, res[1], ""));
+    }).catch(function () { fill("snapshot-section", ""); });
     api("/hub/public/trends").then(function (t) {
       headline(doc.getElementById("headline"), t.headline);
-      fill("yield-section", C().yieldByTenor ? C().yieldByTenor(t.yield_by_tenor, { id: "chart-yield", width: chartWidth() }) : "");
+      fill("yield-section", C().yieldByTenor ? C().yieldByTenor(t.yield_by_tenor, { id: "chart-yield", width: chartWidth(), reference: tbillReference(t.tbill_stop_rates) }) : "");
       fill("mix-section", C().instrumentMix ? C().instrumentMix(t.instrument_mix, { id: "chart-mix", width: chartWidth() }) : "");
     }).catch(function () { /* charts are extras: the page still works without them */ });
     signupForm(doc.getElementById("join-form"));
@@ -294,13 +401,24 @@
     }
   };
 
+  // The waterline on rate charts: the latest published 364-day T-bill stop rate.
+  function tbillReference(series) {
+    var s = (series || []).filter(function (x) { return x && x.tenor_days === 364 && x.points && x.points.length; })[0];
+    if (!s) return null;
+    var p = s.points.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; })[s.points.length - 1];
+    return { label: "364-day T-bill stop rate", short: "364-day stop rate", value_pct: p.value_pct, date: p.date, rate_type: "Discount rate", tenor_days: 364 };
+  }
   pages.trends = function () {
     var empty = doc.getElementById("trends-empty");
     api("/hub/public/trends").then(function (t) {
+      var fy = t.fund_yields || {}, rows = fy.rows || [];
       var any = [
-        fill("tbill-section", C().stopRates(t.tbill_stop_rates, { id: "chart-tbill", width: chartWidth() })),
-        fill("savings-section", C().savingsCoupons(t.savings_bond_coupons, { id: "chart-savings", width: chartWidth() })),
-        fill("funds-section", C().fundYields(t.fund_yields, { id: "chart-funds", width: chartWidth() }))
+        // One auction: three stat tiles. Two or more: the tiles (with the change) and a line chart.
+        fill("tbill-section", C().tbillView(t.tbill_stop_rates, { id: "chart-tbill", width: chartWidth() })),
+        fill("savings-section", C().savingsView(t.savings_bond_coupons, { id: "chart-savings", width: chartWidth() })),
+        fill("funds-section", C().fundYields(fy, { id: "chart-funds", limit: 10, base: "../" })),
+        fill("strip-section", C().rangeStrip(rows, { id: "chart-strip", width: chartWidth(), title: "All " + rows.length + " funds on the level",
+          desc: "Each fund is a dot. The water line is their median. SEC week ended " + C().fmtDate(fy.valuation_date) + "." }))
       ].some(Boolean);
       empty.hidden = any;
     }).catch(function (e) { empty.hidden = false; fail(empty, e); });
@@ -315,19 +433,41 @@
       }).join("") + "</div></div>";
   }
   pages.offers = function () {
-    var el = doc.getElementById("offers-list"), box = doc.getElementById("offer-filters");
-    var state = {}, params = new URLSearchParams(root.location.search), today = null;
+    var el = doc.getElementById("offers-list"), box = doc.getElementById("offer-filters"), bar = doc.getElementById("offer-bar");
+    var state = {}, params = new URLSearchParams(root.location.search), today = null, schema = null, last = [], labels = {};
     ["instrument", "tenor", "max_minimum", "closing_within"].forEach(function (k) { if (params.get(k)) state[k] = params.get(k); });
+    var wide = root.matchMedia && root.matchMedia("(min-width: 900px)").matches;
+    var view = params.get("view") === "table" || params.get("view") === "cards" ? params.get("view") : (wide ? "table" : "cards");
     Promise.all([api("/hub/public/schema"), api("/hub/public/config")]).then(function (res) {
-      var schema = res[0], cfg = res[1];
+      schema = res[0];
+      var cfg = res[1];
       today = cfg.today_lagos;
-      function draw() {
-        box.innerHTML = chipGroup("instrument", "Instrument", [["", "All"]].concat(schema.types.map(function (t) { return [t.key, t.plural]; })), state.instrument) +
-          chipGroup("tenor", "Tenor", [["", "Any"]].concat(Object.keys(cfg.tenor_bands).map(function (k) { return [k, cfg.tenor_bands[k]]; })), state.tenor) +
-          chipGroup("max_minimum", "Minimum", [["", "Any"]].concat(MINIMUMS), state.max_minimum) +
-          chipGroup("closing_within", "Closes", [["", "Any time"], ["7", "Within 7 days"], ["30", "Within 30 days"]], state.closing_within);
+      var groups = {
+        instrument: [["", "All"]].concat(schema.types.map(function (t) { return [t.key, t.plural]; })),
+        tenor: [["", "Any"]].concat(Object.keys(cfg.tenor_bands).map(function (k) { return [k, cfg.tenor_bands[k]]; })),
+        max_minimum: [["", "Any"]].concat(MINIMUMS),
+        closing_within: [["", "Any time"], ["7", "Within 7 days"], ["30", "Within 30 days"]]
+      };
+      Object.keys(groups).forEach(function (k) { labels[k] = {}; groups[k].forEach(function (o) { labels[k][o[0]] = o[1]; }); });
+      function drawBar() {
+        var on = activeFilters(state, labels), open = !box.hidden || wide;
+        bar.innerHTML = filterButton(on.length) + '<span class="wl-filter-on">' + esc(on.length ? on.join(" · ") : "All offers") + "</span>" + viewToggle(view);
+        var t = doc.getElementById("filter-toggle");
+        if (t) t.setAttribute("aria-expanded", String(open));
       }
+      function draw() {
+        box.innerHTML = chipGroup("instrument", "Instrument", groups.instrument, state.instrument) +
+          chipGroup("tenor", "Tenor", groups.tenor, state.tenor) +
+          chipGroup("max_minimum", "Minimum", groups.max_minimum, state.max_minimum) +
+          chipGroup("closing_within", "Closes", groups.closing_within, state.closing_within) +
+          '<div class="wl-panel-actions"><button type="button" class="btn btn-outline" data-clear>Clear filters</button><button type="button" class="btn btn-primary" data-done>Show offers</button></div>';
+        drawBar();
+      }
+      // Phones: the panel starts closed behind the Filter button. Wider screens: always open.
+      box.hidden = !wide;
       box.addEventListener("click", function (e) {
+        if (e.target.closest("[data-done]")) { box.hidden = !wide ? true : box.hidden; drawBar(); var t = doc.getElementById("filter-toggle"); if (t) t.focus(); return; }
+        if (e.target.closest("[data-clear]")) { state = {}; draw(); load(); return; }
         var b = e.target.closest(".hub-fchip"); if (!b) return;
         var k = b.getAttribute("data-k"), v = b.getAttribute("data-v");
         if (v) state[k] = v; else delete state[k];
@@ -336,21 +476,39 @@
         if (again) again.focus();
         load();
       });
+      bar.addEventListener("click", function (e) {
+        if (e.target.closest("#filter-toggle")) { box.hidden = !box.hidden; drawBar(); if (!box.hidden) { var f = box.querySelector(".hub-fchip"); if (f) f.focus(); } return; }
+        var v = e.target.closest("[data-view]"); if (!v) return;
+        view = v.getAttribute("data-view");
+        drawBar();
+        render();
+        syncUrl();
+      });
       draw();
       load();
     }).catch(function (e) { fail(el, e); });
+    function syncUrl() {
+      var shown = new URLSearchParams();
+      Object.keys(state).forEach(function (k) { shown.set(k, state[k]); });
+      if (params.get("view") || view !== (wide ? "table" : "cards")) shown.set("view", view);
+      root.history.replaceState(null, "", shown.toString() ? "?" + shown.toString() : root.location.pathname);
+    }
+    function render() {
+      if (!last.length) { el.innerHTML = '<p class="hub-empty">No approved offers match these filters.</p>'; return; }
+      el.innerHTML = groupedList(last, schema, view, "../");
+    }
     function load() {
-      var q = new URLSearchParams(), shown = new URLSearchParams();
+      var q = new URLSearchParams();
       Object.keys(state).forEach(function (k) {
-        shown.set(k, state[k]);
         if (k === "closing_within") q.set("closing_by", addDays(today, Number(state[k])));
         else q.set(k, state[k]);
       });
       el.setAttribute("aria-busy", "true");
       api("/hub/public/offers?" + q.toString()).then(function (d) {
-        list(el, d.offers, "../", "No approved offers match these filters.");
+        last = d.offers;
+        render();
         doc.getElementById("offers-count").textContent = d.offers.length + (d.offers.length === 1 ? " row" : " rows");
-        root.history.replaceState(null, "", shown.toString() ? "?" + shown.toString() : root.location.pathname);
+        syncUrl();
       }).catch(function (e) { fail(el, e); }).then(function () { el.removeAttribute("aria-busy"); });
     }
   };

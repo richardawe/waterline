@@ -57,7 +57,7 @@ def confirmation(name: str, token: str, manage_token: str) -> tuple[str, str, st
 def _rate_line(o: dict) -> str:
     if not o["rates"]:
         return f"Rate: {service.NOT_PUBLISHED}"
-    return "; ".join(f"{r['label']}: {r['value_pct']}%" for r in o["rates"])
+    return "; ".join(f"{r['label']}: {service.rate_text(r['value_pct'])}" for r in o["rates"])
 
 
 def offer_lines(o: dict) -> list[str]:

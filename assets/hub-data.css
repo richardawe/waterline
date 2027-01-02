@@ -1,0 +1,176 @@
+/* Waterline data system ("Waterline level"). Tokens and components for the
+ * hub's figures and charts. Load after tokens.css, theme.css and hub.css.
+ * Rules and when to use each component: docs/design-system.md, "Data system".
+ *
+ * Light is the default. Dark is a documented class, .wl-dark, on any
+ * container: it is used by the showcase (/hub/design-system/) only, so no
+ * live page changes colour. Instrument colours were checked with the colour
+ * validator in both modes (results in the docs); each instrument also has its
+ * own icon, and charts add shape, labels or a table, so colour is never the
+ * only cue. Text never wears a series colour. */
+:root{
+  /* instrument families (fixed order; light) */
+  --wl-bills:#00a386;   /* Treasury bills, commercial paper */
+  --wl-gov:#e0702f;     /* FGN bonds, FGN Savings Bonds, state bonds */
+  --wl-funds:#6a4ce2;   /* money market and mutual funds */
+  --wl-corp:#c99400;    /* corporate and green bonds, sukuk (below 3:1: always labelled) */
+  --wl-reit:#d2578a;    /* REITs */
+  --wl-crowd:#2f8a2f;   /* crowdfunding intermediaries */
+  /* the waterline */
+  --wl-water:#1c6584;
+  --wl-water-fill:rgba(42,134,168,.13);
+  --wl-dot-above:var(--wl-funds);
+  /* type scale: figures always tabular */
+  --wl-fs-figure:clamp(21px,5.6vw,34px);
+  --wl-fs-stat:26px;
+  --wl-fs-body:14px;
+  --wl-fs-label:12px;
+  --wl-fs-micro:11px;
+  --wl-tap:44px;
+}
+.wl-dark{
+  color-scheme:dark;
+  --surface:#141c19;--surface-subtle:#1b2622;--bg:#0f1513;
+  --border:#2a3832;--border-strong:#3c4d46;
+  --navy:#eef4f1;--text:#d8e2dd;--text-dim:#a3b4ac;--text-faint:#86978f;
+  --accent:#52c7a2;--accent-soft:#173329;
+  --amber:#f0c060;--amber-soft:#3a2f14;--red:#ff8d84;--red-soft:#3b1d1b;
+  --shadow-card:none;--shadow-pop:0 6px 24px rgba(0,0,0,.5);
+  --wl-bills:#00a888;--wl-gov:#e76624;--wl-funds:#9887ef;--wl-corp:#d28e05;--wl-reit:#e24d8b;--wl-crowd:#0aac23;
+  --wl-water:#5fc0e0;--wl-water-fill:rgba(95,192,224,.16);
+  --viz-1:#2fb890;--viz-2:#e76624;--viz-3:#5aa2e8;--viz-neutral:#a3b4ac;
+  background:var(--bg);color:var(--text);
+}
+.wl-dark .hub-badge.is-open{border-color:#2c5a4b}.wl-dark .hub-badge.is-test{border-color:#7a6126}
+/* instrument identity: one custom property per card, tile and group */
+.wl-i-treasury_bill,.wl-i-commercial_paper{--wl-i:var(--wl-bills)}
+.wl-i-fgn_bond,.wl-i-fgn_savings_bond,.wl-i-state_bond{--wl-i:var(--wl-gov)}
+.wl-i-fund{--wl-i:var(--wl-funds)}
+.wl-i-corporate_bond,.wl-i-green_bond,.wl-i-sukuk{--wl-i:var(--wl-corp)}
+.wl-i-reit{--wl-i:var(--wl-reit)}
+.wl-i-crowdfunding{--wl-i:var(--wl-crowd)}
+.wl-num,.wl-stat-v,.wl-snap-v,.wl-bar-v,.wl-sm-v,.wl-group-n{font-variant-numeric:tabular-nums}
+
+/* ---------------------------------------------------------------- snapshot tiles (homepage) */
+.wl-snaps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0 0;padding:0;list-style:none}
+@media(min-width:720px){.wl-snaps{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}}
+.wl-snap-link{position:relative;display:flex;flex-direction:column;gap:4px;height:100%;min-height:var(--wl-tap);padding:14px 14px 12px 18px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface);color:var(--navy);text-decoration:none;box-shadow:var(--shadow-card);overflow:hidden}
+.wl-snap-link:before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--wl-i,var(--accent))}
+.wl-snap-link:hover{border-color:var(--wl-i,var(--accent))}
+.wl-snap-link:focus-visible{outline:3px solid rgba(15,95,77,.35);outline-offset:2px}
+.wl-snap-head{display:flex;gap:8px;align-items:center}
+.wl-snap-icon{display:inline-grid;place-items:center;width:30px;height:30px;flex:none;border-radius:var(--r-md);background:var(--surface-subtle);color:var(--navy)}
+.wl-snap-icon .hub-icon{width:18px;height:18px}
+.wl-snap-k{font-size:13px;font-weight:650;line-height:1.25}
+.wl-snap-count{color:var(--text-dim);font-size:13px}.wl-snap-count strong{color:var(--navy);font-size:15px;font-variant-numeric:tabular-nums}
+.wl-snap-v{margin-top:4px;font:650 var(--wl-fs-stat)/1 var(--font-body);letter-spacing:-.02em}
+.wl-snap-d{color:var(--text-dim);font-size:var(--wl-fs-label);line-height:1.35}
+.wl-snap-go{margin-top:auto;padding-top:8px;color:var(--accent);font-size:13px;font-weight:600}
+.wl-snap .hub-badge{align-self:flex-start}
+
+/* ---------------------------------------------------------------- stat tiles */
+.wl-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:10px;margin:12px 0 0;padding:0;list-style:none}
+.wl-stat{display:flex;flex-direction:column;gap:3px;min-width:0;padding:12px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
+.wl-stat-link{display:flex;flex-direction:column;gap:3px;min-height:var(--wl-tap);color:inherit;text-decoration:none}
+.wl-stat-k{color:var(--text-dim);font-size:13px;font-weight:600}
+.wl-stat-v{color:var(--navy);font:650 var(--wl-fs-figure)/1.05 var(--font-body);letter-spacing:-.03em}
+.wl-stat-d{color:var(--text-faint);font-size:var(--wl-fs-label)}
+.wl-stat-change{color:var(--text);font-size:13px;font-weight:600}
+.wl-stat .hub-badge{align-self:flex-start;margin-top:4px}
+.wl-spark{display:block;margin-top:6px;overflow:visible}
+.wl-spark path{fill:none;stroke:var(--wl-water);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.wl-spark circle{fill:var(--wl-water);stroke:var(--surface);stroke-width:2}
+
+/* ---------------------------------------------------------------- the waterline */
+.wl-water{fill:var(--wl-water-fill)}
+.wl-water-edge{fill:none;stroke:var(--wl-water);stroke-width:2;stroke-linecap:round}
+.wl-water-label{fill:var(--wl-water);font-size:var(--wl-fs-label);font-weight:650;font-variant-numeric:tabular-nums}
+.wl-dark .wl-water-label{fill:var(--wl-water)}
+
+/* ---------------------------------------------------------------- ranked bars (top 10 + See all) */
+.wl-bars{display:grid;gap:2px;margin:12px 0 0;padding:0;list-style:none}
+.wl-bar{display:grid;grid-template-columns:22px minmax(0,1fr) auto;grid-template-areas:"r n v" "r t t";gap:2px 8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)}
+.wl-bar:last-child{border-bottom:0}
+.wl-bar-rank{grid-area:r;align-self:start;color:var(--text-faint);font:500 12px var(--font-mono);font-variant-numeric:tabular-nums}
+.wl-bar-name{grid-area:n;font-size:var(--wl-fs-body);line-height:1.3;overflow-wrap:anywhere}.wl-bar-name a{color:var(--navy);text-decoration:none}.wl-bar-name a:hover{text-decoration:underline}
+.wl-bar-v{grid-area:v;color:var(--navy);font-weight:650;font-size:var(--wl-fs-body)}
+.wl-bar-track{grid-area:t;display:block;height:10px;border-radius:0 4px 4px 0;background:var(--surface-subtle)}
+.wl-bar-fill{display:block;height:100%;border-radius:0 4px 4px 0;background:var(--wl-funds)}
+.wl-seeall{min-height:var(--wl-tap);margin-top:10px;padding:0 16px;border:1px solid var(--border-strong);border-radius:var(--r-pill);background:var(--surface);color:var(--accent);font:600 14px var(--font-body);cursor:pointer}
+.wl-seeall:focus-visible,.wl-toggle button:focus-visible,.wl-group>summary:focus-visible{outline:3px solid rgba(15,95,77,.35);outline-offset:2px}
+
+/* ---------------------------------------------------------------- range strip on the level */
+.wl-dot-m{fill:var(--surface);stroke:var(--wl-funds);stroke-width:2}
+.wl-dot.is-above .wl-dot-m,.wl-key-above{fill:var(--wl-dot-above);stroke:var(--surface);stroke-width:1.5}
+.wl-key-below{fill:var(--surface);stroke:var(--wl-funds);stroke-width:2}
+.hub-chart.is-searching .wl-dot:not(.is-found){opacity:.25}
+.wl-dot.is-found .wl-dot-m{stroke:var(--navy);stroke-width:3}
+.wl-strip-tick{stroke:var(--text-dim);stroke-width:1.5}.wl-strip-tick.is-water{stroke:var(--wl-water);stroke-width:2}
+.wl-strip-label{fill:var(--navy);font-size:var(--wl-fs-label);font-weight:600;font-variant-numeric:tabular-nums}.wl-strip-label.is-water{fill:var(--wl-water);font-weight:700}
+.wl-search{margin-top:12px}
+.wl-search label{display:block;margin-bottom:4px;color:var(--navy);font-size:13px;font-weight:600}
+.wl-search input{width:100%;max-width:420px;min-height:var(--wl-tap);padding:8px 12px;border:1px solid var(--border-strong);border-radius:var(--r-sm);background:var(--surface);color:var(--text);font:15px var(--font-body)}
+.wl-search input:focus{outline:3px solid rgba(15,95,77,.3);outline-offset:1px;border-color:var(--accent)}
+.wl-search-out{min-height:1.4em;margin-top:6px;color:var(--navy);font-size:13px;font-weight:600}
+
+/* ---------------------------------------------------------------- small multiples */
+.wl-sms{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0 0;padding:0;list-style:none}
+.wl-sm{display:flex;flex-direction:column;gap:3px;padding:12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-subtle)}
+.wl-sm-v{color:var(--navy);font:650 22px/1.1 var(--font-body)}
+.wl-sm-one{margin-top:6px;color:var(--text-faint);font-size:var(--wl-fs-micro)}
+
+/* ---------------------------------------------------------------- offers: filter bar, panel, groups, table view */
+.wl-offer-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+.wl-filter-btn{min-height:var(--wl-tap)}
+.wl-filter-n{display:inline-grid;place-items:center;min-width:22px;height:22px;margin-left:6px;padding:0 6px;border-radius:var(--r-pill);background:var(--accent);color:#fff;font-size:12px}
+.wl-filter-on{flex:1 1 140px;min-width:0;color:var(--text-dim);font-size:13px}
+.wl-toggle{display:inline-flex;align-items:center;box-sizing:border-box;min-height:var(--wl-tap);padding:3px;border:1px solid var(--border-strong);border-radius:var(--r-pill);background:var(--surface)}
+.wl-toggle button{min-height:38px;min-width:64px;padding:0 14px;border:0;border-radius:var(--r-pill);background:none;color:var(--navy);font:600 14px var(--font-body);cursor:pointer}
+.wl-toggle button[aria-pressed=true]{background:var(--navy);color:var(--surface)}
+/* every chip wraps: no rows that scroll sideways or get cut off */
+.wl-filter-panel .hub-fchips{flex-wrap:wrap;overflow:visible}
+.wl-panel-actions{display:flex;flex-wrap:wrap;gap:10px;padding-top:4px}
+.wl-panel-actions .btn{min-height:var(--wl-tap)}
+@media(min-width:900px){.wl-filter-btn,.wl-panel-actions [data-done]{display:none}.wl-filter-panel[hidden]{display:grid!important}}
+.wl-group{margin-top:14px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
+.wl-group>summary{display:flex;gap:10px;align-items:center;min-height:56px;padding:6px 14px;border-left:5px solid var(--wl-i,var(--accent));border-radius:var(--r-lg);cursor:pointer;list-style:none}
+.wl-group>summary::-webkit-details-marker{display:none}
+.wl-group>summary:after{content:"";width:9px;height:9px;margin-left:4px;border-right:2px solid var(--text-dim);border-bottom:2px solid var(--text-dim);transform:rotate(45deg) translate(-2px,-2px)}
+.wl-group[open]>summary:after{transform:rotate(225deg) translate(-2px,-2px)}
+.wl-group[open]>summary{border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom:1px solid var(--border)}
+.wl-group-icon{display:inline-grid;place-items:center;width:32px;height:32px;flex:none;border-radius:var(--r-md);background:var(--surface-subtle);color:var(--navy)}
+.wl-group-icon .hub-icon{width:18px;height:18px}
+.wl-group-k{flex:1;color:var(--navy);font-size:16px;font-weight:650}
+.wl-group-n{min-width:32px;padding:3px 10px;border-radius:var(--r-pill);background:var(--surface-subtle);color:var(--navy);font-size:14px;font-weight:650;text-align:center}
+.wl-group .hub-cards{display:grid;margin:0;padding:12px}
+.wl-group .wl-table-view .hub-table-wrap{display:block;margin:0;border:0;border-radius:0 0 var(--r-lg) var(--r-lg)}
+@media(min-width:900px){.wl-group .hub-cards.wl-cards-view{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}}
+.hub-table td:empty{padding:0}
+
+/* ---------------------------------------------------------------- About: steps
+   (headings get room now that the "More" toggles are gone) */
+.wl-about>h2{margin-top:30px}
+/* About: steps on one line, stacked on a phone */
+.wl-steps{grid-template-columns:1fr}
+@media(min-width:720px){.wl-steps{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.wl-steps li strong{display:block;color:var(--navy)}
+.wl-steps li .hub-sub{margin-top:4px;font-weight:500;line-height:1.45}
+.wl-iconlist-text{grid-template-columns:1fr}
+@media(min-width:720px){.wl-iconlist-text{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.wl-iconlist-text li{align-items:flex-start}.wl-iconlist-text li>span{display:flex;flex-direction:column;gap:4px}
+.wl-iconlist-text .hub-sub{font-weight:500;line-height:1.45}
+
+/* ---------------------------------------------------------------- empty and one-point states */
+.wl-empty{margin-top:12px;padding:16px;border:1px dashed var(--border-strong);border-radius:var(--r-lg);color:var(--text-dim);font-size:14px}
+
+/* ---------------------------------------------------------------- showcase page only */
+.wl-themes{display:grid;gap:16px;margin-top:16px}
+@media(min-width:1000px){.wl-themes{grid-template-columns:1fr 1fr}}
+.wl-theme{min-width:0;overflow:hidden;padding:16px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--bg,#f6f7f6)}
+.wl-theme-k{margin:0 0 4px;color:var(--text-dim);font:600 12px var(--font-mono);text-transform:uppercase;letter-spacing:.06em}
+.wl-sample{display:inline-block;margin:0 0 8px;padding:2px 8px;border-radius:var(--r-pill);background:var(--amber-soft);color:var(--amber);font-size:12px;font-weight:700}
+.wl-swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
+.wl-swatch{display:flex;gap:8px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);color:var(--navy);font-size:13px}
+.wl-swatch i{width:22px;height:22px;flex:none;border-radius:6px;background:var(--wl-i)}
+.wl-typescale div{margin-top:8px;color:var(--navy)}
+@media (forced-colors:active){.wl-snap-link:before,.wl-bar-fill{forced-color-adjust:none}.wl-toggle button[aria-pressed=true]{outline:2px solid CanvasText}}

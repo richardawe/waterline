@@ -19,7 +19,7 @@ var h=location.hash.slice(1);if(location.pathname==="/"&&Object.prototype.hasOwn
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/tokens.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/assets/theme.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/assets/hub.css?v=__ASSET_VERSION__">
+<link rel="stylesheet" href="/assets/tokens.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/assets/theme.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/assets/hub.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/assets/hub-data.css?v=__ASSET_VERSION__">
 <script src="/assets/config.js"></script>
 </head>
 <body class="marketing">
@@ -34,6 +34,11 @@ var h=location.hash.slice(1);if(location.pathname==="/"&&Object.prototype.hasOwn
   <div class="cta-row"><a class="btn btn-primary" href="#join">Get the weekly list</a><a class="btn btn-outline" href="offers/">See all offers</a></div>
 </div></section>
 <div class="wrap" id="headline" hidden></div>
+<section class="hub-section" id="snapshot-section" aria-labelledby="snapshot-title" hidden><div class="wrap">
+  <h2 id="snapshot-title">Open now, by instrument</h2>
+  <p class="intro">Each tile opens the offers of that type.</p>
+  <div data-chart></div>
+</div></section>
 <section class="hub-section" id="closing-soon" aria-labelledby="closing-soon-title"><div class="wrap">
   <h2 id="closing-soon-title">Closing soon</h2>
   <p class="intro">Nearest closing date first, Lagos time. Check the minimum.</p>
