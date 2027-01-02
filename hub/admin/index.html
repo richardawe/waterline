@@ -30,6 +30,9 @@
       <button role="tab" data-tab="import">Import offers</button>
       <button role="tab" data-tab="edition">Weekly approval list</button>
       <button role="tab" data-tab="measures">Weekly measures</button>
+      <button role="tab" data-tab="howtobuy">How to buy</button>
+      <button role="tab" data-tab="partners">Partners</button>
+      <button role="tab" data-tab="intros">Intro requests</button>
       <button role="tab" data-tab="outbox">Email outbox</button>
       <button role="tab" data-tab="drafts">Drafts</button>
       <button role="tab" data-tab="exports">Exports</button>
@@ -237,6 +240,80 @@
       });
     }).catch(fail);
   };
+  views.howtobuy = function () {
+    call("/hub/admin/how-to-buy").then(function (h) {
+      var keys = Object.keys(h.keys);
+      panel.innerHTML = '<h2>How to buy</h2><p class="hub-sub">Shown on each offer page (panel) and card (short line), with the notice: “' + esc(h.note) + '” Use {minimum} for the record\'s own minimum and {fund_manager} for its fund manager; a sentence with one is left out when the record has no value. Empty panel text hides the panel for that type. A type with no wording has no panel.</p>' +
+        '<form id="htb-form" class="hub-form">' + keys.map(function (k) {
+          var e = h.effective[k] || { text: "", short: "" }, saved = k in h.saved, def = h.defaults[k];
+          return '<fieldset><legend>' + esc(h.keys[k]) + ' <span class="hub-badge">' + (saved ? "Changed in admin" : def ? "Default wording" : "No panel") + "</span></legend>" +
+            '<div><label for="ht-' + k + '">Panel text</label><textarea id="ht-' + k + '" name="text-' + k + '" rows="3">' + esc(e.text) + "</textarea></div>" +
+            '<div><label for="hs-' + k + '">Card line</label><input id="hs-' + k + '" name="short-' + k + '" value="' + esc(e.short || "") + '"></div>' +
+            (saved ? '<label class="hub-check"><input type="checkbox" name="reset-' + k + '"> Go back to the default' + (def ? "" : " (no panel)") + "</label>" : "") + "</fieldset>";
+        }).join("") + '<div><button class="btn btn-primary" type="submit">Save wording</button></div><p class="hub-status" role="status"></p></form>';
+      var form = document.getElementById("htb-form");
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var body = {};
+        keys.forEach(function (k) {
+          var el = form.elements, e = h.effective[k] || { text: "", short: "" };
+          if (el["reset-" + k] && el["reset-" + k].checked) { body[k] = null; return; }
+          var text = el["text-" + k].value.trim(), short = el["short-" + k].value.trim();
+          if (text !== (e.text || "") || short !== (e.short || "")) body[k] = { text: text, short: short };
+        });
+        if (!Object.keys(body).length) { form.querySelector(".hub-status").textContent = "Nothing changed."; return; }
+        call("/hub/admin/how-to-buy", { method: "PUT", body: body }).then(function () { views.howtobuy(); })
+          .catch(function (err) { form.querySelector(".hub-status").textContent = err.message; });
+      });
+    }).catch(fail);
+  };
+  views.partners = function (editing) {
+    call("/hub/admin/partners").then(function (d) {
+      var p = editing ? d.partners.filter(function (x) { return x.id === editing; })[0] : null, types = d.instrument_types;
+      panel.innerHTML = '<h2>Partners</h2><p class="hub-sub">Firms licensed by the SEC. The “Connect me with this firm” button shows on an offer only when an active partner covers its type. With no active partner it is hidden. Check each licence on the SEC register before switching a partner on.</p>' +
+        (d.partners.length ? d.partners.map(function (x) {
+            return '<div class="hub-row"><div class="hub-row-head"><div><strong>' + esc(x.name) + '</strong><p class="hub-sub">SEC licence: ' + esc(x.sec_licence_type) + ", " + esc(x.sec_licence_number) + "</p></div><div>" +
+              '<span class="hub-badge' + (x.active ? " is-open" : "") + '">' + (x.active ? "Active" : "Not active") + "</span></div></div>" +
+              '<p class="hub-sub">Covers: ' + esc(x.instrument_types.map(function (t) { return types[t] || t; }).join(", ")) + "</p>" +
+              '<p class="hub-sub">Intro email: ' + esc(x.intro_email) + "</p>" +
+              '<div class="hub-row-actions"><button class="btn btn-outline" data-act="partner-edit" data-id="' + esc(x.id) + '">Edit</button></div></div>';
+          }).join("") : '<p class="hub-empty">No partners yet, so no offer shows the button.</p>') +
+        "<h2>" + (p ? "Edit " + esc(p.name) : "Add a partner") + '</h2><form id="partner-form" class="hub-form">' +
+        '<div><label for="pt-name">Firm name</label><input id="pt-name" name="name" required value="' + esc(p ? p.name : "") + '"></div>' +
+        '<div class="hub-form-row"><div><label for="pt-lt">SEC licence type</label><input id="pt-lt" name="sec_licence_type" required placeholder="For example Broker/Dealer" value="' + esc(p ? p.sec_licence_type : "") + '"></div>' +
+        '<div><label for="pt-ln">SEC licence number</label><input id="pt-ln" name="sec_licence_number" required value="' + esc(p ? p.sec_licence_number : "") + '"></div></div>' +
+        '<fieldset><legend>Instrument types covered</legend><div class="hub-checks">' + Object.keys(types).map(function (t) {
+          return '<label class="hub-check"><input type="checkbox" name="pt-types" value="' + esc(t) + '"' + (p && p.instrument_types.indexOf(t) >= 0 ? " checked" : "") + "> " + esc(types[t]) + "</label>";
+        }).join("") + "</div></fieldset>" +
+        '<div><label for="pt-email">Intro email <span class="hub-sub">Where requests are forwarded. Never shown on the site.</span></label><input id="pt-email" name="intro_email" type="email" required value="' + esc(p ? p.intro_email : "") + '"></div>' +
+        '<label class="hub-check"><input type="checkbox" name="active"' + (p && p.active ? " checked" : "") + "> Active (shows the button on offers of these types)</label>" +
+        '<div class="hub-row-actions"><button class="btn btn-primary" type="submit">' + (p ? "Save changes" : "Add partner") + "</button>" + (p ? '<button class="btn btn-outline" type="button" data-act="partner-new">Cancel</button>' : "") + '</div><p class="hub-status" role="status"></p></form>';
+      var form = document.getElementById("partner-form");
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var el = form.elements, body = { name: el.name.value, sec_licence_type: el.sec_licence_type.value, sec_licence_number: el.sec_licence_number.value,
+          instrument_types: Array.prototype.slice.call(form.querySelectorAll('input[name="pt-types"]:checked')).map(function (i) { return i.value; }),
+          intro_email: el.intro_email.value, active: el.active.checked };
+        call(p ? "/hub/admin/partners/" + p.id : "/hub/admin/partners", { method: p ? "PUT" : "POST", body: body }).then(function () { views.partners(); })
+          .catch(function (err) { form.querySelector(".hub-status").textContent = err.message; });
+      });
+    }).catch(fail);
+  };
+  views.intros = function () {
+    call("/hub/admin/intro-requests").then(function (d) {
+      var next = { new: [["sent_to_partner", "Mark sent to partner"], ["closed", "Close"]], sent_to_partner: [["closed", "Close"], ["new", "Back to new"]], closed: [["new", "Reopen as new"]] };
+      panel.innerHTML = '<h2>Intro requests</h2><p class="hub-sub">' + (d.sending_possible ? "Sending is on." :
+        "Sending is off (set in code, and " + esc(d.brevo_api_key_env) + " is needed at deploy), so nothing is emailed. Forward each new request to the partner’s intro email by hand, then mark it sent.") + "</p>" +
+        '<p>' + Object.keys(d.statuses).map(function (k) { return '<span class="hub-badge">' + esc(d.statuses[k]) + ": " + esc(d.counts[k]) + "</span>"; }).join(" ") + "</p>" +
+        (d.requests.map(function (r) {
+          return '<div class="hub-row"><div class="hub-row-head"><div><p class="hub-type">' + esc(r.offer_title) + '</p><strong>' + esc(r.name) + "</strong> · " + esc(r.email) +
+            (r.phone ? " · " + esc(r.phone) : "") + (r.amount_range_label ? " · " + esc(r.amount_range_label) : "") + '</div><div><span class="hub-badge' + (r.status === "new" ? " is-warn" : "") + '">' + esc(r.status_label) + "</span></div></div>" +
+            '<p class="hub-sub">For ' + esc(r.partner_name) + " · asked " + esc(String(r.created_at).slice(0, 16).replace("T", " ")) + " UTC" + (r.status_changed_at ? " · status changed " + esc(String(r.status_changed_at).slice(0, 16).replace("T", " ")) : "") + "</p>" +
+            '<details class="hub-more"><summary>Text to forward</summary><div class="hub-pre">' + esc(r.forward_subject + "\n\n" + r.forward_text) + "</div></details>" +
+            '<div class="hub-row-actions">' + (next[r.status] || []).map(function (n) { return '<button class="btn btn-outline" data-act="intro-status" data-status="' + n[0] + '" data-id="' + esc(r.id) + '">' + esc(n[1]) + "</button>"; }).join("") + "</div></div>";
+        }).join("") || '<p class="hub-empty">No requests yet.</p>');
+    }).catch(fail);
+  };
   function val(v) { return v == null || v === "" ? "(empty)" : typeof v === "object" ? JSON.stringify(v) : String(v); }
   function diffHtml(changes) {
     if (!changes || !changes.length) return "";
@@ -318,6 +395,9 @@
   panel.addEventListener("click", function (e) {
     var b = e.target.closest("[data-act]"); if (!b) return;
     var id = b.getAttribute("data-id"), act = b.getAttribute("data-act");
+    if (act === "partner-edit") { views.partners(id); return; }
+    if (act === "partner-new") { views.partners(); return; }
+    if (act === "intro-status") { call("/hub/admin/intro-requests/" + id + "/status", { method: "POST", body: { status: b.getAttribute("data-status") } }).then(function () { views.intros(); }).catch(fail); return; }
     if (act === "edit") { call("/hub/admin/offers").then(function (d) { views.edit(d.offers.filter(function (o) { return o.id === id; })[0]); }); return; }
     if (act === "approve-update") { call("/hub/admin/offers/" + id + "/approve-update", { method: "POST" }).then(function () { render(current); }).catch(fail); return; }
     if (act === "approve-updates") {

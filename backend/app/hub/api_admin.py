@@ -17,12 +17,12 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.hub import brevo as brevo_mod
-from app.hub import checks, emails, exports, importer, reports, service, settings_store, test_data
+from app.hub import checks, emails, exports, how_to_buy, importer, intros, reports, service, settings_store, test_data
 from app.hub import instruments as ins
 from app.hub.api_public import build_offer, require_feature, today
 from app.hub.models import (
-    HubDraft, HubEdition, HubEmailOutbox, HubEvent, HubForwardVisit, HubOffer, HubSubscriber,
-    OfferStatus, SubscriberStatus,
+    HubDraft, HubEdition, HubEmailOutbox, HubEvent, HubForwardVisit, HubIntroRequest, HubOffer, HubPartner, HubSubscriber,
+    IntroStatus, OfferStatus, SubscriberStatus,
 )
 from app.hub.timeutil import EDITION_TIMING, EDITION_WEEKDAY_NAME, next_edition_date
 from app.security import require_admin
@@ -249,6 +249,8 @@ def put_settings(body: dict, db: Session = Depends(get_db)):
         for key, value in body.items():
             if key in settings_store.INTERNAL:
                 raise settings_store.SettingError(f"{key} is set by the system")
+            if key in settings_store.OWN_SCREEN:
+                raise settings_store.SettingError(f"{key} is edited on its own screen")
             settings_store.put(db, key, value)
     except settings_store.SettingError as e:
         raise HTTPException(422, str(e)) from None
@@ -461,6 +463,113 @@ def forwarding(db: Session = Depends(get_db)):
 def events(db: Session = Depends(get_db)):
     rows = db.scalars(select(HubEvent).order_by(HubEvent.created_at.desc()).limit(100)).all()
     return {"events": [{"action": e.action, "detail": e.detail, "created_at": e.created_at.isoformat() if e.created_at else None} for e in rows]}
+
+
+# --- how to buy, partners and intro requests ----------------------------------
+
+def _how_to_buy_out(db: Session) -> dict:
+    saved = settings_store.get(db, "how_to_buy")
+    return {"keys": how_to_buy.keys(), "defaults": how_to_buy.DEFAULTS, "saved": saved,
+            "effective": how_to_buy.effective(saved), "placeholders": list(how_to_buy.PLACEHOLDERS),
+            "note": how_to_buy.NOTE}
+
+
+@router.get("/how-to-buy")
+def get_how_to_buy(db: Session = Depends(get_db)):
+    """The how-to-buy wording per instrument type: defaults, admin's saved
+    changes and what the site shows."""
+    return _how_to_buy_out(db)
+
+
+@router.put("/how-to-buy")
+def put_how_to_buy(body: dict, db: Session = Depends(get_db)):
+    """Body: {type key: {"text", "short"}} to save wording (empty text hides
+    the panel for that type), or {type key: null} to go back to the default."""
+    try:
+        settings_store.put(db, "how_to_buy", body)
+    except settings_store.SettingError as e:
+        raise HTTPException(422, str(e)) from None
+    service.log(db, "how_to_buy_changed", keys=sorted(body))
+    db.commit()
+    return _how_to_buy_out(db)
+
+
+@router.get("/partners")
+def list_partners(db: Session = Depends(get_db)):
+    rows = db.scalars(select(HubPartner).order_by(HubPartner.created_at, HubPartner.name)).all()
+    return {"partners": [intros.partner_out(p) for p in rows],
+            "instrument_types": {t.key: t.plural for t in ins.TYPES.values()}}
+
+
+class PartnerIn(BaseModel):
+    name: str
+    sec_licence_type: str
+    sec_licence_number: str
+    instrument_types: list[str] = []
+    intro_email: str
+    active: bool = False
+
+
+def _save_partner(db: Session, body: PartnerIn, p: HubPartner | None) -> HubPartner:
+    try:
+        clean = intros.clean_partner(body.model_dump())
+    except intros.PartnerError as e:
+        raise HTTPException(422, str(e)) from None
+    if p is None:
+        p = HubPartner()
+        db.add(p)
+    for k, v in clean.items():
+        setattr(p, k, v)
+    db.flush()
+    service.log(db, "partner_saved", partner_id=p.id, active=p.active, instrument_types=p.instrument_types)
+    db.commit()
+    return p
+
+
+@router.post("/partners")
+def create_partner(body: PartnerIn, db: Session = Depends(get_db)):
+    return intros.partner_out(_save_partner(db, body, None))
+
+
+@router.put("/partners/{partner_id}")
+def update_partner(partner_id: str, body: PartnerIn, db: Session = Depends(get_db)):
+    p = db.get(HubPartner, partner_id)
+    if p is None:
+        raise HTTPException(404, "Partner not found")
+    return intros.partner_out(_save_partner(db, body, p))
+
+
+@router.get("/intro-requests")
+def list_intro_requests(status: str | None = None, db: Session = Depends(get_db)):
+    """Every request, newest first, with a ready-to-forward text. Sending is
+    off, so each one is forwarded to the partner by hand."""
+    q = select(HubIntroRequest).order_by(HubIntroRequest.created_at.desc())
+    if status:
+        if status not in IntroStatus.ALL:
+            raise HTTPException(422, "Unknown status")
+        q = q.where(HubIntroRequest.status == status)
+    rows = db.scalars(q.limit(500)).all()
+    counts = dict(db.execute(select(HubIntroRequest.status, func.count()).group_by(HubIntroRequest.status)).all())
+    return {"requests": [intros.request_out(r) for r in rows], "statuses": IntroStatus.LABELS,
+            "counts": {s: counts.get(s, 0) for s in IntroStatus.ALL},
+            "sending_enabled": brevo_mod.SENDING_ENABLED, "sending_possible": intros.sending_possible(),
+            "brevo_api_key_env": brevo_mod.API_KEY_ENV}
+
+
+@router.post("/intro-requests/{request_id}/status")
+def set_intro_status(request_id: str, body: StatusIn, db: Session = Depends(get_db)):
+    """new → sent to partner → closed (any move is allowed, for corrections).
+    Marking a request sent records that it was forwarded by hand; nothing is sent."""
+    r = db.get(HubIntroRequest, request_id)
+    if r is None:
+        raise HTTPException(404, "Request not found")
+    if body.status not in IntroStatus.ALL:
+        raise HTTPException(422, "Use new, sent_to_partner or closed.")
+    r.status = body.status
+    r.status_changed_at = service.now()
+    service.log(db, "intro_request_status", request_id=r.id, status=body.status)
+    db.commit()
+    return intros.request_out(r)
 
 
 @router.get("/schema")

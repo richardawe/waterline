@@ -285,6 +285,8 @@ FUND = InstrumentType(
     description="Collective investment schemes that report a net asset value.",
     fields=(
         _f("fund_manager", "Fund manager", TEXT),
+        _f("manager_url", "Fund manager's website", URL,
+           optional_note="The manager's own site, linked from How to buy. No tracking or referral codes."),
         _f("fund_type", "Fund type", TEXT),
         _f("nav_ngn", "Net asset value (₦)", MONEY),
         _f("unit_price_ngn", "Unit price (₦)", DECIMAL),

@@ -11,7 +11,7 @@ It publishes every Wednesday, after the Treasury bill auction, Lagos time.
 | Pages (static, no build step) | `hub/` → copied to the site root at release; `/hub/` itself stays behind the preview password |
 | Shared page code and styles | `assets/hub.js`, `assets/hub-charts.js` (inline SVG charts and icons), `assets/hub.css` (new files; existing assets untouched) |
 | API | `backend/app/hub/` (`/hub/public/*`, `/hub/pages/*`, `/hub/admin/*`) |
-| Tables | `hub_*`, migration `9c4e2a7b5d13` (new tables only, no data) |
+| Tables | `hub_*`, migrations `9c4e2a7b5d13` and `d4b8f1a6c2e9` (new tables only, no data) |
 | Release switch | `deploy/site-release.json` + `scripts/site_release.py` |
 | Chart data (approved rows only) | `backend/app/hub/trends.py` → `GET /hub/public/trends` |
 | Import and fetchers | `backend/app/hub/importer.py`, `backend/app/hub/fetchers/` (off by default) |
@@ -81,7 +81,9 @@ It publishes every Wednesday, after the Treasury bill auction, Lagos time.
   intermediary's own portal and need an SEC register link (sec.gov.ng) or a
   checked date.
 - No payments, reservations, expressions of interest or invest actions; no
-  BVN, NIN, ID documents or account numbers.
+  BVN, NIN, ID documents or account numbers. The only contact form on an
+  offer is "Connect me with this firm" (below), which passes a visitor's
+  details to one licensed firm with their consent.
 - Every type has an optional public **Summary** field (`public_summary`, at
   most 400 characters) shown on the card and at the top of the offer page.
   The **Private notes** (`notes`) stay admin only: they can hold collection
@@ -112,6 +114,49 @@ It publishes every Wednesday, after the Treasury bill auction, Lagos time.
   grouped by instrument with a Cards/Table toggle and one Filter button on
   phones. Rules, references and the colour checks: `docs/design-system.md`,
   "Data system". Showcase: `/hub/design-system/` (not released publicly).
+
+## How to buy and "Connect me with this firm" (Jan 2027)
+
+- **How to buy.** Every offer page has a "How to buy" panel and every card a
+  short "How to buy" line, each with the information-only note right next
+  to it. The wording is one config per instrument type:
+  `backend/app/hub/how_to_buy.py` holds the defaults (Treasury bills, FGN
+  bonds, FGN Savings Bonds, money market and mutual funds, REITs, and
+  `fund_offer` for a fund with a closing date, such as FSDH; FSDH keeps its
+  stored type `fund`). Hub admin → **How to buy** edits it without code
+  (saved in `hub_setting` `how_to_buy`; `GET/PUT /hub/admin/how-to-buy`).
+  Empty panel text hides the panel for that type; "Go back to the default"
+  resets it. Other types show no panel unless admin sets wording.
+- **No minimum unless the record has one.** `{minimum}` is the record's own
+  minimum subscription and `{fund_manager}` its fund manager; a sentence
+  whose placeholder has no value is left out. The defaults carry no figures.
+- **`manager_url`** (funds, optional): the manager's own site, linked from
+  the panel. Admin and the importer (fund records and factsheet records) can
+  set it; tracking codes are refused as for every link.
+- **Partners** (hub admin → Partners, table `hub_partner`): name, SEC
+  licence type and number, instrument types covered, intro email, active.
+  No partner is ever added by code or a migration.
+- **The button** shows on an offer page only when an active partner covers
+  that offer's type (not on archived or withdrawn rows). With none, it is
+  hidden. The form asks for name, email, optional phone and amount range and
+  an unticked consent box: "I agree Waterline can pass my details to
+  [partner name], a firm licensed by the SEC, who will contact me. Waterline
+  does not hold money or give advice". Any other field (BVN, bank, ID) is
+  refused with 422. `POST /hub/public/intro-requests`.
+- **Requests** (table `hub_intro_request`, hub admin → Intro requests) keep
+  the exact consent text and time, with status new → sent to partner →
+  closed, and a ready-to-forward text. **Nothing is sent**: intro emails need
+  `SENDING_ENABLED` (off in code) and `BREVO_API_KEY`; until then requests are
+  forwarded by hand.
+- **Abuse protection** reuses PR #112's form guard: Turnstile (existing
+  `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`, skipped until both are set),
+  the email check, one request per address per offer a day and the hourly
+  cap (`COLLECTIONS_FORM_EMAIL_HOURLY_CAP`, default 30), plus the hub
+  honeypot and per-IP limit. A failed check stores nothing and gets the
+  usual answer.
+- Migration `d4b8f1a6c2e9` adds the two tables only (no rows).
+- Privacy page: "Introductions to a licensed firm", under the Nigeria Data
+  Protection Act 2023.
 
 ## Daily data: import and fetchers
 

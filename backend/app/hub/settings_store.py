@@ -24,6 +24,8 @@ FETCHER_KEYS = ("cbn_tbills", "dmo_fgn_bonds", "dmo_savings_bonds", "sec_weekly_
 _DICT_SETTINGS = ("fetchers", "fetcher_urls", "fetcher_terms_checked_on")
 # Written by the fetchers themselves; not editable in admin.
 INTERNAL = ("fetcher_last_run",)
+# Edited on their own admin screen (How to buy), not through Settings.
+OWN_SCREEN = ("how_to_buy",)
 
 DEFAULTS = {
     "features": {k: False for k in FEATURES},
@@ -39,6 +41,9 @@ DEFAULTS = {
     "fetcher_urls": {k: "" for k in FETCHER_KEYS},
     "fetcher_terms_checked_on": {k: "" for k in FETCHER_KEYS},
     "fetcher_last_run": {},
+    # Admin's changes to the how-to-buy wording (app/hub/how_to_buy.py holds
+    # the defaults). Empty = the defaults.
+    "how_to_buy": {},
 }
 
 _SENDER = re.compile(r"^[^@\s]+@(?:[a-z0-9-]+\.)*waterline\.ng$", re.I)
@@ -62,13 +67,13 @@ def get(db: Session, key: str):
         merged = dict(DEFAULTS[key])
         merged.update({k: v for k, v in (value or {}).items() if k in FETCHER_KEYS})
         return merged
-    if key == "fetcher_last_run":
+    if key in ("fetcher_last_run", "how_to_buy"):
         return dict(value or {})
     return value
 
 
 def all_settings(db: Session) -> dict:
-    return {k: get(db, k) for k in DEFAULTS if k not in INTERNAL}
+    return {k: get(db, k) for k in DEFAULTS if k not in INTERNAL + OWN_SCREEN}
 
 
 def feature_on(db: Session, name: str) -> bool:
@@ -106,6 +111,20 @@ def put(db: Session, key: str, value) -> None:
         value = current
     elif key == "fetcher_last_run":
         value = dict(value or {})
+    elif key == "how_to_buy":
+        from app.hub import how_to_buy
+
+        try:
+            changes = how_to_buy.clean_overrides(value)
+        except how_to_buy.WordingError as e:
+            raise SettingError(str(e)) from None
+        current = get(db, "how_to_buy")
+        for k, v in changes.items():
+            if v is None:
+                current.pop(k, None)  # back to the default
+            else:
+                current[k] = v
+        value = current
     elif key == "sender_email":
         value = (value or "").strip()
         if value and not _SENDER.match(value):
