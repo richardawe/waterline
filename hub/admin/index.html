@@ -100,7 +100,8 @@
   function rowHtml(o) {
     var acts = [];
     acts.push('<button class="btn btn-outline" data-act="edit" data-id="' + o.id + '">Edit</button>');
-    if (o.stored_status === "Draft") acts.push('<button class="btn btn-primary" data-act="approve" data-id="' + o.id + '"' + (o.can_approve ? "" : " disabled") + ">Approve</button>");
+    if (o.stored_status === "Draft" && o.duplicate_of && !o.approved_at) acts.push('<button class="btn btn-primary" data-act="approve-update" data-id="' + o.id + '">Approve as update to the published row</button>');
+    else if (o.stored_status === "Draft") acts.push('<button class="btn btn-primary" data-act="approve" data-id="' + o.id + '"' + (o.can_approve ? "" : " disabled") + ">Approve</button>");
     if (o.approved_at) {
       acts.push('<button class="btn btn-outline" data-act="status" data-status="Closed" data-id="' + o.id + '">Mark closed</button>');
       acts.push('<button class="btn btn-outline" data-act="status" data-status="Withdrawn" data-id="' + o.id + '">Withdraw</button>');
@@ -123,6 +124,8 @@
     call("/hub/admin/offers").then(function (d) {
       panel.innerHTML = '<h2>Rows</h2><p class="hub-sub">Lagos date: ' + esc(F.fmtDate(d.today_lagos)) + '. Only approved rows appear on the site. Saving a change to a published row returns it to Draft.</p>' +
         '<p><button class="btn btn-outline" data-act="testdata">Load the guide\'s test rows (as drafts, marked TEST DATA)</button></p>' +
+        (d.offers.some(function (o) { return o.stored_status === "Draft" && o.duplicate_of && !o.approved_at; })
+          ? '<p><button class="btn btn-primary" data-act="approve-updates">Approve all imported updates to published rows</button> <span class="hub-sub">Each published row takes its Draft\'s facts and keeps its address; the Draft is removed. Updates that fail a check stay as Drafts.</span></p>' : "") +
         (d.offers.length ? d.offers.map(rowHtml).join("") : '<p class="hub-empty">No rows yet.</p>');
     }).catch(fail);
   };
@@ -146,7 +149,7 @@
     var form = document.getElementById("row-form"), sel = form.elements.instrument_type;
     function draw() {
       var t = typeOf(sel.value);
-      document.getElementById("r-fields").innerHTML = H.fieldInputs(t, row && row.instrument_type === t.key ? row.fields : {}, schema.rating_owners);
+      document.getElementById("r-fields").innerHTML = H.fieldInputs(t, row && row.instrument_type === t.key ? row.fields : {}, schema.rating_owners, { admin: true });
       document.getElementById("r-name-label").textContent = t.name_label;
       document.getElementById("r-series-wrap").hidden = !t.series_label; document.getElementById("r-series-label").textContent = t.series_label || "";
       document.getElementById("r-tranche-wrap").hidden = !t.tranche_label; document.getElementById("r-tranche-label").textContent = t.tranche_label || "";
@@ -251,11 +254,12 @@
       block("Drafts updated", r.updated, function (x) { return item(x); }) +
       block("Changes to approved rows (saved as new drafts; approved rows untouched)", r.drafts_for_approved, function (x) { return item(x, ' <span class="hub-sub">approved row: ' + esc(x.approved_slug) + "</span>"); }) +
       block("Unchanged", r.unchanged, function (x) { return "<li>" + esc(x.title) + ' <span class="hub-sub">' + esc(x.note) + "</span></li>"; }) +
+      ((r.factsheets_unmatched || []).length ? block("Factsheet records that match no fund", r.factsheets_unmatched, function (x) { return "<li>Record " + x.index + ": " + esc(x.title) + "</li>"; }) : "") +
       block("Rejected", r.rejected, function (x) { return '<li class="hub-error">Record ' + x.index + ": " + esc(x.title) + " — " + esc(x.reason) + "</li>"; }) +
       (r.status_notes.length ? block("Notes", r.status_notes, function (x) { return "<li>Record " + x.index + ": " + esc(x.note) + "</li>"; }) : "");
   }
   views.import = function () {
-    panel.innerHTML = '<h2>Import offers</h2><p class="hub-sub">A JSON array of records: instrument_type, its fields, source_url, date_checked and status Draft. Everything lands as a Draft.</p>' +
+    panel.innerHTML = '<h2>Import offers</h2><p class="hub-sub">A JSON array of records: instrument_type, its fields, source_url, date_checked and status Draft. Everything lands as a Draft. A fund factsheet file (records with fund_name and no instrument_type) updates the funds already here; empty values never erase anything.</p>' +
       '<form id="import-form" class="hub-form"><div><label for="im-file">Offers file (.json)</label><input id="im-file" type="file" accept=".json,application/json" required></div>' +
       '<div class="hub-row-actions"><button class="btn btn-outline" type="submit" data-dry="1">Check file</button><button class="btn btn-primary" type="submit" data-dry="0">Import as Drafts</button></div>' +
       '<p class="hub-status" role="status"></p></form><div id="import-result" aria-live="polite"></div>';
@@ -315,6 +319,15 @@
     var b = e.target.closest("[data-act]"); if (!b) return;
     var id = b.getAttribute("data-id"), act = b.getAttribute("data-act");
     if (act === "edit") { call("/hub/admin/offers").then(function (d) { views.edit(d.offers.filter(function (o) { return o.id === id; })[0]); }); return; }
+    if (act === "approve-update") { call("/hub/admin/offers/" + id + "/approve-update", { method: "POST" }).then(function () { render(current); }).catch(fail); return; }
+    if (act === "approve-updates") {
+      if (!confirm("Approve every imported update that passes its checks? Each replaces the facts on its published row.")) return;
+      call("/hub/admin/offers/approve-updates", { method: "POST", body: {} }).then(function (d) {
+        render(current);
+        alert(d.applied.length + " updates approved." + (d.refused.length ? " " + d.refused.length + " stay as Drafts: " + d.refused.map(function (x) { return x.title + " (" + x.message + ")"; }).join("; ") : ""));
+      }).catch(fail);
+      return;
+    }
     if (act === "approve") { call("/hub/admin/offers/" + id + "/approve", { method: "POST" }).then(function () { render(current); }).catch(fail); return; }
     if (act === "status") { call("/hub/admin/offers/" + id + "/status", { method: "POST", body: { status: b.getAttribute("data-status") } }).then(function () { render(current); }).catch(fail); return; }
     if (act === "delete") { if (confirm("Delete this draft?")) call("/hub/admin/offers/" + id, { method: "DELETE" }).then(function () { render(current); }).catch(fail); return; }

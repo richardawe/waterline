@@ -72,12 +72,13 @@ test('fund bars show the published figure with no ranking words', () => {
   assert.doesNotMatch(html.toLowerCase(), /\bbest\b|\btop\b|\bsafe\b|guaranteed|winner|\bleader/);
 });
 
-test('offer timeline shows opens, closes, settles, matures with Not published gaps', () => {
+test('offer timeline shows only the published dates: no Not published gaps', () => {
   const html = C.offerTimeline({ time_limited: true, opening_date: '2026-12-01', closing_date: '2026-12-05', fields: { settlement_date: '2026-12-10' } });
-  for (const s of ['Opens', 'Closes', 'Settles', 'Matures']) assert.match(html, new RegExp(s));
+  for (const s of ['Opens', 'Closes', 'Settles']) assert.match(html, new RegExp(s));
   assert.match(html, /1 Dec 2026/);
-  assert.match(html, /is-missing.*Matures.*Not published/s);
+  assert.doesNotMatch(html, /Matures|Not published|is-missing/);
   assert.equal(C.offerTimeline({ time_limited: false, fields: {} }), '');
+  assert.equal(C.offerTimeline({ time_limited: true, fields: {} }), '');
 });
 
 test('every instrument type has an icon, marked decorative', () => {
@@ -88,7 +89,7 @@ test('every instrument type has an icon, marked decorative', () => {
   }
 });
 
-test('phase 1 formatting still holds for cards: missing figures say Not published', () => {
+test('the formatters still say Not published (admin screens and the table use them)', () => {
   assert.deepEqual(H.rateSummary({ rates: [] }), [{ label: 'Rate', value: 'Not published' }]);
   assert.equal(H.tenorText({ tenor_days: null }), 'Not published');
 });

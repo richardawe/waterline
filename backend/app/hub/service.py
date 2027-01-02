@@ -49,7 +49,7 @@ def is_public(offer: HubOffer) -> bool:
 
 def time_limited(offer: HubOffer) -> bool:
     itype = ins.get_type(offer.instrument_type)
-    return bool(itype) and ins.is_time_limited(itype, offer.fields or {})
+    return bool(itype) and ins.is_time_limited(itype, offer.fields or {}, offer.closing_date)
 
 
 def is_archived(offer: HubOffer, today: date) -> bool:
@@ -76,6 +76,8 @@ def display_status(offer: HubOffer, today: date) -> str:
 
 def effective_tenor_days(offer: HubOffer) -> int | None:
     f = offer.fields or {}
+    if ins.is_money_market_fund(offer.instrument_type, f):
+        return None  # money market funds have no tenor
     if f.get("tenor_days") is not None:
         return int(f["tenor_days"])
     if f.get("tenor_years") is not None:
@@ -108,11 +110,19 @@ def published_rates(offer: HubOffer) -> list[dict]:
 def serialize(offer: HubOffer, today: date, admin: bool = False) -> dict:
     itype = ins.get_type(offer.instrument_type)
     fields = offer.fields or {}
+    if ins.is_money_market_fund(offer.instrument_type, fields) and "tenor_years" in fields:
+        fields = {k: v for k, v in fields.items() if k != "tenor_years"}  # no tenor for money market funds
+    if fields.get("ratings"):
+        # Each rating says whether it has expired (by its expiry date, Lagos, or
+        # as published), so no page shows an expired rating as current.
+        fields = dict(fields)
+        fields["ratings"] = [dict(r, expired=checks.rating_is_expired(r, today)) for r in fields["ratings"]]
     tenor = effective_tenor_days(offer)
     d = {
         "slug": offer.slug,
         "instrument_type": offer.instrument_type,
-        "instrument_label": itype.label if itype else offer.instrument_type,
+        "instrument_label": ins.type_label(itype, fields) if itype else offer.instrument_type,
+        "instrument_type_label": itype.label if itype else offer.instrument_type,
         "name": offer.name,
         "name_label": itype.name_label if itype else "Name",
         "issuer_slug": slugify(offer.name),
@@ -129,14 +139,16 @@ def serialize(offer: HubOffer, today: date, admin: bool = False) -> dict:
         "is_test_data": offer.is_test_data,
         "tenor_days": tenor,
         "tenor_band": tenor_band(tenor),
+        "tenor_years": None if ins.is_money_market_fund(offer.instrument_type, fields) else fields.get("tenor_years"),
         "minimum_subscription_ngn": fields.get("minimum_subscription_ngn"),
+        "public_summary": fields.get("public_summary"),
         "rates": published_rates(offer),
-        "expired_ratings": [r for r in fields.get("ratings") or [] if r.get("expiry") and date.fromisoformat(r["expiry"]) < today],
+        "expired_ratings": [r for r in fields.get("ratings") or [] if r["expired"]],
     }
     if itype and not d["time_limited"]:
         dd = checks.data_date(itype, fields, offer.source_checked_on)
         d["data_date"] = dd.isoformat() if dd else None
-        d["out_of_date"] = checks.is_out_of_date(itype, fields, offer.source_checked_on, today)
+        d["out_of_date"] = checks.is_out_of_date(itype, fields, offer.source_checked_on, today, offer.closing_date)
     if admin:
         d.update({
             "id": offer.id,

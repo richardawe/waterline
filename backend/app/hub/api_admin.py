@@ -118,6 +118,82 @@ def approve_offer(offer_id: str, db: Session = Depends(get_db)):
     return _with_checks(db, offer, db.scalars(select(HubOffer)).all(), t)
 
 
+def _apply_update(db: Session, draft: HubOffer, t: date, all_rows: list[HubOffer]) -> HubOffer:
+    """Approve an imported change (a Draft marked as the possible duplicate
+    of a published row) as an update to that row: the published row takes
+    the Draft's facts, keeps its address, and is approved again; the Draft
+    is removed, so no second public row appears. The usual approval checks
+    run on the Draft first (the published row it replaces is not counted as
+    a duplicate). Raises HTTPException when it cannot be applied."""
+    if draft.status != OfferStatus.DRAFT or draft.approved_at is not None:
+        raise HTTPException(409, "Only a Draft can be approved as an update.")
+    live = db.get(HubOffer, draft.duplicate_of) if draft.duplicate_of else None
+    if live is None or not service.is_public(live) or live.status == OfferStatus.WITHDRAWN:
+        raise HTTPException(409, "This Draft is not an update to a published row. Use Approve instead.")
+    if live.instrument_type != draft.instrument_type:
+        raise HTTPException(409, "The Draft and the published row are different instrument types.")
+    others = [o for o in all_rows if o.id != live.id]
+    issues = checks.approval_checks(draft, t, others)
+    if checks.has_errors(issues):
+        raise HTTPException(422, {"message": "This update cannot be approved yet.", "checks": issues})
+    changed = importer.changes(live, {
+        "name": draft.name, "series": draft.series, "tranche": draft.tranche,
+        "opening_date": draft.opening_date.isoformat() if draft.opening_date else None,
+        "closing_date": draft.closing_date.isoformat() if draft.closing_date else None,
+        "source_url": draft.source_url,
+        "source_checked_on": draft.source_checked_on.isoformat() if draft.source_checked_on else None,
+        "fields": draft.fields or {}})
+    for attr in ("name", "series", "tranche", "opening_date", "closing_date", "source_url", "source_checked_on", "notes"):
+        setattr(live, attr, getattr(draft, attr))
+    live.fields = dict(draft.fields or {})
+    live.is_test_data = live.is_test_data or draft.is_test_data
+    live.status = OfferStatus.APPROVED
+    live.approved_at = service.now()
+    service.log(db, "offer_update_approved", offer_id=live.id, draft_id=draft.id,
+                changed=[c["field"] for c in changed], warnings=[i["code"] for i in issues])
+    db.delete(draft)
+    db.flush()
+    return live
+
+
+@router.post("/offers/{offer_id}/approve-update")
+def approve_update(offer_id: str, db: Session = Depends(get_db)):
+    """Approve one imported change as an update to its published row."""
+    t = today()
+    live = _apply_update(db, _get(db, offer_id), t, db.scalars(select(HubOffer)).all())
+    db.commit()
+    return _with_checks(db, live, db.scalars(select(HubOffer)).all(), t)
+
+
+class UpdatesIn(BaseModel):
+    ids: list[str] | None = None  # None: every Draft that is an update to a published row
+
+
+@router.post("/offers/approve-updates")
+def approve_updates(body: UpdatesIn = Body(default=UpdatesIn()), db: Session = Depends(get_db)):
+    """Approve imported changes as updates to their published rows, in one
+    step (for example after a factsheet import). Each runs the approval
+    checks; any that fail stay as Drafts and are listed with the reason."""
+    t = today()
+    rows = db.scalars(select(HubOffer)).all()
+    if body.ids is None:
+        drafts = [o for o in rows if o.status == OfferStatus.DRAFT and o.approved_at is None and o.duplicate_of]
+    else:
+        drafts = [_get(db, i) for i in body.ids]
+    applied, refused = [], []
+    for draft in drafts:
+        title = " ".join(p for p in (draft.name, draft.series, draft.tranche) if p)
+        try:
+            with db.begin_nested():
+                live = _apply_update(db, draft, t, db.scalars(select(HubOffer)).all())
+            applied.append({"slug": live.slug, "title": title})
+        except HTTPException as e:
+            detail = e.detail if isinstance(e.detail, dict) else {"message": str(e.detail)}
+            refused.append({"id": draft.id, "title": title, **detail})
+    db.commit()
+    return {"applied": applied, "refused": refused}
+
+
 class StatusIn(BaseModel):
     status: str
 

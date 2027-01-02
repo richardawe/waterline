@@ -8,12 +8,17 @@ Rules that matter here:
 - Coupon, yield, discount rate, profit (or rental) rate, fund returns and
   distributions are separate fields with their own labels. A profit rate is
   never labelled as a yield.
-- A missing figure is simply absent. Pages show "Not published"; nothing is
-  ever estimated.
+- A missing figure is simply absent. Cards and offer details leave it out
+  (no empty box); nothing is ever estimated.
+- `public_summary` is the only free text written for the public card.
+  `HubOffer.notes` stays private (admin only): it holds collection details.
+- A fund with a closing date is an offer (time-limited): it counts as open
+  until that date. A fund without one shows its latest data.
 - Private deals are not an instrument type, so they cannot be added: they
   have no public source against which their facts can be checked.
 """
 
+import re
 from dataclasses import asdict, dataclass
 
 # Field value types
@@ -29,6 +34,7 @@ CHOICE = "choice"
 BOOL = "bool"
 RATINGS = "ratings"  # list of {agency, grade, expiry, belongs_to}
 NAMES = "names"  # list of names as published
+SOURCES = "sources"  # {field key: {url, as_of}}: where each figure was published, and when
 
 RATING_OWNERS = {"issuer": "Issuer's rating", "parent": "Parent's rating", "originator": "Originator's rating"}
 
@@ -71,6 +77,7 @@ class Field:
     choices: tuple = ()
     rate: str | None = None  # which rate kind this is, if it is a rate
     optional_note: str | None = None
+    max_length: int | None = None  # text fields only; overrides the type's default limit
 
 
 @dataclass(frozen=True)
@@ -121,6 +128,9 @@ LATEST_PRICE = _f("latest_price_ngn", "Latest published price (₦)", DECIMAL)
 LATEST_YIELD = _f("latest_yield_pct", "Latest published yield (% a year)", PERCENT, rate=RATE_YIELD)
 LATEST_PRICE_DATE = _f("latest_price_date", "Date of latest price or yield", DATE)
 IS_LISTED = _f("is_listed", "Listed instrument (not a primary offer)", BOOL)
+# Shown on the public card. Never copied from the private admin notes.
+PUBLIC_SUMMARY = _f("public_summary", "Summary", LONGTEXT, max_length=400,
+                    optional_note="Public: shown on the card. One or two plain sentences. Private notes are never shown.")
 
 
 COMMERCIAL_PAPER = InstrumentType(
@@ -137,6 +147,7 @@ COMMERCIAL_PAPER = InstrumentType(
         _f("tenor_days", "Tenor (days)", INT),
         OFFER_SIZE, MINIMUM,
         _f("arrangers", "Arrangers and dealers", NAMES),
+        PUBLIC_SUMMARY,
     ),
     yield_check=("yield_pct", "discount_rate_pct", "tenor_days"),
 )
@@ -155,6 +166,7 @@ TREASURY_BILL = InstrumentType(
         _f("stop_rate_pct", "Stop rate (discount rate, % a year)", PERCENT, rate=RATE_DISCOUNT),
         _f("true_yield_pct", "True yield (% a year)", PERCENT, rate=RATE_YIELD),
         _f("bid_range", "Bid range (as published)", TEXT),
+        PUBLIC_SUMMARY,
     ),
     data_date_fields=("auction_date",), stale_after_days=14,
     identity_fields=("auction_date", "tenor_days"),
@@ -175,6 +187,7 @@ FGN_BOND = InstrumentType(
         _f("amount_allotted_ngn", "Amount allotted (₦)", MONEY),
         _f("marginal_rate_pct", "Marginal rate (% a year)", PERCENT, rate=RATE_YIELD),
         LATEST_PRICE, LATEST_YIELD, LATEST_PRICE_DATE,
+        PUBLIC_SUMMARY,
     ),
     data_date_fields=("latest_price_date", "auction_date"), stale_after_days=35,
     identity_fields=("auction_date", "series"),
@@ -193,6 +206,7 @@ FGN_SAVINGS_BOND = InstrumentType(
         _f("maximum_subscription_ngn", "Maximum subscription (₦)", MONEY),
         _f("coupon_payment_dates", "Coupon payment dates", TEXT),
         _f("allotment_result", "Allotment result", LONGTEXT),
+        PUBLIC_SUMMARY,
     ),
     identity_fields=("offer_month", "tenor_years"),
 )
@@ -211,6 +225,7 @@ SUKUK = InstrumentType(
         MATURITY, OFFER_SIZE, MINIMUM, RATINGS_FIELD,
         _f("arrangers", "Arranging banks or issuing houses", NAMES),
         LATEST_PRICE, LATEST_PRICE_DATE,
+        PUBLIC_SUMMARY,
     ),
     data_date_fields=("latest_price_date",), stale_after_days=7,
 )
@@ -228,6 +243,7 @@ GREEN_BOND = InstrumentType(
         _f("external_review", "External review or certification", TEXT),
         PAY_FREQ, MATURITY, OFFER_SIZE, MINIMUM, RATINGS_FIELD, LISTING,
         LATEST_PRICE, LATEST_YIELD, LATEST_PRICE_DATE,
+        PUBLIC_SUMMARY,
     ),
     data_date_fields=("latest_price_date",), stale_after_days=7,
 )
@@ -243,6 +259,7 @@ CORPORATE_BOND = InstrumentType(
         _f("rate_basis", "Fixed or floating", CHOICE, choices=["Fixed", "Floating"]),
         SECURITY, RATINGS_FIELD, MATURITY, OFFER_SIZE, MINIMUM, LISTING,
         LATEST_PRICE, LATEST_YIELD, LATEST_PRICE_DATE,
+        PUBLIC_SUMMARY,
     ),
     data_date_fields=("latest_price_date",), stale_after_days=7,
 )
@@ -256,6 +273,7 @@ STATE_BOND = InstrumentType(
         _f("coupon_pct", "Coupon (% a year)", PERCENT, rate=RATE_COUPON),
         PAY_FREQ, SECURITY, RATINGS_FIELD, MATURITY, OFFER_SIZE, MINIMUM, LISTING,
         LATEST_PRICE, LATEST_YIELD, LATEST_PRICE_DATE,
+        PUBLIC_SUMMARY,
     ),
     data_date_fields=("latest_price_date",), stale_after_days=7,
     identity_fields=("series",),
@@ -277,6 +295,17 @@ FUND = InstrumentType(
         MINIMUM,
         _f("fees", "Fees (where published)", LONGTEXT),
         _f("redemption_terms", "Redemption terms (where published)", LONGTEXT),
+        _f("minimum_additional_ngn", "Minimum additional investment (₦)", MONEY),
+        RATINGS_FIELD,
+        _f("tenor_years", "Tenor (years)", INT,
+           optional_note="Closed-ended funds only. Money market funds have no tenor."),
+        _f("maximum_offer_size_ngn", "Maximum offer size (₦)", MONEY,
+           optional_note="For a fund offer: the most it will raise (\"up to\")."),
+        _f("target_return", "Target return (as stated)", TEXT,
+           optional_note="A target, not a published yield. For example: 300 to 500 bps over the FGN 10-year bond."),
+        _f("field_sources", "Sources for these figures", SOURCES,
+           optional_note="Set by the factsheet import: the document each figure comes from and its date."),
+        PUBLIC_SUMMARY,
     ),
     data_date_fields=("valuation_date",), stale_after_days=8,
     identity_fields=(),
@@ -297,6 +326,7 @@ REIT = InstrumentType(
         _f("latest_distribution_ngn", "Latest distribution per unit (₦)", DECIMAL),
         _f("distribution_date", "Distribution date", DATE),
         _f("distribution_yield_pct", "Latest distribution yield (%, if published)", PERCENT, rate=RATE_DISTRIBUTION),
+        PUBLIC_SUMMARY,
     ),
     data_date_fields=("price_date", "nav_date"), stale_after_days=7,
     identity_fields=("ticker",),
@@ -311,6 +341,7 @@ CROWDFUNDING = InstrumentType(
         _f("registration_checked_on", "Date registration was checked", DATE),
         _f("portal_url", "Intermediary's own portal", URL),
         _f("campaign_name", "Campaign on that portal (name only)", TEXT),
+        PUBLIC_SUMMARY,
     ),
     data_date_fields=("registration_checked_on",), stale_after_days=90,
     identity_fields=("campaign_name",),
@@ -333,14 +364,41 @@ def field_map(itype: InstrumentType) -> dict[str, Field]:
     return {f.key: f for f in itype.fields}
 
 
-def is_time_limited(itype: InstrumentType, fields: dict) -> bool:
+def is_time_limited(itype: InstrumentType, fields: dict, closing_date=None) -> bool:
     """A time-limited offer needs a closing date and moves to the archive
-    after it. Bond-like rows flagged as listed are not time-limited."""
+    after it. Bond-like rows flagged as listed are not time-limited. A fund
+    is time-limited only when it has a closing date (a fund offer, such as a
+    closed-ended fund's subscription period)."""
+    if itype.kind == KIND_FUND:
+        return closing_date is not None
     if itype.kind != KIND_OFFER:
         return False
     if itype.can_be_listed and fields.get("is_listed"):
         return False
     return True
+
+
+MONEY_MARKET = re.compile(r"money\s*market", re.I)
+_CIS = re.compile(r"\s*\bcollective investment scheme\b\s*", re.I)
+
+
+def is_money_market_fund(instrument_type: str, fields: dict) -> bool:
+    return instrument_type == FUND.key and bool(MONEY_MARKET.search(str((fields or {}).get("fund_type") or "")))
+
+
+def type_label(itype: InstrumentType, fields: dict) -> str:
+    """The label a row shows: a fund uses its own fund type (shortened, for
+    example "Infrastructure fund (closed-ended)"); otherwise the type's label."""
+    if itype.kind == KIND_FUND:
+        text = str((fields or {}).get("fund_type") or "").strip()
+        if text:
+            text = _CIS.sub(" ", text)
+            text = re.sub(r"\(\s*\)", "", text)
+            text = re.sub(r"\s+\)", ")", re.sub(r"\(\s+", "(", text))
+            text = re.sub(r"\s{2,}", " ", text).strip()
+            if text:
+                return text[0].upper() + text[1:]
+    return itype.label
 
 
 def schema() -> list[dict]:

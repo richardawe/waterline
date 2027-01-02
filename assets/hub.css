@@ -100,6 +100,9 @@
 .hub-chip{display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-subtle)}
 .hub-chip-k{color:var(--text-dim);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
 .hub-chip-v{color:var(--navy);font-size:14px;font-weight:650;overflow-wrap:anywhere}
+.hub-chip.is-wide,.hub-fact.is-wide{grid-column:1/-1}
+.hub-card-summary{margin:0;color:var(--text-dim);font-size:14px;line-height:1.5}
+.hub-detail-summary{margin:14px 0 0;color:var(--text-dim);font-size:15px;line-height:1.55;max-width:62ch}
 .hub-chip.is-missing,.hub-fact.is-missing{border-style:dashed;background:var(--surface)}
 .hub-chip.is-missing .hub-chip-v,.hub-fact.is-missing strong{color:var(--text-dim);font-weight:600}
 .hub-cards{grid-template-columns:1fr}@media(min-width:620px) and (max-width:899px){.hub-cards{grid-template-columns:1fr 1fr}}

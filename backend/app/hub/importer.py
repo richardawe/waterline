@@ -22,8 +22,29 @@ Rules:
   never touched: if the file differs from it, the change lands as a new
   Draft marked as a possible duplicate of that row, for Richard to review.
 - Nothing imported is public until it goes through the approval step.
+- `notes` are private admin notes and are never shown publicly. Text for the
+  public card goes in `public_summary`.
+- Funds also take `tenor_years`, `maximum_offer_size_ngn`, `target_return`
+  (a target, never a yield) and `ratings` (or `rating`), besides
+  `minimum_subscription_ngn`, `fees` and `redemption_terms`. A fund with a
+  `closing_date` is a fund offer: it counts as open until that date.
+
+Fund factsheet records (for example 2027-01-02-factsheets.json) can be
+posted unchanged. A record with a `fund_name` and no `instrument_type` is a
+factsheet record: it is merged onto the existing fund of that name (its
+Draft if there is one, else its approved row). Only values in the record
+replace existing ones: a null never erases anything, so NAV, returns,
+closing date and tenor stay as they are. `rating` with `rating_agency`
+becomes the fund's rating, its expiry read from `source_dates.rating`
+("... expires 21 Nov 2026"). `sources` and `source_dates` are kept per
+figure in `field_sources`. `notes` are added to the private notes. A record
+naming no existing fund is rejected and listed. The result follows the
+rules above: a Draft is updated; an approved row is never touched and the
+change lands as a Draft marked as its possible duplicate, which an admin
+applies with "Approve as update" (see api_admin.apply_update).
 """
 
+import re
 from datetime import date
 
 from fastapi import HTTPException
@@ -40,6 +61,8 @@ COMMON_KEYS = {"instrument_type", "name", "series", "tranche", "opening_date", "
                "date_checked", "source_checked_on", "status", "fields", "notes", "is_test_data", "test_data"}
 # Other names the daily files may use for the row's name column.
 NAME_ALIASES = ("issuer", "fund_name", "reit_name", "issuing_state", "intermediary_name")
+# Other names the daily files may use for a field, for types that have that field.
+FIELD_ALIASES = {"rating": "ratings"}
 COMMON_LABELS = {"name": "Name", "series": "Series", "tranche": "Tranche", "opening_date": "Opening date",
                  "closing_date": "Closing date", "source_url": "Source", "source_checked_on": "Date checked"}
 
@@ -55,6 +78,73 @@ def _title(rec: dict) -> str:
     return " ".join(str(p) for p in (name, rec.get("series"), rec.get("tranche")) if p)
 
 
+FACTSHEET_FIELDS = ("fund_manager", "minimum_subscription_ngn", "minimum_additional_ngn", "fees", "redemption_terms")
+FACTSHEET_KEYS = set(FACTSHEET_FIELDS) | {"fund_name", "rating", "rating_agency", "sources", "source_dates", "notes"}
+
+
+def is_factsheet(rec) -> bool:
+    return isinstance(rec, dict) and not rec.get("instrument_type") and bool(rec.get("fund_name"))
+
+
+def _same_name(a, b) -> bool:
+    return " ".join(str(a or "").lower().split()) == " ".join(str(b or "").lower().split())
+
+
+def factsheet_target(db: Session, rec: dict) -> HubOffer | None:
+    """The fund a factsheet record updates: its Draft if one exists (a
+    pending change), otherwise its published row. Withdrawn rows are skipped."""
+    rows = [o for o in db.scalars(select(HubOffer).where(HubOffer.instrument_type == ins.FUND.key)).all()
+            if _same_name(o.name, rec.get("fund_name")) and o.status != OfferStatus.WITHDRAWN]
+    drafts = [o for o in rows if o.status == OfferStatus.DRAFT and o.approved_at is None]
+    published = [o for o in rows if o not in drafts]
+    pick = drafts or published
+    return sorted(pick, key=lambda o: o.created_at or date.min)[-1] if pick else None
+
+
+def merge_factsheet(offer: HubOffer, rec: dict) -> dict:
+    """An import record for `offer` with the factsheet's non-null values on
+    top of what the row already has. Raises RecordError for unknown keys."""
+    unknown = sorted(set(rec) - FACTSHEET_KEYS)
+    if unknown:
+        raise RecordError(f"Fields not used in a fund factsheet: {', '.join(unknown)}")
+    fields = dict(offer.fields or {})
+    for key in FACTSHEET_FIELDS:
+        if rec.get(key) not in (None, ""):
+            fields[key] = rec[key]
+    sources = rec.get("sources") or {}
+    dates = rec.get("source_dates") or {}
+    if not isinstance(sources, dict) or not isinstance(dates, dict):
+        raise RecordError("`sources` and `source_dates` must map each figure to its link and date.")
+    if rec.get("rating") not in (None, ""):
+        fields["ratings"] = [{"agency": rec.get("rating_agency"), "grade": rec["rating"], "belongs_to": "issuer",
+                              "expiry": checks.expiry_from_text(dates.get("rating") or dates.get("rating_agency")),
+                              "expired": bool(re.search(r"\bexpired\b", str(dates.get("rating") or ""), re.I))}]
+    if sources or dates:
+        merged = dict(fields.get("field_sources") or {})
+        for key in set(sources) | set(dates):
+            entry = dict(merged.get(key) or {})
+            if sources.get(key):
+                entry["url"] = sources[key]
+            if dates.get(key):
+                entry["as_of"] = dates[key]
+            merged[key] = entry
+        fields["field_sources"] = merged
+    return {
+        "instrument_type": offer.instrument_type, "name": offer.name, "series": offer.series, "tranche": offer.tranche,
+        "opening_date": _iso(offer.opening_date), "closing_date": _iso(offer.closing_date),
+        "source_url": offer.source_url, "date_checked": _iso(offer.source_checked_on), "status": "Draft",
+        "fields": fields, "is_test_data": offer.is_test_data,
+    }
+
+
+def _join_notes(old: str | None, new: str | None, label: str) -> str | None:
+    if not new:
+        return old
+    if old and new in old:
+        return old
+    return f"{old}\n\n{label}: {new}" if old else f"{label}: {new}"
+
+
 def normalise(rec) -> dict:
     """Turn one file record into the shape `build_offer` takes. Raises
     RecordError with a plain reason when the record cannot be imported."""
@@ -67,6 +157,11 @@ def normalise(rec) -> dict:
     if not source or not str(source).strip():
         raise RecordError("No source link. Records without a source are rejected.")
     field_keys = set(ins.field_map(itype))
+    rec = dict(rec)
+    for alias, key in FIELD_ALIASES.items():
+        if alias in rec and key in field_keys and key not in rec:
+            value = rec.pop(alias)
+            rec[key] = [value] if isinstance(value, dict) else value  # one rating or a list of them
     unknown = sorted(set(rec) - COMMON_KEYS - set(NAME_ALIASES) - field_keys)
     if unknown:
         raise RecordError(f"Fields not used for {itype.label}: {', '.join(unknown)}")
@@ -153,19 +248,29 @@ def run(db: Session, records, today: date, origin: str = "import", dry_run: bool
         raise HTTPException(422, f"Too many records in one file (limit {MAX_RECORDS}).")
 
     report = {"dry_run": dry_run, "total": len(records), "created": [], "updated": [], "drafts_for_approved": [],
-              "unchanged": [], "rejected": [], "status_notes": []}
+              "unchanged": [], "rejected": [], "status_notes": [], "factsheets_unmatched": []}
     savepoint = db.begin_nested()
     landed: list[tuple[str, int, HubOffer, list]] = []
     try:
         for i, rec in enumerate(records, start=1):
+            factsheet = is_factsheet(rec)
             try:
-                data = normalise(rec)
+                if factsheet:
+                    base = factsheet_target(db, rec)
+                    if base is None:
+                        report["factsheets_unmatched"].append({"index": i, "title": str(rec.get("fund_name"))})
+                        raise RecordError("No existing fund has this name. A factsheet only updates a fund already in the tracker.")
+                    data = normalise(merge_factsheet(base, rec))
+                else:
+                    data = normalise(rec)
             except RecordError as e:
                 report["rejected"].append({"index": i, "title": _title(rec), "reason": str(e)})
                 continue
             status = data.pop("_status_in_file")
             test = data.pop("_test_data") or force_test_data
             notes = data.pop("_notes")
+            if factsheet:
+                notes = rec.get("notes")
             if status not in (None, "", OfferStatus.DRAFT):
                 report["status_notes"].append({"index": i, "title": _title(rec),
                                                "note": f"Status \"{status}\" in the file was ignored: imported as Draft."})
@@ -184,7 +289,9 @@ def run(db: Session, records, today: date, origin: str = "import", dry_run: bool
                         continue
                     build_offer(db, data, origin=target.origin, offer=target)
                     target.is_test_data = target.is_test_data or test
-                    if notes:
+                    if factsheet:
+                        target.notes = _join_notes(target.notes, notes, "Factsheet")
+                    elif notes:
                         target.notes = notes
                     landed.append(("updated", i, target, diff))
                 elif published:
@@ -197,7 +304,11 @@ def run(db: Session, records, today: date, origin: str = "import", dry_run: bool
                     new = build_offer(db, data, origin=origin)
                     new.is_test_data = test or live.is_test_data
                     new.duplicate_of = live.id
-                    new.notes = notes or f"Imported change to approved row {live.slug}. The approved row was not touched."
+                    marker = f"Imported change to approved row {live.slug}. The approved row was not touched."
+                    if factsheet:
+                        new.notes = _join_notes(_join_notes(live.notes, marker, "Import"), notes, "Factsheet")
+                    else:
+                        new.notes = notes or marker
                     landed.append(("drafts_for_approved", i, new, diff))
                 else:
                     new = build_offer(db, data, origin=origin)
