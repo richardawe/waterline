@@ -81,7 +81,7 @@ def _head(title: str, description: str, canonical: str, jsonld: dict, preview: b
         "<style>body{font-family:system-ui,sans-serif;line-height:1.55;max-width:860px;margin:0 auto;padding:20px;color:#0d1311}"
         "dl{display:grid;grid-template-columns:minmax(160px,1fr) 2fr;gap:6px 18px}dt{color:#56615b}dd{margin:0}"
         ".badge{display:inline-block;padding:2px 8px;border-radius:99px;border:1px solid #cdd5d0;font-size:13px;margin-right:6px}"
-        ".test{background:#fff5dc;border-color:#8a5a00;color:#8a5a00}.notice{margin-top:24px;padding:14px;border-left:4px solid #0f5f4d;background:#e5f1ec}"
+        ".test{background:#fff5dc;border-color:#8a5a00;color:#8a5a00}footer{margin-top:32px;padding-top:14px;border-top:1px solid #cdd5d0;font-size:14px}footer a{margin-right:14px}"
         "a{color:#0f5f4d}</style></head><body>"
     )
 
@@ -90,8 +90,10 @@ def _preview_banner(preview: bool) -> str:
     return "<p class=\"badge test\">Password preview. Not public.</p>" if preview else ""
 
 
-def _notice() -> str:
-    return f"<div class=\"notice\"><strong>Notice.</strong> {escape(service.NOTICE)}</div>"
+def _footer() -> str:
+    """The information-only notice is on About and Terms; these pages link to them."""
+    links = "".join(f"<a href=\"{SITE}/{p}/\">{label}</a>" for p, label in (("about", "About"), ("terms", "Terms"), ("privacy", "Privacy")))
+    return f"<footer>{links}</footer>"
 
 
 def offer_rows(o: dict, itype) -> list[tuple[str, str]]:
@@ -164,7 +166,7 @@ def offer_page(o: dict, preview: bool = True) -> str:
         _head(title, description, canonical, jsonld, preview) + _preview_banner(preview)
         + f"<p><a href=\"{escape(SITE + instrument_path(o['instrument_type']))}\">{escape(o['instrument_label'])}</a>"
         f" · <a href=\"{escape(SITE + issuer_path(o['issuer_slug']))}\">{escape(o['name'])}</a></p>"
-        f"<h1>{escape(title_core)}</h1><p>{badges}</p><dl>{dl}</dl>{_notice()}</body></html>"
+        f"<h1>{escape(title_core)}</h1><p>{badges}</p><dl>{dl}</dl>{_footer()}</body></html>"
     )
 
 
@@ -181,7 +183,7 @@ def _list_page(title: str, description: str, canonical: str, offers: list[dict],
         for o in offers
     )
     return (_head(title, description, canonical, jsonld, preview) + _preview_banner(preview)
-            + f"<h1>{escape(title.split(' | ')[0])}</h1><p>{escape(description)}</p><ul>{lis}</ul>{_notice()}</body></html>")
+            + f"<h1>{escape(title.split(' | ')[0])}</h1><p>{escape(description)}</p><ul>{lis}</ul>{_footer()}</body></html>")
 
 
 def issuer_page(name: str, slug: str, offers: list[dict], preview: bool = True) -> str:

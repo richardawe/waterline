@@ -470,8 +470,7 @@ def events(db: Session = Depends(get_db)):
 def _how_to_buy_out(db: Session) -> dict:
     saved = settings_store.get(db, "how_to_buy")
     return {"keys": how_to_buy.keys(), "defaults": how_to_buy.DEFAULTS, "saved": saved,
-            "effective": how_to_buy.effective(saved), "placeholders": list(how_to_buy.PLACEHOLDERS),
-            "note": how_to_buy.NOTE}
+            "effective": how_to_buy.effective(saved), "placeholders": list(how_to_buy.PLACEHOLDERS)}
 
 
 @router.get("/how-to-buy")

@@ -1,6 +1,6 @@
 """How to buy: plain wording, per instrument type, on each offer page (a
-panel) and each offer card (a short line). Information only: Waterline does
-not sell, hold money or give advice.
+panel) and each offer card (a short line). The information-only notice is
+on the About and Terms pages (footer links), not repeated here.
 
 One editable config. The defaults below are the wording agreed on 2 Jan
 2027; hub admin → How to buy saves changes in `hub_setting` ("how_to_buy"),
@@ -30,8 +30,6 @@ SHORT_MAX = 160
 PLACEHOLDERS = ("minimum", "fund_manager")
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
-
-NOTE = "Information only. Waterline does not sell, hold money or give advice."
 
 DEFAULTS: dict[str, dict[str, str]] = {
     "treasury_bill": {
@@ -168,5 +166,4 @@ def for_offer(offer: dict, wording: dict[str, dict[str, str]]) -> dict | None:
         "short": fill(entry.get("short") or "", values) or None,
         "manager_url": f.get("manager_url") or None,
         "manager_name": values["fund_manager"],
-        "note": NOTE,
     }

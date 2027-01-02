@@ -87,7 +87,7 @@ def test_panel_wording_per_instrument_type(hub):
     for key, slug in slugs.items():
         b = detail(hub, slug)["how_to_buy"]
         assert b and want[key] in b["text"], (key, b)
-        assert b["short"] and b["note"].startswith("Information only"), key
+        assert b["short"] and "note" not in b, key  # the notice is on About and Terms, not in every panel
     bond = detail(hub, slugs["fgn_bond"])["how_to_buy"]["text"]
     assert "auction minimum is high" in bond and "secondary market" in bond and "₦" not in bond
     assert "The manager is Test Managers Ltd." in detail(hub, slugs["fund"])["how_to_buy"]["text"]
@@ -383,8 +383,9 @@ def test_privacy_page_covers_introductions_under_the_ndpa():
     assert "Connect me with this firm" in html
 
 
-def test_offer_page_script_renders_the_panel_notice_and_form_without_identity_fields():
+def test_offer_page_script_renders_the_panel_and_form_without_identity_fields():
     js = (ROOT / "assets" / "hub.js").read_text(encoding="utf-8")
     assert "buyPanel(o)" in js and "buyShort(o)" in js and '"/hub/public/intro-requests"' in js
+    assert "hub-buy-note" not in js and "Information only." not in js  # no repeated notice in the panel or card
     for name in re.findall(r'name="([a-z_]+)"', js[js.index("function connectHtml"):js.index("var pure")]):
         assert name in ("name", "email", "phone", "amount_range", "consent", "website"), name

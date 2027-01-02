@@ -115,11 +115,23 @@ It publishes every Wednesday, after the Treasury bill auction, Lagos time.
   phones. Rules, references and the colour checks: `docs/design-system.md`,
   "Data system". Showcase: `/hub/design-system/` (not released publicly).
 
+## Information-only notice (Jan 2027)
+
+The full notice ("Waterline publishes information only. We do not sell
+securities, take investments or give investment advice. Check the official
+offer documents and speak to a licensed adviser before investing.") is on
+the **About** page (a visible paragraph under "Information only") and the
+**Terms** page (its notice box). It is not repeated on the other public hub
+pages, in the How to buy panels or cards, or on the server-rendered
+`/hub/pages/` pages (Richard, 2 Jan 2027): every page's footer links to
+About, Terms and Privacy instead. The "Connect me with this firm" consent
+wording is unchanged. The public config API, emails and exports still carry
+`service.NOTICE`.
+
 ## How to buy and "Connect me with this firm" (Jan 2027)
 
 - **How to buy.** Every offer page has a "How to buy" panel and every card a
-  short "How to buy" line, each with the information-only note right next
-  to it. The wording is one config per instrument type:
+  short "How to buy" line. The wording is one config per instrument type:
   `backend/app/hub/how_to_buy.py` holds the defaults (Treasury bills, FGN
   bonds, FGN Savings Bonds, money market and mutual funds, REITs, and
   `fund_offer` for a fund with a closing date, such as FSDH; FSDH keeps its

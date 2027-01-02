@@ -193,22 +193,19 @@
   }
 
   // ---------------------------------------------------------------- how to buy (pure; tested with node)
-  // The wording comes from the API (hub admin → How to buy). Information
-  // only: the notice sits right next to the panel and the card line.
-  var BUY_NOTE = "Information only. Waterline does not sell, hold money or give advice.";
+  // The wording comes from the API (hub admin → How to buy). The
+  // information-only notice is on About and Terms (footer links), not here.
   function buyShort(o) {
     var b = o.how_to_buy;
     if (!b || missing(b.short)) return "";
-    return '<p class="hub-card-buy"><span class="hub-card-buy-k">How to buy</span> ' + esc(b.short) +
-      ' <span class="hub-buy-note">' + esc(b.note || BUY_NOTE) + "</span></p>";
+    return '<p class="hub-card-buy"><span class="hub-card-buy-k">How to buy</span> ' + esc(b.short) + "</p>";
   }
   function buyPanel(o) {
     var b = o.how_to_buy;
     if (!b || missing(b.text)) return "";
     var link = b.manager_url ? '<p class="hub-buy-link"><a href="' + esc(b.manager_url) + '" rel="nofollow noopener">' +
       esc((b.manager_name ? b.manager_name + ": " : "Fund manager: ") + hostName(b.manager_url)) + "</a></p>" : "";
-    return '<section class="hub-buy" aria-labelledby="buy-h"><h2 id="buy-h">How to buy</h2><p>' + esc(b.text) + "</p>" + link +
-      '<p class="hub-buy-note" role="note">' + esc(b.note || BUY_NOTE) + "</p>" + connectHtml(o) + "</section>";
+    return '<section class="hub-buy" aria-labelledby="buy-h"><h2 id="buy-h">How to buy</h2><p>' + esc(b.text) + "</p>" + link + connectHtml(o) + "</section>";
   }
   function hostName(url) { var m = /^https?:\/\/(?:www\.)?([^\/?#:]+)/i.exec(String(url)); return m ? m[1] : String(url); }
   // "Connect me with this firm": only when an active partner covers this

@@ -243,7 +243,7 @@
   views.howtobuy = function () {
     call("/hub/admin/how-to-buy").then(function (h) {
       var keys = Object.keys(h.keys);
-      panel.innerHTML = '<h2>How to buy</h2><p class="hub-sub">Shown on each offer page (panel) and card (short line), with the notice: “' + esc(h.note) + '” Use {minimum} for the record\'s own minimum and {fund_manager} for its fund manager; a sentence with one is left out when the record has no value. Empty panel text hides the panel for that type. A type with no wording has no panel.</p>' +
+      panel.innerHTML = '<h2>How to buy</h2><p class="hub-sub">Shown on each offer page (panel) and card (short line). Use {minimum} for the record\'s own minimum and {fund_manager} for its fund manager; a sentence with one is left out when the record has no value. Empty panel text hides the panel for that type. A type with no wording has no panel.</p>' +
         '<form id="htb-form" class="hub-form">' + keys.map(function (k) {
           var e = h.effective[k] || { text: "", short: "" }, saved = k in h.saved, def = h.defaults[k];
           return '<fieldset><legend>' + esc(h.keys[k]) + ' <span class="hub-badge">' + (saved ? "Changed in admin" : def ? "Default wording" : "No panel") + "</span></legend>" +

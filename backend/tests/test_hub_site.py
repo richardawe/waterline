@@ -55,10 +55,34 @@ def test_home_starts_with_the_agreed_headline():
 
 
 @pytest.mark.parametrize("page", OFFER_PAGES, ids=lambda p: p.relative_to(HUB).as_posix())
-def test_notice_on_every_offer_page_without_a_draft_label(page):
+def test_offer_pages_carry_no_draft_label(page):
     html = _text(page)
-    assert NOTICE in html
     assert "hub-draft" not in html and "lawyer" not in html  # legal clearance confirmed 2 Jan 2027
+
+
+NOTICE_ONLY_ON = {"about", "terms", "design-system"}  # design-system: not released, shows the component
+
+
+@pytest.mark.parametrize("page", PUBLIC_PAGES, ids=lambda p: p.relative_to(HUB).as_posix())
+def test_notice_is_not_repeated_but_every_page_links_about_terms_and_privacy(page):
+    """Richard, 2 Jan 2027: the notice is in the footer links, so it is not
+    repeated on every page. About and Terms carry the full wording."""
+    html = _text(page)
+    if page.parent.name not in NOTICE_ONLY_ON:
+        assert "hub-notice" not in html and "<strong>Notice.</strong>" not in html and NOTICE not in html
+    footer = re.search(r"<footer>.*?</footer>", html, re.S).group(0)
+    for name in ("about", "terms", "privacy"):
+        assert f'href="../{name}/"' in footer or f'href="{name}/"' in footer, name
+
+
+def test_about_and_terms_carry_the_full_notice():
+    about = _text(HUB / "about" / "index.html")
+    assert f"<p>{NOTICE}</p>" in about  # a visible paragraph, not behind "More"
+    assert NOTICE in _text(HUB / "terms" / "index.html")
+    for page in ("about", "terms"):
+        html = _text(HUB / page / "index.html")
+        for more in re.findall(r"<details.*?</details>", html, re.S):
+            assert NOTICE not in more, page
 
 
 def test_public_pages_carry_no_lawyer_draft_labels():
@@ -362,7 +386,7 @@ def test_no_more_than_one_short_line_under_each_heading(page):
         bullets = [b for b in blocks if learn and b[0] == "li" and "hub-bullets" in b[1]]
         assert len(lines) <= 1, (heading, lines)
         for b in lines:
-            assert _words(b[2]) <= 16, (heading, b[2])
+            assert _words(b[2]) <= 16 or b[2] == NOTICE, (heading, b[2])  # About shows the full notice
         assert len(bullets) <= 3, (heading, bullets)
         for b in bullets:
             assert _words(b[2]) <= 10, (heading, b[2])

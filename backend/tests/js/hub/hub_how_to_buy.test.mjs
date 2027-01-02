@@ -1,5 +1,5 @@
 // How to buy (offer page panel, card line) and "Connect me with this firm".
-// The notice sits right next to the panel and the card line; the form has
+// No information-only note in the panel or card (it is on About and Terms); the form has
 // name, email, optional phone and amount range and an unticked consent box,
 // and never a BVN, bank or ID field. The button is there only when the API
 // sends a partner. Run from pytest by backend/tests/test_hub_site.py.
@@ -13,9 +13,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const H = require(path.resolve(here, '../../../../assets/hub.js'));
 
-const NOTE = 'Information only. Waterline does not sell, hold money or give advice.';
 const BUY = { key: 'fgn_savings_bond', text: 'Buy through a stockbroker approved by the DMO (Debt Management Office). The minimum for this offer is ₦5,000.',
-  short: 'Through a DMO-approved stockbroker. From ₦5,000.', manager_url: null, manager_name: null, note: NOTE };
+  short: 'Through a DMO-approved stockbroker. From ₦5,000.', manager_url: null, manager_name: null };
 const CONSENT = 'I agree Waterline can pass my details to Sample Securities Limited, a firm licensed by the SEC, who will contact me. Waterline does not hold money or give advice';
 const CONNECT = { partner: { id: 'p1', name: 'Sample Securities Limited', sec_licence_type: 'Broker/Dealer', sec_licence_number: 'SAMPLE-0001' },
   consent_text: CONSENT, amount_ranges: { under_5m: 'Under ₦5m', '5m_25m': '₦5m to ₦25m' }, turnstile_site_key: null };
@@ -25,13 +24,11 @@ function offer(extra) {
     status: 'Open', time_limited: true, closing_date: '2026-12-15', fields: {}, rates: [], how_to_buy: BUY, connect: null }, extra || {});
 }
 
-test('the panel shows the wording with the notice right after it', () => {
+test('the panel shows the wording with no information-only note', () => {
   const html = H.buyPanel(offer());
   assert.match(html, /<h2 id="buy-h">How to buy<\/h2><p>Buy through a stockbroker approved by the DMO/);
-  assert.match(html, /The minimum for this offer is ₦5,000\.<\/p>/);
-  const text = html.indexOf('minimum for this offer'), note = html.indexOf(NOTE);
-  assert.ok(note > text, 'notice comes straight after the wording');
-  assert.match(html, /<\/p><p class="hub-buy-note" role="note">Information only\./);
+  assert.match(html, /The minimum for this offer is ₦5,000\.<\/p><\/section>$/);
+  assert.doesNotMatch(html, /hub-buy-note|Information only/);
 });
 
 test('no panel and no card line when the type has no wording', () => {
@@ -40,9 +37,10 @@ test('no panel and no card line when the type has no wording', () => {
   assert.doesNotMatch(H.card(offer({ how_to_buy: null })), /How to buy/);
 });
 
-test('the card carries the short line with the notice next to it', () => {
+test('the card carries the short line with no information-only note', () => {
   const html = H.card(offer());
-  assert.match(html, /<p class="hub-card-buy"><span class="hub-card-buy-k">How to buy<\/span> Through a DMO-approved stockbroker\. From ₦5,000\. <span class="hub-buy-note">Information only\./);
+  assert.match(html, /<p class="hub-card-buy"><span class="hub-card-buy-k">How to buy<\/span> Through a DMO-approved stockbroker\. From ₦5,000\.<\/p>/);
+  assert.doesNotMatch(html, /hub-buy-note|Information only/);
 });
 
 test("a fund panel links the manager's own site", () => {
