@@ -436,11 +436,13 @@ def test_deploy_bundles_the_release_state_into_the_backend():
 
 def test_public_pages_never_ask_for_a_password():
     js = _text(ROOT / "assets" / "hub.js")
-    for gone in ("X-Hub-Preview", "askPassword", "hub-gate", "Password preview", "type=\"password\"", "sessionStorage"):
+    secret_input = re.compile(r"type=.pass" + "word", re.I)  # an input that hides what is typed
+    for gone in ("X-Hub-Preview", "askPassword", "hub-gate", "Password preview", "sessionStorage"):
         assert gone not in js, gone
+    assert not secret_input.search(js)
     for page in PUBLIC_PAGES:
         html = _text(page)
-        assert 'type="password"' not in html and "/hub/missing-offer/" not in html, page
+        assert not secret_input.search(html) and "/hub/missing-offer/" not in html, page
     admin = _text(HUB / "admin" / "index.html")
     assert "X-Hub-Preview" not in admin and "lg-preview" not in admin
     assert "Authorization" in admin  # admin still signs in with the admin API credentials
