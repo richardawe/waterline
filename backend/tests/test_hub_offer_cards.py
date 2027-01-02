@@ -409,3 +409,32 @@ def test_factsheet_record_with_an_unknown_field_is_rejected(hub):
     do_import(hub, [mmf_record()])
     report = do_import(hub, [factsheet("Coral Money Market Fund", nav_ngn=1)])
     assert "Fields not used in a fund factsheet: nav_ngn" in report["rejected"][0]["reason"]
+
+
+# --- rates rounded for display (2 Jan 2027) ----------------------------------
+
+@pytest.mark.parametrize("value,shown", [
+    ("13.905", "13.91%"), ("13.90500", "13.91%"), ("13.9049", "13.90%"), ("17.7200", "17.72%"),
+    ("22", "22.00%"), ("22.0001", "22.00%"), ("1.005", "1.01%"), ("99.995", "100.00%"),
+    ("-1.005", "-1.01%"), ("-0.004", "0.00%"), (17.72, "17.72%"),
+])
+def test_rate_text_rounds_half_up_to_2_decimals(value, shown):
+    from app.hub import service
+    assert service.rate_text(value) == shown
+
+
+def test_a_13_905_rate_shows_13_91_while_the_stored_and_api_value_stays_13_905(hub):
+    from app.hub import emails
+    hub.state["today"] = date(2027, 1, 2)
+    features(hub, search_pages=True)
+    rows = import_and_approve(hub, [mmf_record(published_return_pct="13.905")])
+    row = rows["Coral Money Market Fund"]
+    assert row["fields"]["published_return_pct"] == "13.905"
+    api = hub.get(f"/hub/public/offers/{row['slug']}", headers=PUB).json()
+    offer = api.get("offer", api)
+    assert [r["value_pct"] for r in offer["rates"]] == ["13.905"]
+    page = hub.get(f"/hub/pages/offers/{row['slug']}/", headers=PUB).text
+    assert "13.91%" in page and "13.905" not in page
+    assert emails._rate_line(offer).endswith(": 13.91%")
+    again = {o["name"]: o for o in hub.get("/hub/admin/offers", headers=ADM).json()["offers"]}
+    assert again["Coral Money Market Fund"]["fields"]["published_return_pct"] == "13.905"

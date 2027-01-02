@@ -30,11 +30,11 @@
     return (p[2] ? Number(p[2]) + " " : "") + MONTHS[Number(p[1]) - 1] + " " + p[0];
   }
   function fmtMonth(ym) { var p = String(ym).split("-"); return MONTHS[Number(p[1]) - 1] + " " + p[0]; }
-  // One number format (docs/design-system.md, "Data system"): a rate shows at
-  // least 2 decimal places and never fewer digits than were published
-  // ("17.7200" -> 17.72%, "13.905" -> 13.905%, "22" -> 22.00%). Formatting
-  // only: the stored value is unchanged. hub.js has the same rule (rateText);
-  // a test keeps the two identical.
+  // One number format (docs/design-system.md, "Data system"): a rate shows
+  // exactly 2 decimal places, rounded half up on the published decimal
+  // ("17.7200" -> 17.72%, "13.905" -> 13.91%, "22" -> 22.00%). Display only:
+  // the stored and API value is unchanged, and sorting and sums use it.
+  // hub.js has the same rule (rateText); a test keeps the two identical.
   function decParts(v) {
     var m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(v).trim());
     return m ? { neg: m[1] === "-", i: m[2].replace(/^0+(?=\d)/, ""), f: m[3] || "" } : null;
@@ -42,9 +42,10 @@
   function rateText(v) {
     var p = decParts(v);
     if (!p) return String(v);
-    var f = p.f.replace(/0+$/, "");
-    while (f.length < 2) f += "0";
-    return (p.neg ? "-" : "") + p.i + "." + f;
+    var f = p.f + "000", h = Number(p.i + f.slice(0, 2)) + (f.charAt(2) >= "5" ? 1 : 0);
+    var s = String(h);
+    while (s.length < 3) s = "0" + s;
+    return (p.neg && h ? "-" : "") + s.slice(0, -2) + "." + s.slice(-2);
   }
   function pct(v) { return v == null || v === "" ? NOT_PUBLISHED : rateText(v) + "%"; }
   // Exact decimal arithmetic on published strings (no floating-point noise).

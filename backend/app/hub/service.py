@@ -4,6 +4,7 @@ what is archived, display status, slugs and serialisation."""
 import re
 import unicodedata
 from datetime import date, datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,6 +19,20 @@ NOTICE = (
 )
 NOT_PUBLISHED = "Not published"
 TEST_DATA_LABEL = "TEST DATA"
+
+
+def rate_text(value) -> str:
+    """A rate for display: exactly 2 decimal places, rounded half up on the
+    published decimal ("13.905" -> "13.91%"). Display only: the stored and API
+    value is unchanged. Same rule as rateText in assets/hub.js."""
+    try:
+        d = Decimal(str(value).strip())
+    except InvalidOperation:
+        return f"{value}%"
+    if not d.is_finite():
+        return f"{value}%"
+    d = d.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return f"{d + 0:.2f}%"  # + 0 turns -0.00 into 0.00
 
 
 def slugify(text: str) -> str:

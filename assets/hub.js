@@ -30,15 +30,17 @@
     if (missing(v)) return NOT_PUBLISHED;
     return "₦" + String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   }
-  // One number format (docs/design-system.md, "Data system"): at least 2
-  // decimal places, never fewer digits than were published. Formatting only.
-  // Same rule as rateText in hub-charts.js (a test keeps them identical).
+  // One number format (docs/design-system.md, "Data system"): exactly 2
+  // decimal places, rounded half up on the published decimal (13.905 ->
+  // 13.91). Display only: the stored value is unchanged. Same rule as
+  // rateText in hub-charts.js (a test keeps them identical).
   function rateText(v) {
     var m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(v).trim());
     if (!m) return String(v);
-    var f = (m[3] || "").replace(/0+$/, "");
-    while (f.length < 2) f += "0";
-    return m[1] + m[2].replace(/^0+(?=\d)/, "") + "." + f;
+    var f = (m[3] || "") + "000", h = Number(m[2] + f.slice(0, 2)) + (f.charAt(2) >= "5" ? 1 : 0);
+    var s = String(h);
+    while (s.length < 3) s = "0" + s;
+    return (m[1] && h ? "-" : "") + s.slice(0, -2) + "." + s.slice(-2);
   }
   function fmtPercent(v) { return missing(v) ? NOT_PUBLISHED : rateText(v) + "%"; }
   // An expired rating (the API marks it, from its expiry date or the source)

@@ -36,7 +36,7 @@ def format_value(f: ins.Field, value) -> str:
     if value in (None, "", []):
         return service.NOT_PUBLISHED
     if f.type == ins.PERCENT:
-        return f"{value}%"
+        return service.rate_text(value)
     if f.type == ins.MONEY:
         return f"₦{int(value):,}"
     if f.type == ins.DECIMAL:
@@ -124,7 +124,7 @@ def offer_page(o: dict, preview: bool = True) -> str:
     itype = ins.get_type(o["instrument_type"])
     title_core = offer_title(o)
     title = f"{title_core}: {o['instrument_label']} | Waterline"
-    rate = "; ".join(f"{r['label']} {r['value_pct']}%" for r in o["rates"])
+    rate = "; ".join(f"{r['label']} {service.rate_text(r['value_pct'])}" for r in o["rates"])
     if o["time_limited"]:
         when = f"closing {_fmt_date(o['closing_date'])}" if o["closing_date"] else ""
     else:

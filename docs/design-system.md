@@ -107,15 +107,21 @@ down are not coloured good or bad: a higher rate is not advice.
   body 14 px, labels 12 px, micro 11 px.
 - **One number format everywhere.** Formatting only: the stored value stays
   as published.
-  - Rates: at least 2 decimal places, and never fewer digits than were
-    published. `17.7200` → 17.72%, `22` → 22.00%, `13.905` → 13.905% (not
-    rounded to 13.91%). `rateText` in `hub.js` and `hub-charts.js` is the
-    same rule; a test keeps them identical.
+  - Rates: exactly 2 decimal places, rounded half up on the published
+    decimal (not on a floating-point number). `13.905` → 13.91%,
+    `17.7200` → 17.72%, `22` → 22.00%, `22.0001` → 22.00%. This is for
+    display only: the stored value and the API value stay exactly as
+    published, and sorting, medians, changes and chart positions use the
+    published value. `rateText` in `hub.js` and `hub-charts.js` is the same
+    rule, and so is `service.rate_text` for the server-made pages and
+    emails; tests keep them identical. Chart axis labels are scale marks,
+    not published rates, and are not padded to 2 decimals.
   - Naira: shortened only when exact. 20000000000 → ₦20bn, 10000000 →
     ₦10m; otherwise the full figure with commas.
   - Dates: "23 Dec 2026".
-  - Changes: in percentage points, worked out exactly from the published
-    decimals ("Up 0.12 pts since 9 Dec 2026").
+  - Changes and differences: in percentage points, worked out exactly from
+    the published decimals, then shown with the same 2-decimal rounding
+    ("Up 0.12 pts since 9 Dec 2026").
 
 ### Components and when to use each
 

@@ -90,7 +90,7 @@ test('money market funds never show a tenor', () => {
   // A money market fund shows its rate and date of latest data, not a unit price box.
   const facts = H.cardFacts(mmf).map((f) => f.key);
   assert.deepEqual(facts, ['when']);
-  assert.match(H.card(mmf, ''), /20\.1454%/);
+  assert.match(H.card(mmf, ''), /20\.15%/);
 });
 
 test('the public summary shows on the card; private notes never do', () => {

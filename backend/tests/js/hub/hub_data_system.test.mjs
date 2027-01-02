@@ -23,18 +23,43 @@ const oneAuction = [
 const twoAuctions = oneAuction.map((s, i) => ({ ...s, points: [{ date: '2026-12-09', value_pct: ['16.2', '16.81', '17.60'][i] }, ...s.points] }));
 
 // ------------------------------------------------------------------ number format
-test('rates show 2 decimal places and never lose a published digit', () => {
+test('rates show exactly 2 decimal places, rounded half up', () => {
   assert.equal(C.pct('17.7200'), '17.72%');
   assert.equal(C.pct('21.09'), '21.09%');
   assert.equal(C.pct('22'), '22.00%');
   assert.equal(C.pct('17.9'), '17.90%');
-  assert.equal(C.pct('13.905'), '13.905%'); // not rounded to 13.91%
-  assert.equal(C.pct('22.0001'), '22.0001%');
+  assert.equal(C.pct('13.905'), '13.91%'); // half up on the decimal, not 13.90 from floating point
+  assert.equal(C.pct('13.90500'), '13.91%');
+  assert.equal(C.pct('13.9051'), '13.91%');
+  assert.equal(C.pct('13.9049'), '13.90%');
+  assert.equal(C.pct('22.0001'), '22.00%');
+  assert.equal(C.pct('99.995'), '100.00%');
+  assert.equal(C.pct('1.005'), '1.01%'); // Number(1.005).toFixed(2) would give 1.00
+  assert.equal(C.pct('-1.005'), '-1.01%');
+  assert.equal(C.pct('-0.004'), '0.00%');
   assert.equal(C.pct(null), 'Not published');
 });
 
+test('rounding is display only: the stored value stays 13.905', () => {
+  const o = { rates: [{ label: 'Coupon (% a year)', value_pct: '13.905' }] };
+  assert.deepEqual(H.rateSummary(o), [{ label: 'Coupon (% a year)', value: '13.91%' }]);
+  assert.equal(o.rates[0].value_pct, '13.905');
+  const row = { name: 'Sample Fund', value_pct: '13.905' };
+  assert.match(C.rangeStrip([row, { name: 'Other', value_pct: '13.9' }], { id: 'rd' }), /data-v="13\.905"/);
+  assert.equal(row.value_pct, '13.905');
+  // medians are worked out from the published values, not the rounded ones
+  assert.equal(C.median(['13.905', '13.9']), '13.9025');
+});
+
+test('changes and differences use the same 2-decimal rounding', () => {
+  assert.deepEqual(C.rateChange('13.905', '13.89'), { dir: 'up', text: '0.02' }); // exact 0.015, shown 0.02
+  assert.deepEqual(C.rateChange('17.7200', '17.6000'), { dir: 'up', text: '0.12' });
+  assert.match(C.statTiles([{ label: 'Sample', value_pct: '13.905', date: '2026-12-23', previous: { value_pct: '13.89', date: '2026-12-09' } }]),
+    /13\.91%.*Up 0\.02 pts since 9 Dec 2026/s);
+});
+
 test('hub.js and hub-charts.js share one rate format', () => {
-  for (const v of ['17.7200', '21.09', '22', '0.5', '13.905', '20.5061', '007.10', '-1.5']) {
+  for (const v of ['17.7200', '21.09', '22', '0.5', '13.905', '20.5061', '007.10', '-1.5', '1.005', '99.995', '-0.004', '22.0001']) {
     assert.equal(H.fmtPercent(v), C.pct(v), v);
   }
 });
@@ -100,7 +125,8 @@ test('the line chart never prints the same date at both ends of its axis', () =>
 
 test('one Savings Bond month shows tiles; two months show the column chart', () => {
   const one = C.savingsView([{ month: '2026-12', values: { '2y': '13.905', '3y': '14.905' } }], { id: 'sb' });
-  assert.match(one, /13\.905%.*14\.905%/s);
+  assert.match(one, /13\.91%.*14\.91%/s);
+  assert.doesNotMatch(one, /\.905%/);
   assert.doesNotMatch(one, /<path class="hub-mark"/);
   const two = C.savingsView([{ month: '2026-11', values: { '2y': '14.2' } }, { month: '2026-12', values: { '2y': '14.5' } }], { id: 'sb2' });
   assert.match(two, /<path class="hub-mark"/);
