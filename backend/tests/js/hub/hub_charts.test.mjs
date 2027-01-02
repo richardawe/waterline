@@ -36,6 +36,7 @@ test('with no approved data every chart is omitted, not drawn empty', () => {
 
 test('every chart has a text alternative: title, description, focusable marks and a data table', () => {
   for (const [name, args] of Object.entries(builders)) {
+    if (name === 'fundYields') continue; // HTML bars since the data system: checked below
     const html = C[name](...args);
     assert.match(html, /<figure class="hub-chart"/, name);
     assert.match(html, /<svg[^>]+role="group"[^>]+aria-labelledby="[^"]+-t"[^>]+aria-describedby="[^"]+-d"/, name);
@@ -46,6 +47,14 @@ test('every chart has a text alternative: title, description, focusable marks an
     for (const m of marks) assert.ok(/tabindex="0"/.test(m) || /^class="hub-mark" href=/.test(m), `${name}: mark not focusable: ${m}`);
     for (const m of marks) assert.match(m, /aria-label="[^"]+"/, name);
   }
+});
+
+test('fund bars are text (each figure readable without the chart) and keep a data table', () => {
+  const html = C.fundYields(...builders.fundYields);
+  assert.match(html, /<figure class="hub-chart[^"]*" id="([^"]+)"><figcaption><strong id="\1-t">/);
+  assert.match(html, /<span class="wl-bar-v">21\.35%<\/span>/);
+  assert.match(html, /<span class="wl-bar-track" aria-hidden="true">/); // the bar is decoration; the figure is text
+  assert.match(html, /<details class="hub-more hub-data"><summary>Show the data<\/summary>.*<table/s);
 });
 
 test('the scatter keeps each rate type: a profit rate is never plotted as a yield', () => {

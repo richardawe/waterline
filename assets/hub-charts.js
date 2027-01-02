@@ -30,7 +30,46 @@
     return (p[2] ? Number(p[2]) + " " : "") + MONTHS[Number(p[1]) - 1] + " " + p[0];
   }
   function fmtMonth(ym) { var p = String(ym).split("-"); return MONTHS[Number(p[1]) - 1] + " " + p[0]; }
-  function pct(v) { return v == null || v === "" ? NOT_PUBLISHED : String(v) + "%"; }
+  // One number format (docs/design-system.md, "Data system"): a rate shows at
+  // least 2 decimal places and never fewer digits than were published
+  // ("17.7200" -> 17.72%, "13.905" -> 13.905%, "22" -> 22.00%). Formatting
+  // only: the stored value is unchanged. hub.js has the same rule (rateText);
+  // a test keeps the two identical.
+  function decParts(v) {
+    var m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(v).trim());
+    return m ? { neg: m[1] === "-", i: m[2].replace(/^0+(?=\d)/, ""), f: m[3] || "" } : null;
+  }
+  function rateText(v) {
+    var p = decParts(v);
+    if (!p) return String(v);
+    var f = p.f.replace(/0+$/, "");
+    while (f.length < 2) f += "0";
+    return (p.neg ? "-" : "") + p.i + "." + f;
+  }
+  function pct(v) { return v == null || v === "" ? NOT_PUBLISHED : rateText(v) + "%"; }
+  // Exact decimal arithmetic on published strings (no floating-point noise).
+  function scaled(v, n) { var p = decParts(v); var f = p.f; while (f.length < n) f += "0"; return (p.neg ? -1 : 1) * Number(p.i + f); }
+  function unscale(int, n) {
+    var neg = int < 0, s = String(Math.abs(int));
+    while (s.length <= n) s = "0" + s;
+    return (neg ? "-" : "") + (n ? s.slice(0, -n) + "." + s.slice(-n) : s);
+  }
+  // Change between two published figures, in percentage points: {dir, text}.
+  function rateChange(now, before) {
+    if (!decParts(now) || !decParts(before)) return null;
+    var n = Math.max(decParts(now).f.length, decParts(before).f.length), d = scaled(now, n) - scaled(before, n);
+    return { dir: d > 0 ? "up" : d < 0 ? "down" : "same", text: rateText(unscale(Math.abs(d), n)) };
+  }
+  // Median of published figures. With an even count it is the midpoint of
+  // the two middle figures, worked out exactly.
+  function median(values) {
+    var v = values.filter(function (x) { return decParts(x); }).slice().sort(function (a, b) { return num(a) - num(b); });
+    if (!v.length) return null;
+    var m = Math.floor(v.length / 2);
+    if (v.length % 2) return String(v[m]);
+    var n = Math.max(decParts(v[m - 1]).f.length, decParts(v[m]).f.length), sum = scaled(v[m - 1], n) + scaled(v[m], n);
+    return sum % 2 === 0 ? unscale(sum / 2, n) : unscale(sum * 5, n + 1);
+  }
   function num(v) { return Number(v); }
   function r1(n) { return Math.round(n * 10) / 10; }
   function nextId(prefix) { uid += 1; return prefix + "-" + uid; }
@@ -127,6 +166,9 @@
     var id = opts.id || nextId("yt"), base = opts.base || "";
     var W = opts.width || 640, H = W < 500 ? 260 : 300, L = 44, R = 16, T = 14, B = 40;
     var days = points.map(function (p) { return p.tenor_days; }), vals = points.map(function (p) { return num(p.value_pct); });
+    // The waterline: a published market reference (docs/design-system.md), drawn across the plot and labelled.
+    var ref = opts.reference && decParts(opts.reference.value_pct) ? opts.reference : null;
+    if (ref) vals = vals.concat([num(ref.value_pct)]);
     var dmin = Math.min.apply(null, days), dmax = Math.max.apply(null, days);
     var lo = Math.log(Math.max(1, dmin * 0.7)), hi = Math.log(dmax * 1.4);
     var ys = yScale(Math.min.apply(null, vals), Math.max.apply(null, vals), false, 4);
@@ -136,6 +178,7 @@
     ys.ticks.forEach(function (t) {
       s += '<line class="hub-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + r1(y(t)) + '" y2="' + r1(y(t)) + '"/><text class="hub-axis" x="' + (L - 6) + '" y="' + r1(y(t) + 4) + '" text-anchor="end">' + t + "%</text>";
     });
+    if (ref) s += waterline(L, W - R, y(num(ref.value_pct)), H - B, refLabel(ref), "start");
     [30, 91, 182, 364, 730, 1825, 3650, 7300].filter(function (d) { return Math.log(d) >= lo && Math.log(d) <= hi; }).forEach(function (d) {
       s += '<text class="hub-axis" x="' + r1(x(d)) + '" y="' + (H - B + 18) + '" text-anchor="middle">' + tenorLabel(d) + "</text>";
     });
@@ -149,10 +192,12 @@
     s += "</svg>";
     var types = [];
     points.forEach(function (p) { if (types.indexOf(p.rate_type) < 0) types.push(p.rate_type); });
-    var leg = legend(types.map(function (t) { return { key: swatch(RATE_STYLE[t].shape, RATE_STYLE[t].color), label: t }; }));
-    var table = dataTable("Published rate by tenor", ["Offer", "Instrument", "Tenor (days)", "Rate type", "Published rate"],
-      points.map(function (p) { return [p.title + (p.is_test_data ? " (TEST DATA)" : ""), p.instrument_label, p.tenor_days, p.rate_type, pct(p.value_pct)]; }));
-    return figure(id, opts.title || "Published rate by tenor", opts.desc || "Each dot is one open row; the shape shows its rate type.",
+    var leg = legend(types.map(function (t) { return { key: swatch(RATE_STYLE[t].shape, RATE_STYLE[t].color), label: t }; })
+      .concat(ref ? [{ key: waterKey(), label: refLabel(ref) }] : []));
+    var rows = points.map(function (p) { return [p.title + (p.is_test_data ? " (TEST DATA)" : ""), p.instrument_label, p.tenor_days, p.rate_type, pct(p.value_pct)]; });
+    if (ref) rows.push(["Waterline: " + ref.label, "Reference", ref.tenor_days || "", ref.rate_type || "", pct(ref.value_pct)]);
+    var table = dataTable("Published rate by tenor", ["Offer", "Instrument", "Tenor (days)", "Rate type", "Published rate"], rows);
+    return figure(id, opts.title || "Published rate by tenor", opts.desc || ("Each dot is one open row; the shape shows its rate type." + (ref ? " The water line is the " + ref.label + "." : "")),
       s, leg + table, points.some(function (p) { return p.is_test_data; }));
   }
 
@@ -203,7 +248,9 @@
       s += '<line class="hub-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + r1(y(t)) + '" y2="' + r1(y(t)) + '"/><text class="hub-axis" x="' + (L - 6) + '" y="' + r1(y(t) + 4) + '" text-anchor="end">' + t + "%</text>";
     });
     var first = all.reduce(function (a, p) { return a && a < p.date ? a : p.date; }, null), last = all.reduce(function (a, p) { return a && a > p.date ? a : p.date; }, null);
-    s += '<text class="hub-axis" x="' + L + '" y="' + (H - 10) + '">' + esc(fmtDate(first)) + '</text><text class="hub-axis" x="' + (W - R) + '" y="' + (H - 10) + '" text-anchor="end">' + esc(fmtDate(last)) + "</text>";
+    // A date is printed once: one auction gets one centred date, never the same date at both ends.
+    if (first === last) s += '<text class="hub-axis" x="' + r1((L + W - R) / 2) + '" y="' + (H - 10) + '" text-anchor="middle">' + esc(fmtDate(first)) + "</text>";
+    else s += '<text class="hub-axis" x="' + L + '" y="' + (H - 10) + '">' + esc(fmtDate(first)) + '</text><text class="hub-axis" x="' + (W - R) + '" y="' + (H - 10) + '" text-anchor="end">' + esc(fmtDate(last)) + "</text>";
     var ends = [];
     series.forEach(function (ser, i) {
       var c = LINE_COLORS[i], pts = ser.points;
@@ -217,7 +264,8 @@
           (isEnd || pts.length === 1 ? marker("circle", cx, cy, 4, c) : '<circle cx="' + r1(cx) + '" cy="' + r1(cy) + '" r="2.5" fill="' + c + '"/>') + "</g>";
       });
       var lastP = pts[pts.length - 1];
-      ends.push({ y: y(num(lastP.value_pct)), text: ser.label + " " + pct(lastP.value_pct) });
+      // Short end labels ("364d 17.72%") so they stay inside the chart at 390 px.
+      ends.push({ y: y(num(lastP.value_pct)), text: (ser.tenor_days ? ser.tenor_days + "d" : ser.label) + " " + pct(lastP.value_pct) });
     });
     // Direct end labels only when they sit well apart; the legend carries identity either way.
     var sorted = ends.map(function (e) { return e.y; }).sort(function (a, b) { return a - b; });
@@ -282,28 +330,218 @@
       months.some(function (m) { return m.is_test_data; }));
   }
 
-  // ------------------------------------------------------------- money market fund yields, latest SEC week (ranked bars)
+  // ------------------------------------------------------------- money market fund yields, latest SEC week (ranked bars, top 10 + See all)
+  // HTML bars (not SVG) so each name wraps at 390 px instead of running off
+  // the screen. Bars start at zero. The first `limit` rows show; the rest sit
+  // behind one "See all" button in the same list (nothing is dropped).
+  function byValueDesc(rows) {
+    return rows.map(function (r, i) { return [r, i]; }).sort(function (a, b) { return num(b[0].value_pct) - num(a[0].value_pct) || a[1] - b[1]; })
+      .map(function (x) { return x[0]; });
+  }
   function fundYields(data, opts) {
-    var rows = (data && data.rows || []).filter(function (r) { return r && r.value_pct != null; });
+    var rows = byValueDesc((data && data.rows || []).filter(function (r) { return r && decParts(r.value_pct); }));
     if (!rows.length) return "";
     opts = opts || {};
-    var id = opts.id || nextId("mmf"), W = opts.width || 640, rowH = 34, L = 8, R = 60, T = 4;
-    var H = T + rows.length * rowH + 4;
+    var id = opts.id || nextId("mmf"), limit = opts.limit || 10, base = opts.base || "";
     var max = Math.max.apply(null, rows.map(function (r) { return num(r.value_pct); }));
     var xs = yScale(0, max, true, 4);
-    function x(v) { return L + v / xs.hi * (W - L - R); }
-    var s = svgOpen(id, W, H, "Money market fund published yields");
-    rows.forEach(function (r, i) {
-      var y0 = T + i * rowH, label = r.name + ": published yield or return " + pct(r.value_pct) + (r.period ? " (" + r.period + ")" : "") + (r.is_test_data ? " (TEST DATA)" : "");
-      s += '<text class="hub-barlabel" x="' + L + '" y="' + (y0 + 11) + '">' + esc(r.name) + "</text>";
-      s += '<path class="hub-mark" d="' + barPath(x(0), y0 + 16, x(num(r.value_pct)), 12) + '" fill="var(--viz-1)" aria-label="' + esc(label) + '"' + tipAttrs(label) + '/>';
-      s += '<text class="hub-caplabel" x="' + r1(x(num(r.value_pct)) + 6) + '" y="' + (y0 + 26) + '">' + esc(pct(r.value_pct)) + "</text>";
-    });
-    s += "</svg>";
+    var items = rows.map(function (r, i) {
+      var w = Math.max(1, num(r.value_pct) / xs.hi * 100);
+      var label = r.name + ": published yield or return " + pct(r.value_pct) + (r.is_test_data ? " (TEST DATA)" : "");
+      var name = r.slug ? '<a href="' + esc(base + "offer/?o=" + encodeURIComponent(r.slug)) + '">' + esc(r.name) + "</a>" : esc(r.name);
+      return '<li class="wl-bar"' + (i >= limit ? " hidden data-extra" : "") + ' title="' + esc(label) + '"><span class="wl-bar-rank" aria-hidden="true">' + (i + 1) + '</span><span class="wl-bar-name">' + name +
+        (r.is_test_data ? ' <span class="hub-badge is-test">TEST DATA</span>' : "") + '</span><span class="wl-bar-track" aria-hidden="true"><span class="wl-bar-fill" style="width:' + r1(w) + '%"></span></span><span class="wl-bar-v">' + esc(pct(r.value_pct)) + "</span></li>";
+    }).join("");
+    var more = rows.length > limit
+      ? '<button type="button" class="wl-seeall" data-see-all="' + id + '-list" aria-expanded="false" aria-controls="' + id + '-list" data-more="See all ' + rows.length + ' funds" data-less="Show the ' + limit + ' highest only">See all ' + rows.length + " funds</button>"
+      : "";
+    var list = '<ol class="wl-bars" id="' + id + '-list">' + items + "</ol>" + more;
     var table = dataTable("Money market fund published yields", ["Fund", "Fund manager", "Published yield or return", "Period it covers"],
       rows.map(function (r) { return [r.name + (r.is_test_data ? " (TEST DATA)" : ""), r.fund_manager || NOT_PUBLISHED, pct(r.value_pct), r.period || NOT_PUBLISHED]; }));
-    return figure(id, opts.title || "Money market fund yields", opts.desc || ("Published figures, SEC week ended " + fmtDate(data.valuation_date) + "."),
-      s, table, rows.some(function (r) { return r.is_test_data; }));
+    var shown = Math.min(limit, rows.length);
+    return '<figure class="hub-chart wl-data" id="' + id + '"><figcaption><strong id="' + id + '-t">' + esc(opts.title || (rows.length > limit ? "The " + shown + " highest published figures" : "Published figures")) + "</strong> " +
+      testNote(rows.some(function (r) { return r.is_test_data; })) + '<span class="hub-sub" id="' + id + '-d">' +
+      esc(opts.desc || ("Highest first, of " + rows.length + " funds, SEC week ended " + fmtDate(data.valuation_date) + ". Bars start at 0%.")) + "</span></figcaption>" + list + table + "</figure>";
+  }
+
+  // ------------------------------------------------------------- the waterline (the signature mark)
+  // A horizontal level across the plot at a published (or exactly derived)
+  // reference, with water below it. Always labelled with what it is.
+  function refLabel(ref) { return ref.label + " " + pct(ref.value_pct) + (ref.date ? " (" + fmtDate(ref.date) + ")" : ""); }
+  function waterline(x0, x1, yv, yBottom, label, anchor) {
+    var out = '<g class="wl-waterline"><rect class="wl-water" x="' + r1(x0) + '" y="' + r1(yv) + '" width="' + r1(x1 - x0) + '" height="' + r1(Math.max(0, yBottom - yv)) + '"/>' +
+      '<path class="wl-water-edge" d="M' + r1(x0) + " " + r1(yv) + "H" + r1(x1) + '"/>';
+    if (label) out += '<text class="wl-water-label" x="' + r1(anchor === "end" ? x1 - 4 : x0 + 4) + '" y="' + r1(yv - 6) + '" text-anchor="' + (anchor === "end" ? "end" : "start") + '">' + esc(label) + "</text>";
+    return out + "</g>";
+  }
+  function waterKey() {
+    return '<svg class="hub-key" viewBox="0 0 16 14" width="16" height="14" aria-hidden="true" focusable="false"><rect x="1" y="7" width="14" height="6" class="wl-water"/><path d="M1 7h14" class="wl-water-edge"/></svg>';
+  }
+
+  // ------------------------------------------------------------- sparkline (once history builds: 2 or more points)
+  function sparkline(points, opts) {
+    points = (points || []).filter(function (p) { return p && decParts(p.value_pct); });
+    if (points.length < 2) return "";
+    opts = opts || {};
+    var W = opts.width || 96, H = opts.height || 28, P = 4;
+    var vs = points.map(function (p) { return num(p.value_pct); }), lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs);
+    if (hi === lo) { hi += 0.5; lo -= 0.5; }
+    function x(i) { return P + i / (points.length - 1) * (W - 2 * P); }
+    function y(v) { return P + (1 - (v - lo) / (hi - lo)) * (H - 2 * P); }
+    var d = points.map(function (p, i) { return (i ? "L" : "M") + r1(x(i)) + " " + r1(y(num(p.value_pct))); }).join("");
+    var last = points.length - 1;
+    return '<svg class="wl-spark" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" aria-hidden="true" focusable="false"><path d="' + d + '"/><circle cx="' + r1(x(last)) + '" cy="' + r1(y(vs[last])) + '" r="3"/></svg>';
+  }
+
+  // ------------------------------------------------------------- stat tiles (with the change since the last figure)
+  // items: [{label, value_pct, rate_type, date, date_label, previous: {value_pct, date} | null, points, href}]
+  // A change shows only when an earlier published figure exists; with none,
+  // the tile shows the figure alone. No previous value is ever made up.
+  function changeLine(it) {
+    if (!it.previous || !decParts(it.previous.value_pct)) return "";
+    var c = rateChange(it.value_pct, it.previous.value_pct);
+    if (!c) return "";
+    var arrow = { up: "▲", down: "▼", same: "●" }[c.dir], word = { up: "Up", down: "Down", same: "No change" }[c.dir];
+    return '<span class="wl-stat-change is-' + c.dir + '"><span aria-hidden="true">' + arrow + "</span> " + word + (c.dir === "same" ? "" : " " + c.text + " pts") +
+      " since " + esc(fmtDate(it.previous.date)) + "</span>";
+  }
+  function statTile(it) {
+    var inner = '<span class="wl-stat-k">' + esc(it.label) + '</span><span class="wl-stat-v">' + esc(pct(it.value_pct)) + "</span>" +
+      '<span class="wl-stat-d">' + esc([it.rate_type, (it.date_label ? it.date_label + " " : "") + fmtDate(it.date)].filter(Boolean).join(" · ")) + "</span>" +
+      changeLine(it) + sparkline(it.points) + (it.is_test_data ? '<span class="hub-badge is-test">TEST DATA</span>' : "");
+    return '<li class="wl-stat">' + (it.href ? '<a class="wl-stat-link" href="' + esc(it.href) + '">' + inner + "</a>" : inner) + "</li>";
+  }
+  function statTiles(items, opts) {
+    items = (items || []).filter(function (it) { return it && decParts(it.value_pct); });
+    if (!items.length) return "";
+    opts = opts || {};
+    return '<ul class="wl-stats"' + (opts.label ? ' aria-label="' + esc(opts.label) + '"' : "") + ">" + items.map(statTile).join("") + "</ul>";
+  }
+
+  // ------------------------------------------------------------- T-bill stop rates: tiles at one auction, a line chart from two
+  function auctionDates(series) {
+    var d = [];
+    (series || []).forEach(function (s) { (s && s.points || []).forEach(function (p) { if (d.indexOf(p.date) < 0) d.push(p.date); }); });
+    return d.sort();
+  }
+  function seriesTiles(series, dateLabel) {
+    return series.map(function (ser) {
+      var pts = ser.points.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }), last = pts[pts.length - 1], prev = pts.length > 1 ? pts[pts.length - 2] : null;
+      return { label: ser.label, value_pct: last.value_pct, rate_type: ser.rate_type, date: last.date, date_label: dateLabel,
+        previous: prev ? { value_pct: prev.value_pct, date: prev.date } : null, points: pts, is_test_data: !!last.is_test_data };
+    });
+  }
+  function tbillView(series, opts) {
+    series = (series || []).filter(function (s) { return s && s.points && s.points.length; }).slice(0, 3);
+    if (!series.length) return "";
+    opts = opts || {};
+    var id = opts.id || nextId("tbv"), dates = auctionDates(series);
+    var tiles = statTiles(seriesTiles(series, "Auction"), { label: "Latest T-bill stop rates" });
+    if (dates.length >= 2) return tiles + stopRates(series, opts);
+    var rows = series.map(function (ser) { var p = ser.points[0]; return [fmtDate(p.date), ser.label, pct(p.value_pct) + (p.is_test_data ? " (TEST DATA)" : "")]; });
+    return '<figure class="hub-chart wl-data wl-one-point" id="' + id + '"><figcaption><strong id="' + id + '-t">T-bill stop rates, auction ' + esc(fmtDate(dates[0])) + "</strong> " +
+      testNote(series.some(function (s) { return s.points[0].is_test_data; })) + '<span class="hub-sub" id="' + id + '-d">One auction so far: a line chart appears from the second auction.</span></figcaption>' +
+      tiles + dataTable("Treasury bill stop rates", ["Auction date", "Tenor", "Stop rate (discount rate)"], rows) + "</figure>";
+  }
+
+  // ------------------------------------------------------------- FGN Savings Bond coupons: tiles for one month, columns from two
+  function savingsView(months, opts) {
+    months = (months || []).filter(function (m) { return m && m.values && Object.keys(m.values).length; });
+    if (!months.length) return "";
+    if (months.length >= 2) return savingsCoupons(months, opts);
+    opts = opts || {};
+    var id = opts.id || nextId("sbv"), m = months[0], names = { "2y": "2-year coupon", "3y": "3-year coupon" };
+    var items = ["2y", "3y"].filter(function (k) { return m.values[k] != null; }).map(function (k) {
+      return { label: names[k], value_pct: m.values[k], rate_type: "% a year", date: null, previous: null, is_test_data: !!m.is_test_data };
+    });
+    var tiles = '<ul class="wl-stats" aria-label="FGN Savings Bond coupons">' + items.map(function (it) {
+      return '<li class="wl-stat"><span class="wl-stat-k">' + esc(it.label) + '</span><span class="wl-stat-v">' + esc(pct(it.value_pct)) + '</span><span class="wl-stat-d">% a year · ' + esc(fmtMonth(m.month)) + " offer</span></li>";
+    }).join("") + "</ul>";
+    return '<figure class="hub-chart wl-data wl-one-point" id="' + id + '"><figcaption><strong id="' + id + '-t">FGN Savings Bond coupons, ' + esc(fmtMonth(m.month)) + "</strong> " + testNote(m.is_test_data) +
+      '<span class="hub-sub" id="' + id + '-d">One monthly offer so far: a column chart appears from the second.</span></figcaption>' + tiles +
+      dataTable("FGN Savings Bond coupons", ["Offer month", "2-year coupon", "3-year coupon"], [[fmtMonth(m.month), pct(m.values["2y"]), pct(m.values["3y"])]]) + "</figure>";
+  }
+
+  // ------------------------------------------------------------- range strip on the level (low, median, high; each item a dot)
+  // Value runs up the page like a depth gauge, so it fits a phone: the
+  // waterline is the reference (default: the median of the figures shown),
+  // dots above it are filled, dots at or below it are rings (shape, not
+  // colour alone). A search box finds an item on the strip.
+  function stripSearch(rows, q, ref) {
+    q = String(q || "").trim().toLowerCase();
+    if (!q) return { matches: [], text: "" };
+    var m = rows.filter(function (r) { return String(r.name).toLowerCase().indexOf(q) >= 0; });
+    function where(r) {
+      if (!ref) return "";
+      var c = rateChange(r.value_pct, ref.value_pct);
+      return c ? (c.dir === "up" ? ", above the " : c.dir === "down" ? ", below the " : ", on the ") + ref.short + " (" + pct(ref.value_pct) + ")" : "";
+    }
+    if (!m.length) return { matches: [], text: "No fund matches “" + q + "”." };
+    if (m.length === 1) return { matches: m, text: m[0].name + ": " + pct(m[0].value_pct) + where(m[0]) + "." };
+    return { matches: m, text: m.length + " funds match: " + m.slice(0, 3).map(function (r) { return r.name + " " + pct(r.value_pct); }).join("; ") + (m.length > 3 ? "; and " + (m.length - 3) + " more." : ".") };
+  }
+  function rangeStrip(rows, opts) {
+    rows = (rows || []).filter(function (r) { return r && decParts(r.value_pct); });
+    if (!rows.length) return "";
+    opts = opts || {};
+    var id = opts.id || nextId("strip"), W = opts.width || 640, H = W < 500 ? 340 : 360, L = 44, R = W < 500 ? 104 : 120, T = 22, B = 14;
+    var vals = rows.map(function (r) { return r.value_pct; }), sorted = byValueDesc(rows);
+    var high = sorted[0], low = sorted[sorted.length - 1], mid = median(vals);
+    var ref = opts.reference || { label: "Median of the " + rows.length + " figures", short: "median", value_pct: mid };
+    if (!ref.short) ref.short = ref.label;
+    var ys = yScale(num(low.value_pct), num(high.value_pct), false, 5);
+    function y(v) { return T + (1 - (v - ys.lo) / (ys.hi - ys.lo)) * (H - T - B); }
+    var s = '<svg class="hub-svg wl-strip" viewBox="0 0 ' + W + " " + H + '" role="img" aria-labelledby="' + id + '-t ' + id + '-d" preserveAspectRatio="xMidYMid meet">';
+    ys.ticks.forEach(function (t) {
+      s += '<line class="hub-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + r1(y(t)) + '" y2="' + r1(y(t)) + '"/><text class="hub-axis" x="' + (L - 6) + '" y="' + r1(y(t) + 4) + '" text-anchor="end">' + t + "%</text>";
+    });
+    s += waterline(L, W - R, y(num(ref.value_pct)), H - B, "", "start");
+    // A simple swarm: dots at the same level spread out from the centre, 11 px apart.
+    var cx = (L + W - R) / 2, bins = {}, gap = 11;
+    rows.forEach(function (r) {
+      var yy = y(num(r.value_pct)), key = Math.round(yy / gap), k = bins[key] = (bins[key] || 0) + 1;
+      var dx = k === 1 ? 0 : (k % 2 ? 1 : -1) * Math.floor(k / 2) * gap, above = rateChange(r.value_pct, ref.value_pct).dir === "up";
+      var tip = r.name + ": " + pct(r.value_pct) + (r.is_test_data ? " (TEST DATA)" : "");
+      s += '<g class="wl-dot' + (above ? " is-above" : "") + '" data-name="' + esc(r.name) + '" data-v="' + esc(r.value_pct) + '" data-tip="' + esc(tip) + '"><circle class="hub-hit" cx="' + r1(cx + dx) + '" cy="' + r1(yy) + '" r="7"/>' +
+        '<circle class="wl-dot-m" cx="' + r1(cx + dx) + '" cy="' + r1(yy) + '" r="4.5"/></g>';
+    });
+    // Low, median (or the reference) and high, labelled on the right; labels nudged apart so they never overlap.
+    var marks = [{ k: "High", v: high.value_pct }, { k: ref.short === "median" ? "Median" : ref.short, v: ref.value_pct, water: true }, { k: "Low", v: low.value_pct }]
+      .map(function (m) { return { k: m.k, v: m.v, water: m.water, y: y(num(m.v)), ty: y(num(m.v)) }; });
+    for (var i = 1; i < marks.length; i++) if (marks[i].ty - marks[i - 1].ty < 16) marks[i].ty = marks[i - 1].ty + 16;
+    marks.forEach(function (m) {
+      s += '<path class="wl-strip-tick' + (m.water ? " is-water" : "") + '" d="M' + r1(W - R + 2) + " " + r1(m.y) + "H" + r1(W - R + 10) + '"/><text class="wl-strip-label' + (m.water ? " is-water" : "") + '" x="' + r1(W - R + 14) + '" y="' + r1(m.ty + 4) + '">' +
+        esc(m.k + " " + pct(m.v)) + "</text>";
+    });
+    s += "</svg>";
+    var leg = '<ul class="hub-legend"><li><svg class="hub-key" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" class="wl-dot-m wl-key-above"/></svg><span>Above the ' + esc(ref.short) + "</span></li>" +
+      '<li><svg class="hub-key" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" class="wl-dot-m wl-key-below"/></svg><span>At or below it</span></li>' +
+      "<li>" + waterKey() + "<span>Water line: " + esc(ref.label) + " " + esc(pct(ref.value_pct)) + "</span></li></ul>";
+    var search = '<div class="wl-search"><label for="' + id + '-q">' + esc(opts.searchLabel || "Find a fund on the strip") + '</label><input id="' + id + '-q" type="search" autocomplete="off" spellcheck="false" data-strip-search="' + id +
+      '" data-ref="' + esc(ref.value_pct) + '" data-ref-short="' + esc(ref.short) + '"><p class="wl-search-out" role="status" aria-live="polite"></p></div>';
+    var table = dataTable(opts.title || "Range of published figures", ["Fund", "Published figure"], sorted.map(function (r) { return [r.name + (r.is_test_data ? " (TEST DATA)" : ""), pct(r.value_pct)]; }));
+    var desc = opts.desc || (rows.length + " funds, each a dot. Low " + pct(low.value_pct) + ", median " + pct(mid) + ", high " + pct(high.value_pct) + ".");
+    return '<figure class="hub-chart wl-data" id="' + id + '"><figcaption><strong id="' + id + '-t">' + esc(opts.title || "Range of published figures") + "</strong> " +
+      testNote(rows.some(function (r) { return r.is_test_data; })) + '<span class="hub-sub" id="' + id + '-d">' + esc(desc) + "</span></figcaption>" + search +
+      '<div class="hub-chart-plot">' + s + '<div class="hub-tip" role="tooltip" hidden></div></div>' + leg + table + "</figure>";
+  }
+
+  // ------------------------------------------------------------- small multiples (one panel per series, one shared scale)
+  function smallMultiples(series, opts) {
+    series = (series || []).filter(function (s) { return s && s.points && s.points.filter(function (p) { return decParts(p.value_pct); }).length; });
+    if (!series.length) return "";
+    opts = opts || {};
+    var id = opts.id || nextId("sm");
+    var panels = series.map(function (ser) {
+      var pts = ser.points.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }), last = pts[pts.length - 1];
+      return '<li class="wl-sm"><span class="wl-stat-k">' + esc(ser.label) + '</span><span class="wl-sm-v">' + esc(pct(last.value_pct)) + '</span><span class="wl-stat-d">' + esc(fmtDate(last.date)) + "</span>" +
+        (pts.length > 1 ? sparkline(pts, { width: 120, height: 36 }) : '<span class="wl-sm-one">One figure so far</span>') + "</li>";
+    }).join("");
+    var rows = [];
+    series.forEach(function (ser) { ser.points.forEach(function (p) { rows.push([ser.label, fmtDate(p.date), pct(p.value_pct)]); }); });
+    return '<figure class="hub-chart wl-data" id="' + id + '"><figcaption><strong id="' + id + '-t">' + esc(opts.title || "Small multiples") + '</strong> <span class="hub-sub" id="' + id + '-d">' +
+      esc(opts.desc || "One panel per series; each line is drawn on its own range, so read the figure, not the height.") + '</span></figcaption><ul class="wl-sms">' + panels + "</ul>" +
+      dataTable(opts.title || "Small multiples", ["Series", "Date", "Figure"], rows) + "</figure>";
   }
 
   // ------------------------------------------------------------- offer timeline (opens, closes, settles, matures)
@@ -320,7 +558,11 @@
   }
 
   var api = { icon: icon, yieldByTenor: yieldByTenor, instrumentMix: instrumentMix, stopRates: stopRates, savingsCoupons: savingsCoupons,
-    fundYields: fundYields, offerTimeline: offerTimeline, RATE_STYLE: RATE_STYLE, ICON_TYPES: Object.keys(ICON_PATHS) };
+    fundYields: fundYields, offerTimeline: offerTimeline, RATE_STYLE: RATE_STYLE, ICON_TYPES: Object.keys(ICON_PATHS),
+    // data system (docs/design-system.md)
+    pct: pct, rateText: rateText, rateChange: rateChange, median: median, fmtDate: fmtDate, sparkline: sparkline, statTiles: statTiles,
+    tbillView: tbillView, savingsView: savingsView, rangeStrip: rangeStrip, stripSearch: stripSearch, smallMultiples: smallMultiples,
+    auctionDates: auctionDates };
   if (typeof module !== "undefined" && module.exports) { module.exports = api; return; }
   root.WLCharts = api;
 
@@ -341,6 +583,24 @@
   });
   ["pointerout", "focusout"].forEach(function (ev) {
     doc.addEventListener(ev, function (e) { var m = e.target.closest && e.target.closest("[data-tip]"); if (m) hide(m); });
+  });
+  // "See all" on ranked bars: reveals the rest of the same list.
+  doc.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-see-all]"); if (!b) return;
+    var list = doc.getElementById(b.getAttribute("data-see-all")), open = b.getAttribute("aria-expanded") !== "true";
+    Array.prototype.forEach.call(list.querySelectorAll("[data-extra]"), function (li) { li.hidden = !open; });
+    b.setAttribute("aria-expanded", String(open));
+    b.textContent = b.getAttribute(open ? "data-less" : "data-more");
+  });
+  // Search on a range strip: rings the matching dots and says where they sit.
+  doc.addEventListener("input", function (e) {
+    var q = e.target.closest && e.target.closest("[data-strip-search]"); if (!q) return;
+    var fig = doc.getElementById(q.getAttribute("data-strip-search")), dots = fig.querySelectorAll(".wl-dot");
+    var rows = Array.prototype.map.call(dots, function (d) { return { name: d.getAttribute("data-name"), value_pct: d.getAttribute("data-v"), el: d }; });
+    var res = stripSearch(rows, q.value, { value_pct: q.getAttribute("data-ref"), short: q.getAttribute("data-ref-short") });
+    rows.forEach(function (r) { r.el.classList.toggle("is-found", res.matches.indexOf(r) >= 0); });
+    fig.classList.toggle("is-searching", res.matches.length > 0);
+    fig.querySelector(".wl-search-out").textContent = res.text;
   });
   doc.addEventListener("keydown", function (e) { if (e.key === "Escape") Array.prototype.forEach.call(doc.querySelectorAll(".hub-tip"), function (t) { t.hidden = true; }); });
 })(typeof window !== "undefined" ? window : globalThis);

@@ -106,6 +106,12 @@ It publishes every Wednesday, after the Treasury bill auction, Lagos time.
   colour-blindness validator; the scatter adds marker shapes.
 - Rates by tenor and the mix show only the latest auction per T-bill tenor or
   FGN bond; the history is on Trends.
+- Data system (Jan 2027): snapshot tiles per instrument on Home; on Trends,
+  T-bill stat tiles at one auction (the line chart from two), the 10
+  highest fund figures with See all and a range strip with search; Offers
+  grouped by instrument with a Cards/Table toggle and one Filter button on
+  phones. Rules, references and the colour checks: `docs/design-system.md`,
+  "Data system". Showcase: `/hub/design-system/` (not released publicly).
 
 ## Daily data: import and fetchers
 
