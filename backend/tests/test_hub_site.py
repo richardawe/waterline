@@ -55,10 +55,17 @@ def test_home_starts_with_the_agreed_headline():
 
 
 @pytest.mark.parametrize("page", OFFER_PAGES, ids=lambda p: p.relative_to(HUB).as_posix())
-def test_notice_on_every_offer_page_marked_as_draft(page):
+def test_notice_on_every_offer_page_without_a_draft_label(page):
     html = _text(page)
     assert NOTICE in html
-    assert "Draft notice: awaiting approval by a lawyer." in html
+    assert "hub-draft" not in html and "lawyer" not in html  # legal clearance confirmed 2 Jan 2027
+
+
+def test_public_pages_carry_no_lawyer_draft_labels():
+    for page in PUBLIC_PAGES:
+        html = _text(page)
+        assert "hub-test-note" not in html and "awaiting review" not in html.lower(), page
+        assert "awaiting approval by a lawyer" not in html.lower(), page
 
 
 @pytest.mark.parametrize("page", HUB_PAGES, ids=lambda p: p.relative_to(HUB).as_posix())
@@ -156,9 +163,9 @@ def _tree(root: Path) -> dict:
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
 
-def test_release_switch_is_off_in_the_repository():
+def test_release_switch_is_on_in_the_repository():
     cfg = site_release.load_config(ROOT)
-    assert cfg == {"hub_release": False, "lenders_path": "/lenders/"}
+    assert cfg == {"hub_release": True, "lenders_path": "/lenders/"}
 
 
 def test_release_off_changes_nothing(tmp_path):
@@ -230,14 +237,28 @@ def test_release_script_refuses_to_force_a_release_in_the_repository():
 def test_blog_build_keeps_hub_out_of_robots_and_adds_lenders_only_after_release(tmp_path, monkeypatch):
     from scripts import build_blog_static
 
-    robots = build_blog_static._build_robots("https://waterline.ng")
-    assert "Disallow: /hub/" in robots and "Disallow: /preview/" in robots
-    assert "Disallow: /hub/" in _text(ROOT / "robots.txt")
+    (tmp_path / "deploy").mkdir()
+    cfg = tmp_path / "deploy" / "site-release.json"
+    monkeypatch.setattr(build_blog_static, "REPO_ROOT", tmp_path)
+    cfg.write_text(json.dumps({"hub_release": False, "lenders_path": "/lenders/"}))
+    robots_off = build_blog_static._build_robots("https://waterline.ng")
+    assert "Disallow: /hub/" in robots_off and "Disallow: /preview/" in robots_off
+    assert "Allow: /offers/" not in robots_off
     off = build_blog_static._build_sitemap([], "https://waterline.ng")
     assert "/lenders/" not in off and "<loc>https://waterline.ng/collections/</loc>" in off
-    (tmp_path / "deploy").mkdir()
-    (tmp_path / "deploy" / "site-release.json").write_text(json.dumps({"hub_release": True, "lenders_path": "/lenders/"}))
-    monkeypatch.setattr(build_blog_static, "REPO_ROOT", tmp_path)
+    cfg.write_text(json.dumps({"hub_release": True, "lenders_path": "/lenders/"}))
+    robots_on = build_blog_static._build_robots("https://waterline.ng")
+    # The public pages at the site root are crawlable; /hub/ (password-protected) is not.
+    for page in site_release.PUBLIC_HUB_PAGES:
+        assert f"Allow: /{page}/" in robots_on
+    assert build_blog_static.HUB_PUBLIC_ROUTES == [f"/{p}/" for p in site_release.PUBLIC_HUB_PAGES]
+    for rule in ("/hub/", "/preview/", "/admin.html", "/collections/app/", "/collections/ops/", "/collections/p/"):
+        assert f"Disallow: {rule}" in robots_on
+    # The committed robots.txt matches the released state.
+    committed = _text(ROOT / "robots.txt")
+    assert "Disallow: /hub/" in committed and "Disallow: /collections/info/" in committed
+    for page in site_release.PUBLIC_HUB_PAGES:
+        assert f"Allow: /{page}/" in committed
     on = build_blog_static._build_sitemap([], "https://waterline.ng")
     assert "<loc>https://waterline.ng/lenders/</loc>" in on
     for path in ("/", "/blog/", "/collections/", "/collections/schools/", "/collections/estates/", "/collections/recovery-cost/"):

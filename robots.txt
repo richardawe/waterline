@@ -1,6 +1,16 @@
 User-agent: *
 Allow: /
 Allow: /blog/
+Allow: /offers/
+Allow: /offer/
+Allow: /trends/
+Allow: /archive/
+Allow: /learn/
+Allow: /about/
+Allow: /privacy/
+Allow: /terms/
+Allow: /confirm/
+Allow: /preferences/
 Disallow: /preview/
 Disallow: /hub/
 Disallow: /admin.html

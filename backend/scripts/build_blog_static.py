@@ -298,11 +298,19 @@ def _build_sitemap(posts: list[BlogPost], base_url: str) -> str:
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{entries}</urlset>\n'
 
 
+# Public investment hub pages copied to the site root at release; keep in step
+# with PUBLIC_HUB_PAGES in scripts/site_release.py. /hub/ itself stays
+# disallowed: after release it holds only the password-protected pages.
+HUB_PUBLIC_ROUTES = ["/offers/", "/offer/", "/trends/", "/archive/", "/learn/", "/about/", "/privacy/", "/terms/",
+                     "/confirm/", "/preferences/"]
+
+
 def _build_robots(base_url: str) -> str:
+    hub_allow = "".join(f"Allow: {p}\n" for p in HUB_PUBLIC_ROUTES) if _hub_lenders_path() else ""
     return f"""User-agent: *
 Allow: /
 Allow: /blog/
-Disallow: /preview/
+{hub_allow}Disallow: /preview/
 Disallow: /hub/
 Disallow: /admin.html
 Disallow: /collections/app/

@@ -147,7 +147,9 @@ def test_sitemap_has_yyyy_mm_dd_lastmod_on_every_url():
     ]
     posts[1].updated_at = datetime(2026, 9, 10, tzinfo=timezone.utc)
     xml = build_blog_static._build_sitemap(posts, "https://waterline.ng")
-    assert xml.count("<lastmod>") == xml.count("<loc>") == 8
+    # 6 static pages + the lenders page (hub release is on) + 2 posts
+    assert xml.count("<lastmod>") == xml.count("<loc>") == 9
+    assert "<loc>https://waterline.ng/lenders/</loc>" in xml
     assert all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) for d in re.findall(r"<lastmod>([^<]*)</lastmod>", xml))
     # posts use updated_at (same as Article dateModified); /blog/ uses the newest post
     assert "<loc>https://waterline.ng/blog/newer/</loc><lastmod>2026-09-10</lastmod>" in xml
