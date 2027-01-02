@@ -54,7 +54,9 @@ test('the connect button is absent without a partner', () => {
 });
 
 test('with a partner: the button, the firm and licence, and the form with the exact consent', () => {
-  const html = H.buyPanel(offer({ connect: CONNECT }));
+  // Since 2 Jan 2027 the button shows after "I want to buy this" is answered, not in the How to buy panel.
+  assert.doesNotMatch(H.buyPanel(offer({ connect: CONNECT })), /Connect me with this firm/);
+  const html = H.demandHtml(offer({ connect: CONNECT, demand: { questions: [], consent_text: 'x', connect_after: true } }), true);
   assert.match(html, />Connect me with this firm<\/button>/);
   assert.match(html, /<strong>Sample Securities Limited<\/strong> <span class="hub-sub">SEC licence: Broker\/Dealer, SAMPLE-0001<\/span>/);
   assert.match(html, /<form id="connect-form"[^>]* hidden/);

@@ -79,6 +79,7 @@ app.include_router(hub_public.router)
 app.include_router(hub_public.submissions_router)
 app.include_router(hub_public.engine_router)
 app.include_router(hub_public.pages_router)
+app.include_router(hub_public.go_router)
 app.include_router(hub_admin.router)
 
 

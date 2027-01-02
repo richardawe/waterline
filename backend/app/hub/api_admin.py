@@ -17,11 +17,11 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.hub import brevo as brevo_mod
-from app.hub import checks, emails, exports, how_to_buy, importer, intros, reports, service, settings_store, test_data
+from app.hub import buy_routes, checks, demand, emails, exports, how_to_buy, importer, intros, reports, service, settings_store, test_data
 from app.hub import instruments as ins
 from app.hub.api_public import build_offer, require_feature, today
 from app.hub.models import (
-    HubDraft, HubEdition, HubEmailOutbox, HubEvent, HubForwardVisit, HubIntroRequest, HubOffer, HubPartner, HubSubscriber,
+    HubDraft, HubEdition, HubEmailOutbox, HubEvent, HubForwardVisit, HubIntroRequest, HubOffer, HubPartner, HubRoute, HubSubscriber,
     IntroStatus, OfferStatus, SubscriberStatus,
 )
 from app.hub.timeutil import EDITION_TIMING, EDITION_WEEKDAY_NAME, next_edition_date
@@ -569,6 +569,108 @@ def set_intro_status(request_id: str, body: StatusIn, db: Session = Depends(get_
     service.log(db, "intro_request_status", request_id=r.id, status=body.status)
     db.commit()
     return intros.request_out(r)
+
+
+# --- buy routes, clicks, demand and the homepage question ---------------------
+
+@router.get("/routes")
+def list_routes(db: Session = Depends(get_db)):
+    """Every route, alphabetically by firm, with the offer title for
+    offer-specific ones."""
+    rows = db.scalars(select(HubRoute)).all()
+    titles = buy_routes._titles(db)
+    out = sorted((dict(buy_routes.route_out(r), offer_title=titles.get(r.offer_slug) if r.offer_slug else None) for r in rows),
+                 key=lambda x: (x["firm"].casefold(), x["offer_slug"] or "", x["id"]))
+    return {"routes": out, "label": buy_routes.LABEL, "instrument_types": {t.key: t.plural for t in ins.TYPES.values()},
+            "offers": [{"slug": s, "title": t} for s, t in sorted(titles.items(), key=lambda x: x[1].casefold())]}
+
+
+def _save_route(db: Session, body: dict, r: HubRoute | None) -> dict:
+    try:
+        r = buy_routes.save(db, body, r)
+    except buy_routes.RouteError as e:
+        raise HTTPException(422, str(e)) from None
+    service.log(db, "route_saved", route_id=r.id, firm=r.firm, active=r.active, instrument_types=r.instrument_types)
+    db.commit()
+    return buy_routes.route_out(r)
+
+
+@router.post("/routes")
+def create_route(body: dict = Body(...), db: Session = Depends(get_db)):
+    return _save_route(db, body, None)
+
+
+@router.put("/routes/{route_id}")
+def update_route(route_id: str, body: dict = Body(...), db: Session = Depends(get_db)):
+    r = db.get(HubRoute, route_id)
+    if r is None:
+        raise HTTPException(404, "Route not found")
+    return _save_route(db, body, r)
+
+
+@router.delete("/routes/{route_id}")
+def delete_route(route_id: str, db: Session = Depends(get_db)):
+    """Removes a route. Its past clicks stay counted under its firm."""
+    r = db.get(HubRoute, route_id)
+    if r is None:
+        raise HTTPException(404, "Route not found")
+    db.delete(r)
+    service.log(db, "route_deleted", route_id=route_id, firm=r.firm)
+    db.commit()
+    return {"deleted": route_id}
+
+
+@router.post("/routes/import")
+def import_routes(records=Body(...), dry_run: bool = False, db: Session = Depends(get_db)):
+    """'Import routes': a JSON array, such as data/investment-hub/hub-routes-2027-01-02.json.
+    Same firm, link, offer and types updates the saved route; nothing is deleted.
+    With dry_run=true the file is checked and nothing is saved."""
+    try:
+        report = buy_routes.import_routes(db, records, dry_run=dry_run)
+    except buy_routes.RouteError as e:
+        raise HTTPException(422, str(e)) from None
+    if not dry_run:
+        service.log(db, "routes_imported", created=len(report["created"]), updated=len(report["updated"]),
+                    rejected=len(report["rejected"]))
+        db.commit()
+    return report
+
+
+def _csv(text: str, name: str) -> Response:
+    return Response(text, media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/clicks")
+def clicks(db: Session = Depends(get_db)):
+    """Route clicks by offer, by firm and by instrument: 7 days, 30 days, all time."""
+    return buy_routes.clicks_summary(db, service.now())
+
+
+@router.get("/clicks.csv")
+def clicks_csv(db: Session = Depends(get_db)):
+    return _csv(buy_routes.clicks_csv(buy_routes.clicks_summary(db, service.now())), f"waterline-route-clicks-{today().isoformat()}.csv")
+
+
+@router.get("/demand")
+def demand_summary(db: Session = Depends(get_db)):
+    """"I want to buy this" answers by offer and by instrument, with the latest answers."""
+    return demand.summary(db)
+
+
+@router.get("/demand.csv")
+def demand_csv(db: Session = Depends(get_db)):
+    """Counts only; no email addresses."""
+    return _csv(demand.summary_csv(demand.summary(db)), f"waterline-demand-{today().isoformat()}.csv")
+
+
+@router.get("/invest-question")
+def invest_tally(db: Session = Depends(get_db)):
+    return demand.invest_tally(db, service.now())
+
+
+@router.get("/invest-question.csv")
+def invest_csv(db: Session = Depends(get_db)):
+    return _csv(demand.invest_csv(demand.invest_tally(db, service.now())), f"waterline-how-people-invest-{today().isoformat()}.csv")
 
 
 @router.get("/schema")

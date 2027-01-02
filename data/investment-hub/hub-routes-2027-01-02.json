@@ -1,0 +1,645 @@
+[
+ {
+  "firm": "Afrinvest Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-afrinvest-plutus-fund",
+  "url": "https://afrinvest.com/asset-management-overview/afrinvest-plutus-fund/",
+  "minimum": "₦5,000",
+  "source_url": "https://afrinvest.com/asset-management-overview/afrinvest-plutus-fund/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Afrinvest Securities Limited",
+  "instrument_types": [
+   "fgn_savings_bond"
+  ],
+  "offer_slug": null,
+  "url": "https://afrinvest.com/asset-management-overview/fgn-savings-bond/",
+  "minimum": "₦5,000",
+  "source_url": "https://afrinvest.com/asset-management-overview/fgn-savings-bond/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Afrinvest Securities Limited",
+  "instrument_types": [
+   "reit"
+  ],
+  "offer_slug": null,
+  "url": "https://afrinvest.com/about-us/afrinvest-securities/",
+  "minimum": null,
+  "source_url": "https://afrinvest.com/about-us/afrinvest-securities/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Afrinvest Securities Limited",
+  "instrument_types": [
+   "treasury_bill",
+   "fgn_bond"
+  ],
+  "offer_slug": null,
+  "url": "https://afrinvest.com/about-us/afrinvest-securities/",
+  "minimum": null,
+  "source_url": "https://afrinvest.com/about-us/afrinvest-securities/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Alpha10 Fund Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-alpha10-money-market-fund",
+  "url": "https://alpha10group.com/asset-management/",
+  "minimum": "₦1,000",
+  "source_url": "https://alpha10group.com/asset-management/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Anchoria Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-anchoria-money-market-fund",
+  "url": "https://anchoriaam.com/anchoria-money-market-fund/",
+  "minimum": "₦5,000",
+  "source_url": "https://anchoriaam.com/anchoria-money-market-fund/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "ARM Investment Managers Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-arm-money-market-fund",
+  "url": "https://armone.arm.com.ng/login",
+  "minimum": "₦1,000",
+  "source_url": "https://www.arm.com.ng/wp-content/uploads/2026/11/ARM-Mutual-Funds-Fact-Sheet-June-2026.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "AVA Global Asset Managers Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-ava-gam-money-market-fund",
+  "url": "https://avacapitalgroup.com/ava-gam-money-market-mutual-fund/",
+  "minimum": "₦20,000",
+  "source_url": "https://avacapitalgroup.com/ava-gam-money-market-mutual-fund/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "AXA Mansard Investments Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-axa-mansard-money-market-fund",
+  "url": "https://www.axamansard.com/faqs/",
+  "minimum": "₦2,000",
+  "source_url": "https://www.axamansard.com/faqs/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "CardinalStone Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-cardinalstone-money-market-fund",
+  "url": "https://cardinalstoneassetmanagement.com/wp-content/uploads/2025/01/Mutual-Funds-December-Fact-Sheet.pdf",
+  "minimum": "₦100,000",
+  "source_url": "https://cardinalstoneassetmanagement.com/wp-content/uploads/2025/01/Mutual-Funds-December-Fact-Sheet.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Chapel Hill Denham Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-chapel-hill-denham-money-market-fund",
+  "url": "https://app.investnaija.com/auth/signup",
+  "minimum": "₦1,000",
+  "source_url": "https://chapelhilldenham.com/wp-content/uploads/2026/10/CHDM-Monthly-Factsheets_September-2026.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Chapel Hill Denham Securities (InvestNaija)",
+  "instrument_types": [
+   "reit"
+  ],
+  "offer_slug": null,
+  "url": "https://app.investnaija.com/auth/signup",
+  "minimum": null,
+  "source_url": "https://chapelhilldenham.com/securities-trading/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Comercio Partners Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-comercio-partners-money-market-fund",
+  "url": "https://invest.comerciopartners.com/wp-content/uploads/2025/10/CP-Mutual-Funds-Factsheet-September-2025.pdf",
+  "minimum": "₦10,000",
+  "source_url": "https://invest.comerciopartners.com/wp-content/uploads/2025/10/CP-Mutual-Funds-Factsheet-September-2025.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Cordros Securities Limited",
+  "instrument_types": [
+   "reit"
+  ],
+  "offer_slug": null,
+  "url": "https://app.cordros.com/register",
+  "minimum": null,
+  "source_url": "https://cordros.com/securities/about-us",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Cordros Securities Limited",
+  "instrument_types": [
+   "treasury_bill",
+   "fgn_bond"
+  ],
+  "offer_slug": null,
+  "url": "https://app.cordros.com/register",
+  "minimum": null,
+  "source_url": "https://cordros.com/securities/fixed-income-trading",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Coremars Asset Management",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-coremars-money-market-fund",
+  "url": "https://coremars.com/coremars-money-market-fund",
+  "minimum": "₦5,000",
+  "source_url": "https://coremars.com/coremars-money-market-fund",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Coronation Merchant Bank Limited",
+  "instrument_types": [
+   "treasury_bill",
+   "fgn_bond"
+  ],
+  "offer_slug": null,
+  "url": "https://www.coronationmb.com/what-we-do/global-markets-treasury/",
+  "minimum": null,
+  "source_url": "https://www.coronationmb.com/what-we-do/global-markets-treasury/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "DLM Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-dlm-money-market-fund",
+  "url": "https://dlm.group/moneymarketfund.html",
+  "minimum": "₦10,000",
+  "source_url": "https://dlm.group/moneymarketfund.html",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "DLM Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-rt-briscoe-savings-investment-fund",
+  "url": "https://dlm.group/data/RT_Briscoe_Fact_Sheet_August_2026.pdf",
+  "minimum": "₦10,000",
+  "source_url": "https://dlm.group/data/RT_Briscoe_Fact_Sheet_August_2026.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "EDC Fund Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-edc-money-market-fund-class-a",
+  "url": "https://ecobank.com/upload/fundsDocs/20251231115711409F.pdf",
+  "minimum": null,
+  "source_url": "https://ecobank.com/upload/fundsDocs/20251231115711409F.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "EDC Fund Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-edc-money-market-fund-class-b",
+  "url": "https://www.ecobank.com/upload/fundsDocs/202511070426008984.pdf",
+  "minimum": "₦50,000,000",
+  "source_url": "https://www.ecobank.com/upload/fundsDocs/202511070426008984.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Emerging Africa Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-emerging-africa-money-market-fund",
+  "url": "https://emergingafricagroup.com/wp-content/uploads/2026/02/FUN-FACT-SHEET-DEC-26.pdf",
+  "minimum": "₦5,000",
+  "source_url": "https://emergingafricagroup.com/wp-content/uploads/2026/02/FUN-FACT-SHEET-DEC-26.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "FCMB Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-fcmbam-money-market-fund",
+  "url": "https://fcmbassetmanagement.com/uploads/report/fcmbam-20260402132943-doc.pdf",
+  "minimum": "₦1,000",
+  "source_url": "https://fcmbassetmanagement.com/uploads/report/fcmbam-20260402132943-doc.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "First Ally Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-first-ally-money-market-fund",
+  "url": "https://first-allyasset.com/money-market-fund/",
+  "minimum": "₦5,000",
+  "source_url": "https://first-allyasset.com/money-market-fund/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "First Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-first-asset-money-market-fund",
+  "url": "https://first-assetmanagement.com/wp-content/uploads/2026/09/First-Asset-Mutual-Funds-Factsheet-August-2026.pdf",
+  "minimum": "₦5,000",
+  "source_url": "https://first-assetmanagement.com/wp-content/uploads/2026/09/First-Asset-Mutual-Funds-Factsheet-August-2026.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "FSDH Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-coral-money-market-fund",
+  "url": "https://www.fsdhaml.com/coral-money-market-fund/",
+  "minimum": "₦5,000",
+  "source_url": "https://www.fsdhaml.com/coral-money-market-fund/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "FSDH Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-fsdh-infrastructure-debt-fund-series-1",
+  "url": "https://www.fsdhaml.com/",
+  "minimum": "₦10,000,000",
+  "source_url": "https://www.fsdhaml.com/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "FSDH Merchant Bank Limited",
+  "instrument_types": [
+   "treasury_bill",
+   "fgn_bond"
+  ],
+  "offer_slug": null,
+  "url": "https://rib.fsdhgroup.com/signup",
+  "minimum": null,
+  "source_url": "https://fsdhmerchantbank.com/treasury-and-global-markets/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "FSL Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-fsl-money-market-fund",
+  "url": "https://fslassetmanagementfunds.com/Faq",
+  "minimum": "₦10,000",
+  "source_url": "https://fslassetmanagementfunds.com/Faq",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Greenwich Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-greenwich-plus-money-market-fund",
+  "url": "https://www.greenwichbankgroup.com/wp-content/uploads/2020/11/GPLUS_SUBSCRIPTION_FORM.pdf",
+  "minimum": "₦10,000",
+  "source_url": "https://www.greenwichbankgroup.com/wp-content/uploads/2020/11/GPLUS_SUBSCRIPTION_FORM.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Guaranty Trust Fund Managers",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-guaranty-trust-investment-fund-724",
+  "url": "https://www.gtfundmanagers.com/wp-content/uploads/2026/11/GTFM-Fact-Sheet-Q3-2026-1.pdf",
+  "minimum": "₦1,000",
+  "source_url": "https://www.gtfundmanagers.com/wp-content/uploads/2026/11/GTFM-Fact-Sheet-Q3-2026-1.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Guaranty Trust Fund Managers",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-guaranty-trust-money-market-fund",
+  "url": "https://www.gtfundmanagers.com/wp-content/uploads/2026/11/GTFM-Fact-Sheet-Q3-2026-1.pdf",
+  "minimum": "₦1,000",
+  "source_url": "https://www.gtfundmanagers.com/wp-content/uploads/2026/11/GTFM-Fact-Sheet-Q3-2026-1.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Mango Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-mango-naira-money-market-fund",
+  "url": "https://mangoam.com/wp-content/uploads/2025/02/MANGO-Naira-Money-Market-Fund-Prospectus-30122024-FINAL.pdf",
+  "minimum": null,
+  "source_url": "https://mangoam.com/wp-content/uploads/2025/02/MANGO-Naira-Money-Market-Fund-Prospectus-30122024-FINAL.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Meristem Stockbrokers Limited",
+  "instrument_types": [
+   "treasury_bill",
+   "fgn_bond"
+  ],
+  "offer_slug": null,
+  "url": "https://stockbroking.meristemng.com/",
+  "minimum": null,
+  "source_url": "https://stockbroking.meristemng.com/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Meristem Stockbrokers Limited (Meritrade)",
+  "instrument_types": [
+   "reit"
+  ],
+  "offer_slug": null,
+  "url": "https://app.meritrade.com/sign-up",
+  "minimum": "₦10,000",
+  "source_url": "https://meritrade.com/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Myrtle Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-myrtle-nest-money-market-fund",
+  "url": "https://myrtleng.com/downloads/Prospectus_Myrtle_Nest_MyNest_Money_Market_Fund.pdf",
+  "minimum": "₦5,000",
+  "source_url": "https://myrtleng.com/downloads/Prospectus_Myrtle_Nest_MyNest_Money_Market_Fund.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Norrenberger Investment & Capital Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-norrenberger-money-market-fund",
+  "url": "https://assetmanagement.norrenberger.com/wp-content/uploads/2026/06/NMMF-Factsheet-May-2026.pdf",
+  "minimum": "₦5,000",
+  "source_url": "https://assetmanagement.norrenberger.com/wp-content/uploads/2026/06/NMMF-Factsheet-May-2026.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Novambl Asset Management",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-nova-prime-money-market-fund",
+  "url": "https://www.novabank.ng/wp-content/uploads/2023/08/FAQS_FOR_NOVA_PRIME_MONEY_MARKET_FUND_1.pdf",
+  "minimum": "₦10,000",
+  "source_url": "https://www.novabank.ng/wp-content/uploads/2023/08/FAQS_FOR_NOVA_PRIME_MONEY_MARKET_FUND_1.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Parthian Capital Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-parthian-money-market-fund",
+  "url": "https://parthiancapitalng.com/wp-content/uploads/2025/11/FAQ-Parthian-Money-Market-Fund-2.pdf",
+  "minimum": "₦5,000",
+  "source_url": "https://parthiancapitalng.com/wp-content/uploads/2025/11/FAQ-Parthian-Money-Market-Fund-2.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "SCM Capital Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-scm-capital-money-market-fund",
+  "url": "https://assetmanagement.scmcapitalng.com/wp-content/uploads/2026/03/FACT-SHEET-MONEY-MARKET-FUND-Feb-2026.pdf",
+  "minimum": null,
+  "source_url": "https://assetmanagement.scmcapitalng.com/wp-content/uploads/2026/03/FACT-SHEET-MONEY-MARKET-FUND-Feb-2026.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Stanbic IBTC Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-stanbic-ibtc-money-market-fund",
+  "url": "https://www.stanbicibtcassetmanagement.com/nigeriaassetmanagement/individual-investor/products-and-services/mutual-funds/Stanbic-IBTC-Money-Market-Fund",
+  "minimum": "₦5,000",
+  "source_url": "https://www.stanbicibtcassetmanagement.com/nigeriaassetmanagement/individual-investor/products-and-services/mutual-funds/Stanbic-IBTC-Money-Market-Fund",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Stanbic IBTC Stockbrokers Limited",
+  "instrument_types": [
+   "fgn_bond"
+  ],
+  "offer_slug": null,
+  "url": "https://www.sislbrokerage.com/auth/signup",
+  "minimum": null,
+  "source_url": "https://www.stanbicibtcstockbrokers.com/nigeriastockbroking/stockbroking",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Stanbic IBTC Stockbrokers Limited",
+  "instrument_types": [
+   "fgn_savings_bond"
+  ],
+  "offer_slug": null,
+  "url": "https://www.sislbrokerage.com/auth/signup",
+  "minimum": "₦5,000",
+  "source_url": "https://www.stanbicibtcstockbrokers.com/nigeriastockbroking/stockbroking",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Stanbic IBTC Stockbrokers Limited",
+  "instrument_types": [
+   "reit"
+  ],
+  "offer_slug": null,
+  "url": "https://www.sislbrokerage.com/auth/signup",
+  "minimum": null,
+  "source_url": "https://www.stanbicibtcstockbrokers.com/nigeriastockbroking/stockbroking",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "STL Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-stl-money-market-fund",
+  "url": "https://stlassetmgt.com/stl-money-market-fund-page/",
+  "minimum": "₦5,000",
+  "source_url": "https://stlassetmgt.com/stl-money-market-fund-page/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "United Capital Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-united-capital-money-market-fund",
+  "url": "https://www.investnow.ng/",
+  "minimum": "₦10,000",
+  "source_url": "https://unitedcapitalplcgroup.com/factsheet/july-2026/United-Capital-Money-Market-Fund.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "United Capital Securities Limited",
+  "instrument_types": [
+   "reit"
+  ],
+  "offer_slug": null,
+  "url": "https://www.investnow.ng/",
+  "minimum": null,
+  "source_url": "https://unitedcapitalplcgroup.com/securities/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "United Capital Securities Limited",
+  "instrument_types": [
+   "treasury_bill",
+   "fgn_bond",
+   "fgn_savings_bond"
+  ],
+  "offer_slug": null,
+  "url": "https://www.investnow.ng/",
+  "minimum": null,
+  "source_url": "https://unitedcapitalplcgroup.com/securities/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "ValuAlliance Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-valualliance-money-market-fund",
+  "url": "https://valualliance.com/valualliance-money-market-fund/",
+  "minimum": "₦10,000",
+  "source_url": "https://valualliance.com/valualliance-money-market-fund/",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Vetiva Fund Managers",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-vetiva-money-market-fund",
+  "url": "https://vetiva-invest.com/v2/onboarding",
+  "minimum": "₦5,000",
+  "source_url": "https://vetiva.com/download/831",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Vetiva Securities Limited",
+  "instrument_types": [
+   "reit"
+  ],
+  "offer_slug": null,
+  "url": "https://vetiva-invest.com/v2/onboarding",
+  "minimum": null,
+  "source_url": "https://vetiva.com/page/securities-brokerage-and-dealing",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Zedcrest Investment Managers Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-zedcrest-money-market-fund",
+  "url": "https://app.zedcrestwealth.com/register",
+  "minimum": "₦1,000",
+  "source_url": "https://blog.zedcrestwealth.com/wp-content/uploads/2026/10/Zedcrest_Mutual-Funds-Fact-Sheet-September-2026.pdf",
+  "checked_date": "2027-01-02",
+  "active": true
+ },
+ {
+  "firm": "Zenith Asset Management Limited",
+  "instrument_types": [
+   "fund"
+  ],
+  "offer_slug": "money-market-or-mutual-fund-zenith-money-market-fund",
+  "url": "https://quantumzenithasset.com.ng/zenith-money-market-fund/",
+  "minimum": "₦10,000",
+  "source_url": "https://quantumzenithasset.com.ng/zenith-money-market-fund/",
+  "checked_date": "2027-01-02",
+  "active": true
+ }
+]

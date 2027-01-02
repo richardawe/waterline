@@ -77,13 +77,15 @@ It publishes every Wednesday, after the Treasury bill auction, Lagos time.
   yield, discount rate, profit rate, fund return and distribution yield are
   never merged; a profit rate is never called a yield.
 - Private deals are not an instrument type and cannot be added. Links with
-  tracking or referral codes are refused. Crowdfunding rows link only to the
+  tracking or referral codes are refused (route links too; the UTM
+  parameters are added only by the /go/ redirect). Crowdfunding rows link only to the
   intermediary's own portal and need an SEC register link (sec.gov.ng) or a
   checked date.
 - No payments, reservations, expressions of interest or invest actions; no
-  BVN, NIN, ID documents or account numbers. The only contact form on an
-  offer is "Connect me with this firm" (below), which passes a visitor's
-  details to one licensed firm with their consent.
+  BVN, NIN, ID documents or account numbers. The forms on an offer are
+  "I want to buy this" (tap answers, email optional) and then "Connect me
+  with this firm" (below), which passes a visitor's details to one licensed
+  firm with their consent.
 - Every type has an optional public **Summary** field (`public_summary`, at
   most 400 characters) shown on the card and at the top of the offer page.
   The **Private notes** (`notes`) stay admin only: they can hold collection
@@ -169,6 +171,58 @@ wording is unchanged. The public config API, emails and exports still carry
 - Migration `d4b8f1a6c2e9` adds the two tables only (no rows).
 - Privacy page: "Introductions to a licensed firm", under the Nigeria Data
   Protection Act 2023.
+
+## Where you can buy this, click counts and demand (Jan 2027)
+
+- **Routes** (table `hub_route`, hub admin → **Routes**): firm, instrument
+  types, an optional offer (its slug), the firm's own sign-up or product
+  page, the published minimum if known, the firm's official page as the
+  source, the date checked, and active. An offer-specific route shows on that
+  offer only; a route with no offer shows on every offer of its types.
+  Offer pages list the active routes as "Where you can buy this",
+  alphabetically by firm, with no ranking or scores; cards say how many
+  firms are listed. With no active route the How to buy wording above is
+  the fallback. `GET/POST/PUT/DELETE /hub/admin/routes`.
+- **Seed** (checked 2 Jan 2027): `data/investment-hub/hub-routes-2027-01-02.json`,
+  53 routes from the partner shortlist and the fund factsheets. Every link
+  and source returned 200 with a browser user agent on that date. It is
+  loaded only by hand: hub admin → Routes → Import routes ("Check file"
+  first; `POST /hub/admin/routes/import?dry_run=true`). Same firm, link,
+  offer and types updates a route; nothing is deleted. No migration inserts
+  routes. `data/` is not uploaded to the site.
+- **Click tracking.** Every route link is
+  `https://api.waterline.ng/go/<route_id>?offer=<slug>&s=<tab id>`. It logs
+  the offer, route, firm, instrument type, time, the referring hub page and
+  a SHA-256 hash of a random id the page keeps for the browser tab
+  (sessionStorage, no cookie) in `hub_route_click`, then redirects (302) to
+  the stored route URL with `utm_source=waterline&utm_medium=referral&utm_campaign=<instrument>`,
+  keeping the URL's own query string. No IP address, user agent or
+  personal data is stored; known bots and empty user agents are redirected
+  but not counted. Only a stored, active route URL can be the target: there
+  is no parameter for another address. Another site's referrer is kept as
+  its host only. Hub admin → **Route clicks**: by offer, firm and instrument
+  over 7 days, 30 days and all time, with a CSV (`/hub/admin/clicks.csv`).
+- **"I want to buy this"** (table `hub_demand`) is on every offer page:
+  amount range, timing (this week, this month, just looking) and preferred
+  route (bank, broker app, fund manager, not sure), each one tap. Email is
+  optional; with one, the consent box ("Waterline may contact me about this
+  offer. My details go to a licensed firm only if I agree to that later.")
+  must be ticked, and its text and time are kept. Without one, the answers
+  are stored with no contact details. Any other field (BVN, bank, ID) is
+  refused with 422. One set of answers per tab and offer.
+  `POST /hub/public/demand`. After answering, "Connect me with this firm"
+  shows when an active partner covers the type (hidden otherwise). Abuse
+  protection: the honeypot and per-IP limit for every answer; with an email,
+  also Turnstile, the email check, one per address per offer a day and the
+  hourly cap. Hub admin → **Demand**: by offer and by instrument with the
+  latest answers, and a CSV of counts only (`/hub/admin/demand.csv`).
+- **Homepage question** "How do you invest today?" (table
+  `hub_invest_answer`): bank, broker app, fund manager app, a friend or
+  adviser, I don't yet. One answer per tab (unique hashed id).
+  `POST /hub/public/invest-question`. The tally and its CSV are under hub
+  admin → Demand (`/hub/admin/invest-question.csv`).
+- Migration `e6a2c9d4f1b7` adds the four tables only (no rows). Nothing is
+  sent. The privacy page covers the answers and click counts.
 
 ## Daily data: import and fetchers
 

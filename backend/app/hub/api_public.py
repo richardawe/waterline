@@ -17,18 +17,19 @@ import time
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.hub import brevo as brevo_mod
 from app.collections import email_check, form_guard
-from app.hub import checks, emails, how_to_buy, intros, pages, service, settings_store, trends
+from app.hub import buy_routes, checks, demand, emails, how_to_buy, intros, pages, service, settings_store, trends
 from app.hub import instruments as ins
-from app.hub.models import (HubForwardVisit, HubIntroRequest, HubOffer, HubPartner, HubSubscriber, IntroStatus, OfferStatus,
-                            SubscriberStatus)
+from app.hub.models import (HubDemand, HubForwardVisit, HubIntroRequest, HubInvestAnswer, HubOffer, HubPartner, HubRoute,
+                            HubSubscriber, IntroStatus, OfferStatus, SubscriberStatus)
 from app.hub.preview_auth import (require_preview, require_preview_html, require_preview_unless_released,
                                   require_submissions_open)
 from app.hub.reports import INVESTOR_TYPES, SIZE_BANDS
@@ -39,6 +40,9 @@ router = APIRouter(prefix="/hub/public", tags=["hub"], dependencies=[Depends(req
 submissions_router = APIRouter(prefix="/hub/public", tags=["hub"], dependencies=[Depends(require_submissions_open)])
 engine_router = APIRouter(prefix="/hub/public", tags=["hub"], dependencies=[Depends(require_preview)])
 pages_router = APIRouter(prefix="/hub/pages", tags=["hub"], dependencies=[Depends(require_preview_html)])
+# Route links: public (a plain link cannot send the preview password), and
+# they only ever redirect to a stored, active route URL.
+go_router = APIRouter(tags=["hub"])
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[a-zA-Z]{2,}$")
 
@@ -101,10 +105,10 @@ def schema():
 def offers(instrument: str | None = None, tenor: str | None = None, max_minimum: int | None = None,
            closing_by: date | None = None, db: Session = Depends(get_db)):
     t = today()
-    wording = _wording(db)
+    wording, routes = _wording(db), buy_routes.active_routes(db)
     out = []
     for o in service.current_offers(db, t):
-        d = _with_how_to_buy(service.serialize(o, t), wording)
+        d = _with_how_to_buy(service.serialize(o, t), wording, routes)
         if instrument and d["instrument_type"] != instrument:
             continue
         if tenor and d["tenor_band"] != tenor:
@@ -121,9 +125,9 @@ def offers(instrument: str | None = None, tenor: str | None = None, max_minimum:
 def closing_soon(limit: int = 6, db: Session = Depends(get_db)):
     t = today()
     rows = [o for o in service.current_offers(db, t) if service.time_limited(o) and o.closing_date]
-    wording = _wording(db)
+    wording, routes = _wording(db), buy_routes.active_routes(db)
     return {"today_lagos": t.isoformat(),
-            "offers": [_with_how_to_buy(service.serialize(o, t), wording) for o in rows[: max(1, min(limit, 20))]]}
+            "offers": [_with_how_to_buy(service.serialize(o, t), wording, routes) for o in rows[: max(1, min(limit, 20))]]}
 
 
 @router.get("/trends")
@@ -144,8 +148,9 @@ def offer_detail(slug: str, db: Session = Depends(get_db)):
     offer = db.scalar(select(HubOffer).where(HubOffer.slug == slug))
     if offer is None or not service.is_public(offer):
         raise HTTPException(404, "Offer not found")
-    d = _with_how_to_buy(service.serialize(offer, today()), _wording(db))
+    d = _with_how_to_buy(service.serialize(offer, today()), _wording(db), buy_routes.active_routes(db))
     d["connect"] = intros.connect_block(db, d)
+    d["demand"] = demand.block(d["connect"] is not None)
     return d
 
 
@@ -153,9 +158,139 @@ def _wording(db: Session) -> dict:
     return how_to_buy.effective(settings_store.get(db, "how_to_buy"))
 
 
-def _with_how_to_buy(d: dict, wording: dict) -> dict:
-    d["how_to_buy"] = how_to_buy.for_offer(d, wording)
+def _with_how_to_buy(d: dict, wording: dict, routes: list[HubRoute]) -> dict:
+    """Named routes ("Where you can buy this") when any active route covers
+    the offer; otherwise the generic how-to-buy line, as a fallback."""
+    d["routes"] = buy_routes.for_offer(routes, d)
+    d["route_firms"] = len({r["firm"].casefold() for r in d["routes"]})
+    d["how_to_buy"] = None if d["routes"] else how_to_buy.for_offer(d, wording)
     return d
+
+
+# --- route links: /go/<route_id>?offer=<slug> --------------------------------
+
+@go_router.get("/go/{route_id}")
+def go(route_id: str, request: Request, offer: str | None = None, s: str | None = None, db: Session = Depends(get_db)):
+    """Logs one click (no IP, user agent or personal data; bots are not
+    counted) and redirects to the route's stored URL with the UTM
+    parameters. Only a stored, active route URL is ever the target: there
+    is no way to pass another address."""
+    route = db.get(HubRoute, route_id) if len(route_id) <= 36 else None
+    if route is None or not route.active:
+        raise HTTPException(404, "This link is not available. Go back to the offer page.")
+    o = db.scalar(select(HubOffer).where(HubOffer.slug == offer)) if offer and len(offer) <= 200 else None
+    if o is not None and not service.is_public(o):
+        o = None
+    instrument = buy_routes.campaign_for(route, o)
+    if not buy_routes.is_bot(request.headers.get("user-agent")):
+        buy_routes.log_click(db, route, o, instrument, request.headers.get("referer"), s, service.now())
+        db.commit()
+    return RedirectResponse(buy_routes.target_url(route.url, instrument), status_code=302,
+                            headers={"Cache-Control": "no-store", "Referrer-Policy": "strict-origin",
+                                     "X-Robots-Tag": "noindex, nofollow"})
+
+
+# --- "I want to buy this" ------------------------------------------------------
+
+class DemandIn(BaseModel):
+    """Three tap answers, an optional email and consent. Any other field
+    (a BVN, bank account, ID) is refused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    offer_slug: str = Field(min_length=1, max_length=200)
+    amount_range: str = Field(max_length=20)
+    timing: str = Field(max_length=20)
+    preferred_route: str = Field(max_length=20)
+    email: str | None = Field(default=None, max_length=320)
+    consent: bool = False
+    session: str = Field(min_length=16, max_length=64)
+    website: str | None = None  # honeypot: people leave it empty
+    turnstile_token: str | None = Field(default=None, max_length=2048)
+
+
+@router.post("/demand")
+def demand_answer(body: DemandIn, request: Request, db: Session = Depends(get_db)):
+    """Stores one set of answers with the offer. Sends nothing. The reply
+    says whether to show "Connect me with this firm" next."""
+    _limit(request, "demand")
+    offer = db.scalar(select(HubOffer).where(HubOffer.slug == body.offer_slug))
+    if offer is None or not service.is_public(offer):
+        raise HTTPException(404, "Offer not found")
+    d = service.serialize(offer, today())
+    reply = {"message": demand.REPLY, "connect": intros.connect_block(db, d) is not None}
+    if body.website:
+        return reply
+    if body.amount_range not in demand.AMOUNT_RANGES:
+        raise HTTPException(422, "Choose an amount range.")
+    if body.timing not in demand.TIMINGS:
+        raise HTTPException(422, "Choose when you might buy.")
+    if body.preferred_route not in demand.ROUTES:
+        raise HTTPException(422, "Choose how you would like to buy.")
+    session = buy_routes.session_hash(body.session)
+    if session is None:
+        raise HTTPException(422, "Reload the page and try again.")
+    email = (body.email or "").strip().lower() or None
+    if email:
+        if not EMAIL_RE.match(email) or not email_check.syntax_ok(email):
+            raise HTTPException(422, "Enter a valid email address, or leave it empty.")
+        if not body.consent:
+            raise HTTPException(422, "Tick the box to agree, or leave the email empty.")
+    now = service.now()
+    if demand.answered(db, session, offer.slug):
+        return reply
+    if email:
+        # PR #112's guard: a failed Turnstile check, a repeat or the hourly
+        # cap store nothing and get the same answer.
+        if not form_guard.turnstile_ok(body.turnstile_token):
+            return reply
+        if demand.repeat_email(db, email, offer.slug, now) or demand.over_hourly_cap(db, now):
+            return reply
+        if email_check.problem(email):
+            raise HTTPException(422, "Enter an email address that can receive mail, or leave it empty.")
+    db.add(HubDemand(offer_id=offer.id, offer_slug=offer.slug, offer_title=_offer_title(d), instrument_type=offer.instrument_type,
+                     amount_range=body.amount_range, timing=body.timing, preferred_route=body.preferred_route,
+                     email=email, consent_text=demand.CONSENT_TEXT if email else None, consent_at=now if email else None,
+                     session_hash=session, created_at=now))
+    db.commit()
+    return reply
+
+
+# --- homepage question: "How do you invest today?" -------------------------------
+
+class InvestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answer: str = Field(max_length=30)
+    session: str = Field(min_length=16, max_length=64)
+    website: str | None = None  # honeypot
+
+
+@router.get("/invest-question")
+def invest_question():
+    return {"question": demand.INVEST_QUESTION, "answers": demand.INVEST_ANSWERS}
+
+
+@router.post("/invest-question")
+def invest_answer(body: InvestIn, request: Request, db: Session = Depends(get_db)):
+    """One answer per session; a second one is not stored."""
+    _limit(request, "invest_question")
+    reply = {"message": demand.INVEST_REPLY}
+    if body.website:
+        return reply
+    if body.answer not in demand.INVEST_ANSWERS:
+        raise HTTPException(422, "Choose one of the answers.")
+    session = buy_routes.session_hash(body.session)
+    if session is None:
+        raise HTTPException(422, "Reload the page and try again.")
+    if db.scalar(select(HubInvestAnswer.id).where(HubInvestAnswer.session_hash == session)) is None:
+        try:
+            with db.begin_nested():
+                db.add(HubInvestAnswer(answer=body.answer, session_hash=session, created_at=service.now()))
+            db.commit()
+        except IntegrityError:  # the same session answered twice at once: keep the first
+            db.rollback()
+    return reply
 
 
 # --- "Connect me with this firm" -------------------------------------------

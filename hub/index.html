@@ -45,6 +45,12 @@ var h=location.hash.slice(1);if(location.pathname==="/"&&Object.prototype.hasOwn
   <div id="closing-soon-list" aria-live="polite"><p class="hub-empty">Loading offers…</p></div>
   <div class="hub-links"><a href="offers/">All offers</a> · <a href="archive/">Closed offers</a> · <a href="trends/">Trends</a></div>
 </div></section>
+<section class="hub-section" id="invest-question" aria-labelledby="invest-q-title"><div class="wrap">
+  <h2 id="invest-q-title">How do you invest today?</h2>
+  <p class="intro">One tap. No name or email.</p>
+  <div class="hub-fchips hub-invest-answers" id="invest-q" role="group" aria-labelledby="invest-q-title"><button type="button" class="hub-fchip" data-answer="bank" aria-pressed="false">Bank</button><button type="button" class="hub-fchip" data-answer="broker_app" aria-pressed="false">Broker app</button><button type="button" class="hub-fchip" data-answer="fund_manager_app" aria-pressed="false">Fund manager app</button><button type="button" class="hub-fchip" data-answer="friend_or_adviser" aria-pressed="false">A friend or adviser</button><button type="button" class="hub-fchip" data-answer="not_yet" aria-pressed="false">I don't yet</button></div>
+  <p class="hub-status" id="invest-q-status" role="status" aria-live="polite"></p>
+</div></section>
 <section class="hub-section" id="yield-section" aria-labelledby="yield-title" hidden><div class="wrap">
   <h2 id="yield-title">Rates by tenor</h2>
   <p class="intro">Published rates of open commercial paper, bonds and T-bills.</p>
