@@ -59,9 +59,21 @@ It publishes every Wednesday, after the Treasury bill auction, Lagos time.
   not checked within their normal update period are flagged.
 - Funds, REITs, listed instruments, auction results and crowdfunding links
   need no closing date; they show the date of their latest data.
+- A fund with a closing date is a fund offer (for example a closed-ended
+  fund's subscription period): it is time-limited, shows "Open" from its
+  opening date to its closing date (Lagos) and counts in "Open offers",
+  "Closing this week" and the closing-soon list. The day after its closing
+  date it is "Closed" and moves to the archive, like any offer.
+- A fund row is labelled by its fund type (shortened, for example
+  "Infrastructure fund (closed-ended)"), or "Money market or mutual fund"
+  when it has none. Money market funds never show a tenor. Funds also take
+  tenor (years), maximum offer size, target return (a target, never a yield)
+  and ratings.
 - Offers move to the archive the day after their closing date (Lagos) and keep
   the same address.
-- Missing figures show "Not published". Rates keep their own labels: coupon,
+- Cards and offer details leave out any figure that is not published (no
+  "Not published" box, no headline rate when none is published). The table,
+  exports and emails still say "Not published". Rates keep their own labels: coupon,
   yield, discount rate, profit rate, fund return and distribution yield are
   never merged; a profit rate is never called a yield.
 - Private deals are not an instrument type and cannot be added. Links with
@@ -70,6 +82,10 @@ It publishes every Wednesday, after the Treasury bill auction, Lagos time.
   checked date.
 - No payments, reservations, expressions of interest or invest actions; no
   BVN, NIN, ID documents or account numbers.
+- Every type has an optional public **Summary** field (`public_summary`, at
+  most 400 characters) shown on the card and at the top of the offer page.
+  The **Private notes** (`notes`) stay admin only: they can hold collection
+  details, so they are never published or copied into the summary.
 
 ## Pages and charts (phase 1b)
 
@@ -112,6 +128,35 @@ guide's test rows.
   updates the existing Draft and the screen lists each changed field. An
   approved row is never touched: a change to it lands as a new Draft marked
   as its possible duplicate; withdraw the approved row before approving it.
+- `notes` in a file are private admin notes. Put public card text in
+  `public_summary`. `rating` (one rating or a list) is read as `ratings`.
+- **Fund factsheets.** A file of records with `fund_name` and no
+  `instrument_type` (for example `2027-01-02-factsheets.json`: fund manager,
+  minimum subscription, minimum additional investment, fees, redemption
+  terms, rating, rating agency, `sources`, `source_dates`, notes) can be
+  posted unchanged. Each record is merged onto the existing fund of that
+  name (its Draft if it has one, else its approved row). Only non-empty
+  values are used, so NAV, returns, closing date and tenor are never
+  erased. `rating` + `rating_agency` become the fund's rating, with its
+  expiry read from `source_dates.rating` ("expires 21 Nov 2026"), or marked
+  expired when the source says so. `sources` / `source_dates` are kept per
+  figure (`field_sources`) and listed on the offer page. Factsheet `notes`
+  are added to the private notes. Records naming no fund are listed as
+  "Factsheet records that match no fund" and rejected.
+- **Approve as update.** A change to an approved row lands as a Draft marked
+  as its possible duplicate (plain Approve stays blocked by the duplicate
+  check). "Approve as update to the published row" (`POST
+  /hub/admin/offers/{draft id}/approve-update`), or "Approve all imported
+  updates to published rows" (`POST /hub/admin/offers/approve-updates`,
+  body `{}` or `{"ids": [...]}`), runs the approval checks on the Draft
+  (the row it replaces is not counted as a duplicate), copies its facts and
+  notes onto the published row, which keeps its address and is approved
+  again, and removes the Draft: no second public row and nothing
+  unapproved is published. Updates that fail a check stay as Drafts and are
+  listed. Each is logged as `offer_update_approved`.
+- Expired ratings: the public API marks every rating `expired` (by its
+  expiry date, Lagos, or as published). Cards leave expired ratings out and
+  show a "Rating expired" badge; offer pages label them "expired <date>".
 
 **Fetchers** (`backend/app/hub/fetchers/`): CBN T-bill results, DMO FGN bond
 results, DMO Savings Bond offer, SEC weekly NAV report. **All off by default.**

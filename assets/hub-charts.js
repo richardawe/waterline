@@ -309,8 +309,10 @@
   // ------------------------------------------------------------- offer timeline (opens, closes, settles, matures)
   function offerTimeline(o) {
     var f = (o && o.fields) || {};
-    var steps = [["Opens", o.opening_date], ["Closes", o.closing_date], ["Settles", f.settlement_date], ["Matures", f.maturity_date]];
-    if (!o.time_limited && !o.opening_date && !o.closing_date && !f.settlement_date && !f.maturity_date) return "";
+    // Only the dates that are published: a missing date is left out, not shown as "Not published".
+    var steps = [["Opens", o.opening_date], ["Closes", o.closing_date], ["Settles", f.settlement_date], ["Matures", f.maturity_date]]
+      .filter(function (st) { return !!st[1]; });
+    if (!steps.length) return "";
     return '<ol class="hub-timeline" aria-label="Key dates (Lagos)">' + steps.map(function (st) {
       return '<li class="' + (st[1] ? "is-set" : "is-missing") + '"><span class="hub-tl-dot" aria-hidden="true"></span><span class="hub-tl-label">' + esc(st[0]) +
         '</span><strong class="hub-tl-date">' + esc(fmtDate(st[1])) + "</strong></li>";

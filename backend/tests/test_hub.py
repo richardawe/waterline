@@ -444,19 +444,21 @@ def test_veritasi_profit_rate_is_not_a_yield_and_its_rating_is_the_originators(h
     assert "Profit rate (% a year)</dt><dd>23.00%" in page
     assert "Originator&#x27;s rating" in page or "Originator's rating" in page
     assert not re.search(r"Yield \(% a year\)</dt><dd>23", page)
-    assert "Yield (% a year)</dt><dd>Not published" in page
+    assert "Yield (% a year)" not in page  # a missing figure is left out, not shown as "Not published"
     # A non-interest offer cannot carry a yield.
     bad = create(hub, name="Non Interest Test", fields={"is_non_interest": True, "yield_pct": "20"})
     assert "non_interest_yield" in [c["code"] for c in approve(hub, bad["id"], expect=422)["detail"]["checks"]]
 
 
-def test_missing_figures_show_not_published(hub):
+def test_missing_figures_are_left_out_of_pages_and_say_not_published_in_exports(hub):
     features(hub, search_pages=True, exports=True)
     row = create(hub, name="Sparse Facts Ltd", closing_date="2026-12-10")
     approve(hub, row["id"])
     page = hub.get(f"/hub/pages/offers/{row['slug']}/", headers=PUB).text
     for label in ("Yield (% a year)", "Discount rate (% a year)", "Tenor (days)", "Minimum subscription (₦)", "Offer size (₦)"):
-        assert f"{label}</dt><dd>Not published" in page
+        assert label not in page
+    assert "Not published" not in page
+    assert "Closing date (Lagos)</dt><dd>10 Dec 2026" in page
     export = hub.get("/hub/admin/export.json", headers=ADM).json()["rows"][0]
     assert export["published_rate_pct"] == "Not published" and export["minimum_subscription_ngn"] == "Not published"
 

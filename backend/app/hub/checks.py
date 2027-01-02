@@ -116,8 +116,65 @@ def _clean_ratings(value, label: str) -> list[dict]:
             "expiry": clean_date(r.get("expiry"), "Rating expiry"),
             "belongs_to": owner,
         }
+        # A source can say a rating has expired without giving the date.
+        if r.get("expired") in (True, "true", "yes", 1):
+            entry["expired"] = True
         out.append(entry)
     return out
+
+
+_SOURCE_KEY = re.compile(r"^[a-z][a-z0-9_]{0,59}$")
+
+
+def _clean_sources(value, label: str) -> dict:
+    """{field key: {"url": ..., "as_of": ...}}, or a JSON text of it (admin form)."""
+    if value in (None, "", {}):
+        return {}
+    if isinstance(value, str):
+        import json
+        try:
+            value = json.loads(value)
+        except ValueError:
+            raise InputError(f"{label}: expected a list of sources") from None
+    if not isinstance(value, dict):
+        raise InputError(f"{label}: expected a list of sources")
+    out = {}
+    for key, v in value.items():
+        if not _SOURCE_KEY.match(str(key)):
+            raise InputError(f"{label}: unknown figure {key!r}")
+        if isinstance(v, str):
+            v = {"url": v}
+        if not isinstance(v, dict):
+            raise InputError(f"{label}: each source needs a link or a date")
+        entry = {"url": clean_url(v.get("url"), f"{label} ({key})"),
+                 "as_of": _clean_text(v.get("as_of"), f"{label} ({key}) date", 300)}
+        entry = {k: x for k, x in entry.items() if x}
+        if entry:
+            out[str(key)] = entry
+    return out
+
+
+_EXPIRY_TEXT = re.compile(r"expir\w*\s+(?:on\s+)?(\d{1,2}\s+[A-Za-z]+\.?\s+\d{4})", re.I)
+
+
+def expiry_from_text(text) -> str | None:
+    """The expiry date in a source note such as "Agusto release, expires 21
+    Nov 2026" (ISO date), or None when the note gives none."""
+    from datetime import datetime
+    m = _EXPIRY_TEXT.search(str(text or ""))
+    if not m:
+        return None
+    raw = m.group(1).replace(".", "")
+    for fmt in ("%d %b %Y", "%d %B %Y"):
+        try:
+            return datetime.strptime(raw, fmt).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+def rating_is_expired(r: dict, today: date) -> bool:
+    return bool(r.get("expired")) or bool(r.get("expiry") and date.fromisoformat(r["expiry"]) < today)
 
 
 def _clean_names(value, label: str) -> list[str]:
@@ -157,6 +214,8 @@ def clean_fields(itype: ins.InstrumentType, raw: dict) -> dict:
             v = _clean_ratings(v, f.label) or None
         elif f.type == ins.NAMES:
             v = _clean_names(v, f.label) or None
+        elif f.type == ins.SOURCES:
+            v = _clean_sources(v, f.label) or None
         elif f.type == ins.CHOICE:
             if v in (None, ""):
                 v = None
@@ -166,9 +225,9 @@ def clean_fields(itype: ins.InstrumentType, raw: dict) -> dict:
                     raise InputError(f"{f.label}: choose one of {', '.join(str(c) for c in f.choices)}")
                 v = match[0]
         elif f.type == ins.LONGTEXT:
-            v = _clean_text(v, f.label, 4000)
+            v = _clean_text(v, f.label, f.max_length or 4000)
         else:
-            v = _clean_text(v, f.label, 500)
+            v = _clean_text(v, f.label, f.max_length or 500)
         if v is not None:
             out[key] = v
     return out
@@ -224,8 +283,9 @@ def data_date(itype: ins.InstrumentType, fields: dict, source_checked_on: date |
     return source_checked_on
 
 
-def is_out_of_date(itype: ins.InstrumentType, fields: dict, source_checked_on: date | None, today: date) -> bool:
-    if ins.is_time_limited(itype, fields) or not itype.stale_after_days:
+def is_out_of_date(itype: ins.InstrumentType, fields: dict, source_checked_on: date | None, today: date,
+                   closing_date: date | None = None) -> bool:
+    if ins.is_time_limited(itype, fields, closing_date) or not itype.stale_after_days:
         return False
     checked = source_checked_on
     if checked is None:
@@ -262,7 +322,7 @@ def approval_checks(offer, today: date, others: list) -> list[dict]:
     if not offer.source_checked_on:
         err("checked_missing", "Add the date the source was checked.")
 
-    time_limited = ins.is_time_limited(itype, fields)
+    time_limited = ins.is_time_limited(itype, fields, offer.closing_date)
     if time_limited and not offer.closing_date:
         err("closing_missing", "A time-limited offer needs a closing date before it can be approved.")
     if offer.opening_date and offer.closing_date and offer.closing_date < offer.opening_date:
@@ -277,8 +337,9 @@ def approval_checks(offer, today: date, others: list) -> list[dict]:
             break
 
     for r in fields.get("ratings") or []:
-        if r.get("expiry") and date.fromisoformat(r["expiry"]) < today:
-            warn("rating_expired", f"Rating {r.get('agency') or ''} {r.get('grade') or ''} expired on {r['expiry']}.".replace("  ", " "))
+        if rating_is_expired(r, today):
+            when = f" on {r['expiry']}" if r.get("expiry") else ""
+            warn("rating_expired", f"Rating {r.get('agency') or ''} {r.get('grade') or ''} expired{when}.".replace("  ", " "))
 
     yc = yield_check(itype, fields)
     if yc and not yc["passes"]:
@@ -303,7 +364,10 @@ def approval_checks(offer, today: date, others: list) -> list[dict]:
             if not any(host == h or host.endswith("." + h) for h in SEC_REGISTER_HOSTS):
                 err("register_not_sec", "The register link must be on the SEC Nigeria website (sec.gov.ng).")
 
-    if is_out_of_date(itype, fields, offer.source_checked_on, today):
+    if ins.is_money_market_fund(offer.instrument_type, fields) and fields.get("tenor_years") is not None:
+        warn("money_market_tenor", "Money market funds have no tenor: the tenor is not shown. Clear it.")
+
+    if is_out_of_date(itype, fields, offer.source_checked_on, today, offer.closing_date):
         warn("out_of_date", f"Not checked within its normal update period ({itype.stale_after_days} days).")
 
     return issues

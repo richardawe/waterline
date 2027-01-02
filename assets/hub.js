@@ -1,7 +1,9 @@
 /* Waterline investment hub. Shared by every hub page.
  *
  * Information only: this file never renders a payment, reservation or
- * "invest" action, and shows "Not published" for any missing figure.
+ * "invest" action. A missing figure is left out of cards and offer details
+ * (no empty box, no headline rate when none is published); the formatters
+ * still return "Not published" for the admin screens and the table.
  * The public pages never ask for a password: an API error is shown as a
  * message on the page. See docs/investment-hub.md.
  */
@@ -29,8 +31,11 @@
     return "₦" + String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   }
   function fmtPercent(v) { return missing(v) ? NOT_PUBLISHED : String(v) + "%"; }
+  // An expired rating (the API marks it, from its expiry date or the source)
+  // always says so: it is never shown as current.
   function ratingText(r) {
     var what = [r.agency, r.grade].filter(function (x) { return !missing(x); }).join(" ") || NOT_PUBLISHED;
+    if (r.expired) return what + " (" + (OWNERS[r.belongs_to || "issuer"] || "") + "; expired" + (missing(r.expiry) ? "" : " " + fmtDate(r.expiry)) + ")";
     return what + " (" + (OWNERS[r.belongs_to || "issuer"] || "") + "; expiry " + fmtDate(r.expiry) + ")";
   }
   function fmtValue(field, v) {
@@ -60,11 +65,125 @@
     if (o.time_limited) return { label: "Closing date (Lagos)", value: fmtDate(o.closing_date) };
     return { label: "Date of latest data", value: fmtDate(o.data_date) };
   }
-  function tenorText(o) { return missing(o.tenor_days) ? NOT_PUBLISHED : o.tenor_days + " days"; }
+  function isMoneyMarket(o) { return o.instrument_type === "fund" && /money\s*market/i.test(String((o.fields && o.fields.fund_type) || "")); }
+  function tenorText(o) {
+    if (isMoneyMarket(o)) return NOT_PUBLISHED; // money market funds have no tenor
+    if (!missing(o.tenor_years)) return o.tenor_years + (Number(o.tenor_years) === 1 ? " year" : " years");
+    return missing(o.tenor_days) ? NOT_PUBLISHED : o.tenor_days + " days";
+  }
+  // Short naira amounts for cards: ₦20bn, ₦5m. Only exact figures are shortened.
+  function fmtMoneyShort(v) {
+    if (missing(v)) return NOT_PUBLISHED;
+    var n = Number(v);
+    var units = [[1e12, "tn"], [1e9, "bn"], [1e6, "m"]];
+    for (var i = 0; i < units.length; i++) {
+      var q = n / units[i][0];
+      if (q >= 1 && Math.round(q * 100) === q * 100) return "₦" + String(Math.round(q * 100) / 100) + units[i][1];
+    }
+    return fmtMoney(v);
+  }
+  // The facts a card (and an offer's summary boxes) shows, in order. A fact
+  // with no value is left out: there is never a "Not published" box.
+  function cardFacts(o, opts) {
+    opts = opts || {};
+    var f = o.fields || {}, out = [];
+    function add(key, label, value, title, wide) {
+      if (missing(value) || value === NOT_PUBLISHED) return;
+      out.push({ key: key, label: label, value: value, title: title || null, wide: !!wide });
+    }
+    add("tenor", "Tenor", tenorText(o));
+    add("minimum", opts.long ? "Minimum subscription" : "Minimum", fmtMoney(o.minimum_subscription_ngn));
+    add("rating", "Rating", shortRatingText(o), ratingSummary(o));
+    if (!missing(f.maximum_offer_size_ngn)) add("offer_size", "Offer size", "Up to " + fmtMoneyShort(f.maximum_offer_size_ngn), fmtMoney(f.maximum_offer_size_ngn));
+    else if (opts.long && !missing(f.offer_size_ngn)) add("offer_size", "Offer size", fmtMoneyShort(f.offer_size_ngn), fmtMoney(f.offer_size_ngn));
+    if (o.instrument_type === "fund" && o.time_limited && !missing(f.unit_price_ngn)) add("unit_price", "Unit price", "₦" + f.unit_price_ngn);
+    var when = whenText(o);
+    add("when", opts.long ? when.label : (o.time_limited ? "Closes" : "Latest data"), when.value);
+    // A target stays labelled as a target: it is never shown as a yield.
+    if (!missing(f.target_return)) add("target", "Target return", f.target_return, "A target, not a published yield", true);
+    return out;
+  }
+  // Current ratings only: an expired rating is left off the card (the card
+  // shows a "Rating expired" badge instead).
+  function shortRatingText(o) {
+    var rs = ((o.fields && o.fields.ratings) || []).filter(function (r) { return !r.expired; });
+    if (!rs.length) return NOT_PUBLISHED;
+    return rs.map(function (r) {
+      var what = [r.agency, r.grade].filter(function (x) { return !missing(x); }).join(" ") || NOT_PUBLISHED;
+      return what + (r.belongs_to && r.belongs_to !== "issuer" ? " (" + OWNERS[r.belongs_to].replace(" rating", "") + ")" : "");
+    }).join(" · ");
+  }
+  // Rows for "All published fields": only rows with a value.
+  function detailRows(o, type) {
+    var f = o.fields || {}, rows = [[o.name_label, o.name]];
+    if (type.series_label && !missing(o.series)) rows.push([type.series_label, o.series]);
+    if (type.tranche_label && !missing(o.tranche)) rows.push([type.tranche_label, o.tranche]);
+    if (!missing(o.opening_date)) rows.push(["Opening date (Lagos)", fmtDate(o.opening_date)]);
+    if (!missing(o.closing_date)) rows.push(["Closing date (Lagos)", fmtDate(o.closing_date)]);
+    type.fields.forEach(function (fl) {
+      if (fl.key === "is_listed" && !type.can_be_listed) return;
+      if (fl.key === "tenor_years" && isMoneyMarket(o)) return;
+      if (fl.key === "public_summary" || fl.type === "sources") return; // shown separately
+      var v = f[fl.key];
+      if (fl.type === "bool" ? v !== true : missing(v)) return;
+      rows.push([fl.label, fmtValue(fl, v)]);
+    });
+    if (!o.time_limited && !missing(o.data_date)) rows.push(["Date of latest data", fmtDate(o.data_date)]);
+    return rows;
+  }
+
+  // Where each figure was published: [label, url, date text], labelled with the field's own name.
+  function figureSources(o, type) {
+    var src = (o.fields && o.fields.field_sources) || {}, labels = { rating: "Rating", rating_agency: "Rating agency" };
+    (type.fields || []).forEach(function (fl) { labels[fl.key] = fl.label; });
+    return Object.keys(src).filter(function (k) { return src[k] && (src[k].url || src[k].as_of); }).map(function (k) {
+      return [labels[k] || k, src[k].url || null, src[k].as_of || null];
+    });
+  }
+
+  // ---------------------------------------------------------------- cards (pure; tested with node)
+  // Chart and icon helpers load after this file on some pages, so look them up when drawing.
+  function C() { return root.WLCharts || { icon: function () { return ""; } }; }
+  function badge(text, cls) { return '<span class="hub-badge ' + (cls || "") + '">' + esc(text) + "</span>"; }
+  function badges(o) {
+    var out = badge(o.status, o.status === "Open" ? "is-open" : "");
+    if (o.is_test_data) out += badge("TEST DATA", "is-test");
+    if (o.out_of_date) out += badge("Out of date", "is-warn");
+    if (o.expired_ratings && o.expired_ratings.length) out += badge("Rating expired", "is-warn");
+    return out;
+  }
+  function detailHref(o, base) { return (base || "") + "offer/?o=" + encodeURIComponent(o.slug); }
+  function chip(label, value, title, wide) {
+    return '<span class="hub-chip' + (wide ? " is-wide" : "") + '"' + (title ? ' title="' + esc(title) + '"' : "") + '><span class="hub-chip-k">' + esc(label) +
+      '</span><span class="hub-chip-v">' + esc(value) + "</span></span>";
+  }
+  function chips(o) {
+    var facts = cardFacts(o);
+    if (!facts.length) return "";
+    return '<div class="hub-chips">' + facts.map(function (x) { return chip(x.label, x.value, x.title, x.wide); }).join("") + "</div>";
+  }
+  // The headline rate is left out when no rate is published.
+  function bigRate(o, cls) {
+    if (!o.rates || !o.rates.length) return "";
+    var rates = rateSummary(o), first = rates[0];
+    var more = rates.slice(1).map(function (r) { return '<span class="hub-rate-more">' + esc(r.label) + " <strong>" + esc(r.value) + "</strong></span>"; }).join("");
+    return '<div class="hub-rate ' + (cls || "") + '"><span class="hub-rate-v">' + esc(first.value) +
+      '</span><span class="hub-rate-k">' + esc(first.label) + "</span>" + more + "</div>";
+  }
+  function summaryHtml(o, cls) {
+    var text = o.public_summary || (o.fields && o.fields.public_summary);
+    return missing(text) ? "" : '<p class="' + (cls || "hub-card-summary") + '">' + esc(text) + "</p>";
+  }
+  function card(o, base) {
+    return '<article class="hub-card"><div class="hub-card-head"><span class="hub-card-icon">' + C().icon(o.instrument_type) + '</span><div class="hub-card-title"><p class="hub-type">' +
+      esc(o.instrument_label) + '</p><h3><a href="' + esc(detailHref(o, base)) + '">' + esc(offerTitle(o)) + "</a></h3></div></div>" +
+      '<div class="hub-card-badges">' + badges(o) + "</div>" + bigRate(o) + summaryHtml(o) + chips(o) + "</article>";
+  }
 
   var pure = { NOT_PUBLISHED: NOT_PUBLISHED, esc: esc, fmtDate: fmtDate, fmtMoney: fmtMoney, fmtPercent: fmtPercent,
     fmtValue: fmtValue, ratingText: ratingText, rateSummary: rateSummary, ratingSummary: ratingSummary,
-    offerTitle: offerTitle, whenText: whenText, tenorText: tenorText };
+    offerTitle: offerTitle, whenText: whenText, tenorText: tenorText, fmtMoneyShort: fmtMoneyShort, cardFacts: cardFacts,
+    detailRows: detailRows, figureSources: figureSources, isMoneyMarket: isMoneyMarket, shortRating: shortRatingText, card: card, chips: chips, bigRate: bigRate, badges: badges };
   if (typeof module !== "undefined" && module.exports) { module.exports = pure; return; }
 
   // ---------------------------------------------------------------- API (public: no password)
@@ -94,53 +213,21 @@
   }
 
   // ---------------------------------------------------------------- rendering (visual-first: big rate, equal chips)
-  var C = root.WLCharts || { icon: function () { return ""; } };
-  function badge(text, cls) { return '<span class="hub-badge ' + (cls || "") + '">' + esc(text) + "</span>"; }
-  function badges(o) {
-    var out = badge(o.status, o.status === "Open" ? "is-open" : "");
-    if (o.is_test_data) out += badge("TEST DATA", "is-test");
-    if (o.out_of_date) out += badge("Out of date", "is-warn");
-    if (o.expired_ratings && o.expired_ratings.length) out += badge("Rating expired", "is-warn");
-    return out;
-  }
-  function detailHref(o, base) { return (base || "") + "offer/?o=" + encodeURIComponent(o.slug); }
-  function shortRating(o) {
-    var rs = (o.fields && o.fields.ratings) || [];
-    if (!rs.length) return NOT_PUBLISHED;
-    return rs.map(function (r) {
-      var what = [r.agency, r.grade].filter(function (x) { return !missing(x); }).join(" ") || NOT_PUBLISHED;
-      return what + (r.belongs_to && r.belongs_to !== "issuer" ? " (" + OWNERS[r.belongs_to].replace(" rating", "") + ")" : "");
-    }).join(" · ");
-  }
-  function chip(label, value, title) {
-    var miss = value === NOT_PUBLISHED;
-    return '<span class="hub-chip' + (miss ? " is-missing" : "") + '"' + (title ? ' title="' + esc(title) + '"' : "") + '><span class="hub-chip-k">' + esc(label) +
-      '</span><span class="hub-chip-v">' + esc(value) + "</span></span>";
-  }
-  function chips(o) {
-    var when = whenText(o);
-    return '<div class="hub-chips">' + chip("Tenor", tenorText(o)) + chip("Minimum", fmtMoney(o.minimum_subscription_ngn)) +
-      chip("Rating", shortRating(o), ratingSummary(o)) + chip(o.time_limited ? "Closes" : "Latest data", when.value) + "</div>";
-  }
-  function bigRate(o, cls) {
-    var rates = rateSummary(o), first = rates[0];
-    var more = rates.slice(1).map(function (r) { return '<span class="hub-rate-more">' + esc(r.label) + " <strong>" + esc(r.value) + "</strong></span>"; }).join("");
-    return '<div class="hub-rate ' + (cls || "") + '"><span class="hub-rate-v' + (first.value === NOT_PUBLISHED ? " is-missing" : "") + '">' + esc(first.value) +
-      '</span><span class="hub-rate-k">' + esc(first.label) + "</span>" + more + "</div>";
-  }
-  function card(o, base) {
-    return '<article class="hub-card"><div class="hub-card-head"><span class="hub-card-icon">' + C.icon(o.instrument_type) + '</span><div class="hub-card-title"><p class="hub-type">' +
-      esc(o.instrument_label) + '</p><h3><a href="' + esc(detailHref(o, base)) + '">' + esc(offerTitle(o)) + "</a></h3></div></div>" +
-      '<div class="hub-card-badges">' + badges(o) + "</div>" + bigRate(o) + chips(o) + "</article>";
+  var shortRating = shortRatingText;
+  // A missing figure is a blank cell (read out as "Not published"), not a box.
+  function cell(v, title) {
+    if (v === NOT_PUBLISHED || missing(v)) return '<td><span aria-hidden="true">–</span><span class="sr-only">' + NOT_PUBLISHED + "</span></td>";
+    return "<td" + (title ? ' title="' + esc(title) + '"' : "") + ">" + esc(v) + "</td>";
   }
   function table(offers, base) {
     var rows = offers.map(function (o) {
-      var when = whenText(o), rates = rateSummary(o);
-      return '<tr><th scope="row"><span class="hub-cell-offer">' + C.icon(o.instrument_type, "hub-icon hub-icon-sm") + '<span><a href="' + esc(detailHref(o, base)) + '">' + esc(offerTitle(o)) +
+      var when = whenText(o), rates = o.rates && o.rates.length ? rateSummary(o) : [];
+      return '<tr><th scope="row"><span class="hub-cell-offer">' + C().icon(o.instrument_type, "hub-icon hub-icon-sm") + '<span><a href="' + esc(detailHref(o, base)) + '">' + esc(offerTitle(o)) +
         '</a><span class="hub-sub">' + esc(o.instrument_label) + "</span></span></span></th><td>" +
-        rates.map(function (r) { return '<div class="hub-cell-rate"><strong>' + esc(r.value) + '</strong> <span class="hub-sub">' + esc(r.label) + "</span></div>"; }).join("") +
-        "</td><td>" + esc(tenorText(o)) + "</td><td>" + esc(fmtMoney(o.minimum_subscription_ngn)) + '</td><td title="' + esc(ratingSummary(o)) + '">' + esc(shortRating(o)) + "</td><td>" +
-        esc(when.value) + (o.time_limited ? "" : '<span class="hub-sub">latest data</span>') + "</td><td>" + badges(o) + "</td></tr>";
+        (rates.length ? rates.map(function (r) { return '<div class="hub-cell-rate"><strong>' + esc(r.value) + '</strong> <span class="hub-sub">' + esc(r.label) + "</span></div>"; }).join("")
+          : '<span aria-hidden="true">–</span><span class="sr-only">' + NOT_PUBLISHED + "</span>") +
+        "</td>" + cell(tenorText(o)) + cell(fmtMoney(o.minimum_subscription_ngn)) + cell(shortRating(o), ratingSummary(o)) +
+        (when.value === NOT_PUBLISHED ? cell(when.value) : "<td>" + esc(when.value) + (o.time_limited ? "" : '<span class="hub-sub">latest data</span>') + "</td>") + "<td>" + badges(o) + "</td></tr>";
     }).join("");
     return '<div class="hub-table-wrap"><table class="hub-table"><caption class="sr-only">Offers</caption><thead><tr><th scope="col">Offer</th><th scope="col">Published rate</th><th scope="col">Tenor</th><th scope="col">Minimum</th><th scope="col">Rating</th><th scope="col">Closes</th><th scope="col">Status</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
   }
@@ -194,8 +281,8 @@
     }).catch(function (e) { fail(el, e); });
     api("/hub/public/trends").then(function (t) {
       headline(doc.getElementById("headline"), t.headline);
-      fill("yield-section", C.yieldByTenor ? C.yieldByTenor(t.yield_by_tenor, { id: "chart-yield", width: chartWidth() }) : "");
-      fill("mix-section", C.instrumentMix ? C.instrumentMix(t.instrument_mix, { id: "chart-mix", width: chartWidth() }) : "");
+      fill("yield-section", C().yieldByTenor ? C().yieldByTenor(t.yield_by_tenor, { id: "chart-yield", width: chartWidth() }) : "");
+      fill("mix-section", C().instrumentMix ? C().instrumentMix(t.instrument_mix, { id: "chart-mix", width: chartWidth() }) : "");
     }).catch(function () { /* charts are extras: the page still works without them */ });
     signupForm(doc.getElementById("join-form"));
     var f = new URLSearchParams(root.location.search).get("f");
@@ -211,9 +298,9 @@
     var empty = doc.getElementById("trends-empty");
     api("/hub/public/trends").then(function (t) {
       var any = [
-        fill("tbill-section", C.stopRates(t.tbill_stop_rates, { id: "chart-tbill", width: chartWidth() })),
-        fill("savings-section", C.savingsCoupons(t.savings_bond_coupons, { id: "chart-savings", width: chartWidth() })),
-        fill("funds-section", C.fundYields(t.fund_yields, { id: "chart-funds", width: chartWidth() }))
+        fill("tbill-section", C().stopRates(t.tbill_stop_rates, { id: "chart-tbill", width: chartWidth() })),
+        fill("savings-section", C().savingsCoupons(t.savings_bond_coupons, { id: "chart-savings", width: chartWidth() })),
+        fill("funds-section", C().fundYields(t.fund_yields, { id: "chart-funds", width: chartWidth() }))
       ].some(Boolean);
       empty.hidden = any;
     }).catch(function (e) { empty.hidden = false; fail(empty, e); });
@@ -273,8 +360,8 @@
     api("/hub/public/archive").then(function (d) { list(el, d.offers, "../", "No closed offers yet."); }).catch(function (e) { fail(el, e); });
   };
 
-  function fact(label, value, title) {
-    return '<div class="hub-fact' + (value === NOT_PUBLISHED ? " is-missing" : "") + '"' + (title ? ' title="' + esc(title) + '"' : "") + "><span>" + esc(label) + "</span><strong>" + esc(value) + "</strong></div>";
+  function fact(label, value, title, wide) {
+    return '<div class="hub-fact' + (wide ? " is-wide" : "") + '"' + (title ? ' title="' + esc(title) + '"' : "") + "><span>" + esc(label) + "</span><strong>" + esc(value) + "</strong></div>";
   }
   function hostOf(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return url; } }
 
@@ -285,33 +372,24 @@
     Promise.all([api("/hub/public/offers/" + encodeURIComponent(slug)), api("/hub/public/schema")]).then(function (res) {
       var o = res[0], type = res[1].types.filter(function (t) { return t.key === o.instrument_type; })[0];
       doc.title = offerTitle(o) + ": " + o.instrument_label + " | Waterline";
-      var f = o.fields || {}, when = whenText(o);
-      var rows = [[o.name_label, o.name]];
-      if (type.series_label) rows.push([type.series_label, missing(o.series) ? NOT_PUBLISHED : o.series]);
-      if (type.tranche_label) rows.push([type.tranche_label, missing(o.tranche) ? NOT_PUBLISHED : o.tranche]);
-      if (o.time_limited || o.opening_date || o.closing_date) {
-        rows.push(["Opening date (Lagos)", fmtDate(o.opening_date)], ["Closing date (Lagos)", fmtDate(o.closing_date)]);
-      }
-      type.fields.forEach(function (fl) {
-        if (fl.key === "is_listed" && !type.can_be_listed) return;
-        rows.push([fl.label, fmtValue(fl, f[fl.key])]);
-      });
-      if (!o.time_limited) rows.push(["Date of latest data", fmtDate(o.data_date)]);
-      var facts = fact("Tenor", tenorText(o)) + fact("Minimum subscription", fmtMoney(o.minimum_subscription_ngn)) +
-        fact("Rating", shortRating(o), ratingSummary(o)) + fact(when.label, when.value);
-      if ("offer_size_ngn" in (type.fields.reduce(function (a, x) { a[x.key] = 1; return a; }, {}))) facts += fact("Offer size", fmtMoney(f.offer_size_ngn));
+      var rows = detailRows(o, type);
+      var facts = cardFacts(o, { long: true }).map(function (x) { return fact(x.label, x.value, x.title, x.wide); }).join("");
       var source = o.source_url
-        ? '<a class="hub-source" href="' + esc(o.source_url) + '" rel="nofollow noopener">' + C.icon("commercial_paper", "hub-icon hub-icon-sm") + '<span><span class="hub-source-k">Source</span><strong>' +
+        ? '<a class="hub-source" href="' + esc(o.source_url) + '" rel="nofollow noopener">' + C().icon("commercial_paper", "hub-icon hub-icon-sm") + '<span><span class="hub-source-k">Source</span><strong>' +
           esc(hostOf(o.source_url)) + '</strong><span class="hub-sub">Checked ' + esc(fmtDate(o.source_checked_on)) + "</span></span></a>"
-        : '<div class="hub-source is-missing"><span><span class="hub-source-k">Source</span><strong>' + NOT_PUBLISHED + "</strong></span></div>";
-      el.innerHTML = '<div class="hub-detail-head"><span class="hub-card-icon hub-card-icon-lg">' + C.icon(o.instrument_type) + '</span><div><p class="hub-type">' + esc(o.instrument_label) +
+        : "";
+      el.innerHTML = '<div class="hub-detail-head"><span class="hub-card-icon hub-card-icon-lg">' + C().icon(o.instrument_type) + '</span><div><p class="hub-type">' + esc(o.instrument_label) +
         "</p><h1>" + esc(offerTitle(o)) + "</h1><p>" + badges(o) + "</p></div></div>" +
         (o.is_test_data ? '<p class="hub-test-note">TEST DATA: for testing only, not a real open offer.</p>' : "") +
-        bigRate(o, "hub-rate-lg") + '<div class="hub-facts-grid">' + facts + "</div>" + (C.offerTimeline ? C.offerTimeline(o) : "") + source +
+        bigRate(o, "hub-rate-lg") + summaryHtml(o, "hub-detail-summary") + (facts ? '<div class="hub-facts-grid">' + facts + "</div>" : "") + (C().offerTimeline ? C().offerTimeline(o) : "") + source +
         '<details class="hub-more"><summary>All published fields</summary><dl class="hub-dl">' +
         rows.map(function (r) { return "<dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("") +
-        "<dt>Source</dt><dd>" + (o.source_url ? '<a href="' + esc(o.source_url) + '" rel="nofollow noopener">' + esc(o.source_url) + "</a>" : NOT_PUBLISHED) +
-        "</dd><dt>Date checked</dt><dd>" + esc(fmtDate(o.source_checked_on)) + "</dd></dl></details>";
+        (o.source_url ? '<dt>Source</dt><dd><a href="' + esc(o.source_url) + '" rel="nofollow noopener">' + esc(o.source_url) + "</a></dd>" : "") +
+        figureSources(o, type).map(function (x) {
+          return "<dt>Source: " + esc(x[0]) + "</dt><dd>" + (x[1] ? '<a href="' + esc(x[1]) + '" rel="nofollow noopener">' + esc(hostOf(x[1])) + "</a>" : "") +
+            (x[2] ? (x[1] ? " " : "") + '<span class="hub-sub">' + esc(x[2]) + "</span>" : "") + "</dd>";
+        }).join("") +
+        (o.source_checked_on ? "<dt>Date checked</dt><dd>" + esc(fmtDate(o.source_checked_on)) + "</dd>" : "") + "</dl></details>";
     }).catch(function (e) { fail(el, e); });
   };
 
@@ -399,8 +477,9 @@
     return '<p class="hub-sub">Instruments</p><div class="hub-checks">' + inst + '</div><p class="hub-sub">Tenor</p><div class="hub-checks">' + bands + "</div>";
   }
   function fid(key) { return "f-" + key; }
-  function fieldInputs(type, values, owners) {
+  function fieldInputs(type, values, owners, opts) {
     values = values || {};
+    opts = opts || {};
     return type.fields.map(function (f) {
       var v = values[f.key], id = fid(f.key), note = f.optional_note ? '<span class="hub-sub">' + esc(f.optional_note) + "</span>" : "";
       if (f.type === "bool") {
@@ -413,6 +492,9 @@
       } else if (f.type === "longtext" || f.type === "names") {
         var text = f.type === "names" ? (v || []).join("\n") : (v || "");
         input = '<textarea id="' + id + '" data-field="' + f.key + '" rows="2"' + (f.type === "names" ? ' placeholder="One name per line"' : "") + ">" + esc(text) + "</textarea>";
+      } else if (f.type === "sources") {
+        if (!opts.admin) return ""; // set by the factsheet import; not on the public form
+        input = '<textarea id="' + id + '" data-field="' + f.key + '" rows="3" spellcheck="false">' + esc(missing(v) ? "" : JSON.stringify(v, null, 1)) + "</textarea>";
       } else if (f.type === "ratings") {
         return '<fieldset class="hub-ratings" data-field="ratings"><legend>' + esc(f.label) + ' <span class="hub-sub">List every rating</span></legend>' +
           (v && v.length ? v : [{}]).map(function (r) { return ratingRow(r, owners); }).join("") +
@@ -453,6 +535,7 @@
       var el = form.querySelector('[data-field="' + f.key + '"]');
       if (!el) return;
       if (f.type === "bool") { if (el.checked) out[f.key] = true; return; }
+      if (f.type === "sources") { var raw = el.value.trim(); if (raw) out[f.key] = raw; return; }
       var v = el.value.trim();
       if (!v) return;
       out[f.key] = f.type === "names" ? v.split("\n").map(function (s) { return s.trim(); }).filter(Boolean) : v;

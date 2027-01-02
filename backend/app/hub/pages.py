@@ -55,6 +55,8 @@ def format_rating(r: dict) -> str:
     what = " ".join(p for p in (r.get("agency"), r.get("grade")) if p) or service.NOT_PUBLISHED
     owner = ins.RATING_OWNERS.get(r.get("belongs_to") or "issuer", "")
     expiry = r.get("expiry")
+    if r.get("expired"):  # marked by service.serialize: never shown as current
+        return f"{what} ({owner}; expired{' ' + _fmt_date(expiry) if expiry else ''})"
     expiry_text = format_value(ins.Field("e", "", ins.DATE), expiry) if expiry else service.NOT_PUBLISHED
     return f"{what} ({owner}; expiry {expiry_text})"
 
@@ -92,13 +94,43 @@ def _notice() -> str:
     return f"<div class=\"notice\"><strong>Notice.</strong> {escape(service.NOTICE)}</div>"
 
 
+def offer_rows(o: dict, itype) -> list[tuple[str, str]]:
+    """The published facts of an offer, in order. A missing figure is left
+    out (no "Not published" row); private notes are never included."""
+    rows = [(o["name_label"], o["name"])]
+    if itype and itype.series_label and o["series"]:
+        rows.append((itype.series_label, o["series"]))
+    if itype and itype.tranche_label and o["tranche"]:
+        rows.append((itype.tranche_label, o["tranche"]))
+    if o["opening_date"]:
+        rows.append(("Opening date (Lagos)", _fmt_date(o["opening_date"])))
+    if o["closing_date"]:
+        rows.append(("Closing date (Lagos)", _fmt_date(o["closing_date"])))
+    for f in itype.fields if itype else ():
+        if f.key == "is_listed" and not itype.can_be_listed:
+            continue
+        if f.type == ins.SOURCES:
+            continue  # listed with links after the source
+        value = o["fields"].get(f.key)
+        if (value is not True) if f.type == ins.BOOL else value in (None, "", []):
+            continue
+        rows.append((f.label, format_value(f, value)))
+    if not o["time_limited"] and o.get("data_date"):
+        rows.append(("Date of latest data", _fmt_date(o.get("data_date"))))
+    return rows
+
+
 def offer_page(o: dict, preview: bool = True) -> str:
     itype = ins.get_type(o["instrument_type"])
     title_core = offer_title(o)
     title = f"{title_core}: {o['instrument_label']} | Waterline"
-    rate = "; ".join(f"{r['label']} {r['value_pct']}%" for r in o["rates"]) or f"rate {service.NOT_PUBLISHED.lower()}"
-    when = f"closing {_fmt_date(o['closing_date'])}" if o["time_limited"] else f"data as of {_fmt_date(o.get('data_date'))}"
-    description = f"{o['instrument_label']} from {o['name']}: {rate}; {when}. Published facts and source. Information only."
+    rate = "; ".join(f"{r['label']} {r['value_pct']}%" for r in o["rates"])
+    if o["time_limited"]:
+        when = f"closing {_fmt_date(o['closing_date'])}" if o["closing_date"] else ""
+    else:
+        when = f"data as of {_fmt_date(o.get('data_date'))}" if o.get("data_date") else ""
+    facts = "; ".join(p for p in (rate, when) if p)
+    description = f"{o['instrument_label']} from {o['name']}{': ' + facts if facts else ''}. Published facts and source. Information only."
     canonical = SITE + offer_path(o["slug"])
     jsonld = {
         "@context": "https://schema.org", "@type": "WebPage", "name": title, "description": description, "url": canonical,
@@ -114,24 +146,20 @@ def offer_page(o: dict, preview: bool = True) -> str:
         badges += f"<span class=\"badge test\">{service.TEST_DATA_LABEL}</span>"
     if o.get("out_of_date"):
         badges += "<span class=\"badge\">Out of date</span>"
-    rows = [(o["name_label"], o["name"])]
-    if itype and itype.series_label:
-        rows.append((itype.series_label, o["series"] or service.NOT_PUBLISHED))
-    if itype and itype.tranche_label:
-        rows.append((itype.tranche_label, o["tranche"] or service.NOT_PUBLISHED))
-    if o["time_limited"] or o["opening_date"] or o["closing_date"]:
-        rows.append(("Opening date (Lagos)", _fmt_date(o["opening_date"])))
-        rows.append(("Closing date (Lagos)", _fmt_date(o["closing_date"])))
-    for f in itype.fields if itype else ():
-        if f.key == "is_listed" and not itype.can_be_listed:
-            continue
-        rows.append((f.label, format_value(f, o["fields"].get(f.key))))
-    if not o["time_limited"]:
-        rows.append(("Date of latest data", _fmt_date(o.get("data_date"))))
+    rows = offer_rows(o, itype)
     src = (f"<a href=\"{escape(o['source_url'])}\" rel=\"nofollow noopener\">{escape(o['source_url'])}</a>"
-           if o["source_url"] else service.NOT_PUBLISHED)
+           if o["source_url"] else None)
     dl = "".join(f"<dt>{escape(k)}</dt><dd>{escape(str(v))}</dd>" for k, v in rows)
-    dl += f"<dt>Source</dt><dd>{src}</dd><dt>Date checked</dt><dd>{escape(_fmt_date(o['source_checked_on']))}</dd>"
+    if src:
+        dl += f"<dt>Source</dt><dd>{src}</dd>"
+    labels = {"rating": "Rating", "rating_agency": "Rating agency", **({f.key: f.label for f in itype.fields} if itype else {})}
+    for key, entry in ((o["fields"] or {}).get("field_sources") or {}).items():
+        link = (f"<a href=\"{escape(entry['url'])}\" rel=\"nofollow noopener\">{escape(entry['url'])}</a>"
+                if entry.get("url") else "")
+        when = escape(entry["as_of"]) if entry.get("as_of") else ""
+        dl += f"<dt>Source: {escape(labels.get(key, key))}</dt><dd>{link}{' (' + when + ')' if link and when else when}</dd>"
+    if o["source_checked_on"]:
+        dl += f"<dt>Date checked</dt><dd>{escape(_fmt_date(o['source_checked_on']))}</dd>"
     return (
         _head(title, description, canonical, jsonld, preview) + _preview_banner(preview)
         + f"<p><a href=\"{escape(SITE + instrument_path(o['instrument_type']))}\">{escape(o['instrument_label'])}</a>"
