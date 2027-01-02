@@ -1,15 +1,14 @@
-# Investment hub (phase 1: tracker preview)
+# Investment hub
 
-A password-protected preview of the new waterline.ng homepage and a tracker
-of open Nigerian investment offers: published facts with sources, information
-only. It publishes every Wednesday, after the Treasury bill auction, Lagos time.
-Nothing here is live until Richard approves a release.
+The waterline.ng homepage (public since 2 Jan 2027) and a tracker of open
+Nigerian investment offers: published facts with sources, information only.
+It publishes every Wednesday, after the Treasury bill auction, Lagos time.
 
 ## Where things are
 
 | Part | Path |
 | --- | --- |
-| Pages (static, no build step) | `hub/` → served at `/hub/` behind the preview password |
+| Pages (static, no build step) | `hub/` → copied to the site root at release; `/hub/` itself stays behind the preview password |
 | Shared page code and styles | `assets/hub.js`, `assets/hub-charts.js` (inline SVG charts and icons), `assets/hub.css` (new files; existing assets untouched) |
 | API | `backend/app/hub/` (`/hub/public/*`, `/hub/pages/*`, `/hub/admin/*`) |
 | Tables | `hub_*`, migration `9c4e2a7b5d13` (new tables only, no data) |
@@ -18,18 +17,36 @@ Nothing here is live until Richard approves a release.
 | Import and fetchers | `backend/app/hub/importer.py`, `backend/app/hub/fetchers/` (off by default) |
 | Tests | `backend/tests/test_hub.py`, `backend/tests/test_hub_site.py`, `backend/tests/test_hub_phase1b.py`, `backend/tests/js/hub/`, fixtures in `backend/tests/fixtures/hub/` |
 
-## Password preview
+## Access (public since the 2 Jan 2027 release)
 
-- `/hub/` uses the same Apache Basic Auth as `/preview/`: deploy writes
-  `hub/.htaccess` from `deploy/.htaccess.private-preview.template`, with
-  `X-Robots-Tag: noindex` and `no-store`. `robots.txt` disallows `/hub/`.
-- The API checks the same password. Deploy writes a salted PBKDF2 hash of
-  `PREVIEW_BASIC_AUTH_PASSWORD` to `backend/hub_preview_auth.json`
-  (`scripts/hub_preview_auth.py`; git-ignored). Pages send it as
-  `X-Hub-Preview` and ask for it when the API answers 401. Without the file
-  the hub API is closed in production (503) and open in local development.
-- Admin (`/hub/admin/`) needs the preview password **and** the existing admin
-  API credentials.
+- **Public, no password** once `deploy/site-release.json` says
+  `"hub_release": true`: the pages at the site root (home, offers, offer,
+  archive, trends, learn, about, privacy, terms, confirm, preferences and
+  `/missing-offer/`) and the API they call (`/hub/public/*`: config, schema,
+  offers, closing-soon, trends, archive, offer detail, sign-up, confirm,
+  preferences, unsubscribe, submissions). `assets/hub.js` never asks for a
+  password; an API error shows as a message on the page.
+- **How the API knows:** the backend deploy runs
+  `scripts/site_release.py --backend-state backend/hub_release.json`, which
+  writes only `{"hub_release": true|false}` (nothing secret, git-ignored)
+  beside the app. `app/hub/release.py` reads it. No server, database or
+  `.env` step. The admin "Public release" setting and
+  `hub_preview_auth.json` no longer matter once released.
+- **Missing-offer form:** open to everyone once released, even though the
+  `submissions` feature switch stays off: a submission is only saved as a
+  Draft (nothing public until approved) and sends nothing. Rate limit,
+  honeypot and validation are unchanged.
+- **Admin** (`/hub/admin/` page and `/hub/admin/*` API): the admin API
+  credentials (HTTP Basic, `require_admin`) alone; no preview password.
+  401 without or with wrong credentials; 503 (closed) in production if they
+  are not configured. The `/hub/` folder itself keeps the Apache preview
+  password (`hub/.htaccess`, same as `/preview/`), so the admin page needs it
+  too, and `robots.txt` still disallows `/hub/`.
+- **Still behind the preview password and off by default:** search pages
+  (`/hub/pages/*`) and forwarding visits. Before a release, the core tracker
+  API also needs the password (`X-Hub-Preview`, hash in the git-ignored
+  `backend/hub_preview_auth.json`) unless the admin "Public release" setting
+  is on.
 
 ## Rules the code enforces
 
@@ -129,19 +146,22 @@ address (on waterline.ng) and Brevo list id are admin settings.
 ## Attention engine
 
 Search pages and sitemap, alerts, forwarding links, issuer submissions,
-exports and drafts: all behind the preview password, all switched off by
-default (hub admin → Settings). Nothing can be sent, posted or scheduled.
+exports and drafts: all switched off by default (hub admin → Settings).
+Exports and drafts are admin routes; search pages and forwarding stay behind
+the preview password. Issuer submissions are the exception after a release
+(see Access). Nothing can be sent, posted or scheduled.
 
 ## Release (only after Richard's approval and the lawyer's clearance)
 
-1. In hub admin → Settings, tick **Public release** (the core tracker API then
-   answers without the preview password).
+1. (No longer needed.) The admin **Public release** setting only opens the
+   core tracker API before a site release; the release below opens it.
 2. In an approved PR, set `"hub_release": true` in `deploy/site-release.json`.
    At deploy, `scripts/site_release.py` moves the former homepage to the
    lenders path (unchanged apart from absolute asset paths and its canonical
-   link), installs `hub/index.html` at `/`, copies the public hub pages to the
-   site root, adds the redirects, and adds the lenders page to `sitemap.xml`.
-   Admin and attention engine pages stay under `/hub/`.
+   link), installs `hub/index.html` at `/`, copies the public hub pages
+   (including `/missing-offer/`) to the site root, adds the redirects, and
+   adds the lenders page to `sitemap.xml`. Admin stays under `/hub/`. The
+   backend deploy copies the switch into `backend/hub_release.json`.
 3. The lenders address is `lenders_path` in the same file (one place).
 
 `python3 scripts/site_release.py --redirects` prints every redirect.

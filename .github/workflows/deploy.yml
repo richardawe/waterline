@@ -214,6 +214,13 @@ jobs:
             python3 scripts/hub_preview_auth.py backend/hub_preview_auth.json
           fi
 
+      # The deployed release switch (deploy/site-release.json) for the API.
+      # Only {"hub_release": true|false} is written, nothing secret. When
+      # released, the public hub API and the missing-offer form need no
+      # password; admin always needs the admin API credentials.
+      - name: Write investment hub release state for the backend
+        run: python3 scripts/site_release.py --backend-state backend/hub_release.json
+
       - name: Deploy backend source via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:

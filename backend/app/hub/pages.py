@@ -89,8 +89,7 @@ def _preview_banner(preview: bool) -> str:
 
 
 def _notice() -> str:
-    return (f"<div class=\"notice\"><strong>Notice.</strong> {escape(service.NOTICE)}"
-            f" <em>({escape(service.NOTICE_STATUS)})</em></div>")
+    return f"<div class=\"notice\"><strong>Notice.</strong> {escape(service.NOTICE)}</div>"
 
 
 def offer_page(o: dict, preview: bool = True) -> str:

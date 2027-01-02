@@ -1,9 +1,12 @@
 """Public hub API: tracker, sign-up, confirmation, preferences, unsubscribe,
 forwarding visits, issuer submissions and search pages.
 
-The core tracker routes sit behind the preview password until a release
-(`require_preview_unless_released`). Attention engine routes (search pages,
-alerts, forwarding, submissions) always sit behind the preview password and
+The core tracker routes are open to everyone once the hub is released
+(deploy/site-release.json, see app/hub/release.py), and sit behind the
+preview password before that (`require_preview_unless_released`). The
+missing-offer form is open once released too; a submission is only saved as
+a Draft and sends nothing (`require_submissions_open`). The other attention
+engine routes (search pages, forwarding) stay behind the preview password and
 are switched off by default.
 """
 
@@ -24,12 +27,14 @@ from app.hub import brevo as brevo_mod
 from app.hub import checks, emails, pages, service, settings_store, trends
 from app.hub import instruments as ins
 from app.hub.models import HubForwardVisit, HubOffer, HubSubscriber, OfferStatus, SubscriberStatus
-from app.hub.preview_auth import require_preview, require_preview_html, require_preview_unless_released
+from app.hub.preview_auth import (require_preview, require_preview_html, require_preview_unless_released,
+                                  require_submissions_open)
 from app.hub.reports import INVESTOR_TYPES, SIZE_BANDS
 from app.hub import timeutil
 from app.hub.timeutil import EDITION_TIMING, EDITION_WEEKDAY_NAME, next_edition_date
 
 router = APIRouter(prefix="/hub/public", tags=["hub"], dependencies=[Depends(require_preview_unless_released)])
+submissions_router = APIRouter(prefix="/hub/public", tags=["hub"], dependencies=[Depends(require_submissions_open)])
 engine_router = APIRouter(prefix="/hub/public", tags=["hub"], dependencies=[Depends(require_preview)])
 pages_router = APIRouter(prefix="/hub/pages", tags=["hub"], dependencies=[Depends(require_preview_html)])
 
@@ -72,7 +77,6 @@ def config(db: Session = Depends(get_db)):
     t = today()
     return {
         "notice": service.NOTICE,
-        "notice_status": service.NOTICE_STATUS,
         "not_published": service.NOT_PUBLISHED,
         "edition": {"weekday": EDITION_WEEKDAY_NAME, "timing": EDITION_TIMING, "next_date": next_edition_date(t).isoformat()},
         "today_lagos": t.isoformat(),
@@ -213,7 +217,7 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db),
     sub.status = SubscriberStatus.PENDING
     sub.weekly_consent = True
     sub.weekly_consent_at = now
-    sub.consent_method = "Weekly email box ticked on the sign-up form (password preview)"
+    sub.consent_method = "Weekly email box ticked on the sign-up form"
     sub.alert_consent = alert_consent
     sub.alert_consent_at = now if alert_consent else None
     sub.alert_instruments, sub.alert_tenor_bands = inst, bands
@@ -343,7 +347,7 @@ class SubmissionIn(BaseModel):
     website: str | None = None  # honeypot
 
 
-@engine_router.post("/submissions", dependencies=[Depends(require_feature("submissions"))])
+@submissions_router.post("/submissions")
 def submit_offer(body: SubmissionIn, request: Request, db: Session = Depends(get_db)):
     """'Is your offer missing?' Free; offer facts and a source link only.
     Saved as a Draft; nothing appears until Richard approves it."""

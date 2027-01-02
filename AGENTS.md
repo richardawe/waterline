@@ -45,8 +45,9 @@ A loan-book structured-finance platform for Nigerian lenders, in three parts:
    website asks for an email before the download (ops → Leads → Fee tracker
    downloads). Full reference: `docs/fee-tracker.md`.
 
-7. **Investment hub, phase 1 preview** (`/hub/`, password preview, not
-   live) — an information-only tracker of open Nigerian investment offers and
+7. **Investment hub** (the homepage since 2 Jan 2027; public pages and the
+   public hub API need no password, admin needs the admin API credentials,
+   `/hub/` itself stays behind the preview password) — an information-only tracker of open Nigerian investment offers and
    a weekly email list. Own tables (`hub_*`), own API (`backend/app/hub/`).
    Brevo is mocked and sending is off in code. The live homepage is unchanged
    until `deploy/site-release.json` says `"hub_release": true` (only with

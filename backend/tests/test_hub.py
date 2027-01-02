@@ -28,7 +28,7 @@ def _basic(user, pw):
 
 
 PUB = {"X-Hub-Preview": PREVIEW_PW}
-ADM = {"X-Hub-Preview": PREVIEW_PW, "Authorization": _basic(*ADMIN)}
+ADM = {"Authorization": _basic(*ADMIN)}  # admin API credentials alone, no preview password
 SOURCE = "https://www.example.org/offer-notice"
 
 
@@ -40,9 +40,11 @@ def hub(cl_db, monkeypatch, tmp_path):
 
     from app.config import get_settings
     from app.db import get_db
-    from app.hub import api_public, brevo, preview_auth, timeutil
+    from app.hub import api_public, brevo, preview_auth, release, timeutil
     from app.main import app
 
+    # Not released unless a test says so (the deploy writes this file).
+    monkeypatch.setattr(release, "RELEASE_FILE", tmp_path / "hub_release.json")
     auth = tmp_path / "hub_preview_auth.json"
     auth.write_text(json.dumps(preview_auth.make_record("preview", PREVIEW_PW, b"0123456789abcdef", 1000)))
     monkeypatch.setattr(preview_auth, "AUTH_FILE", auth)
@@ -112,9 +114,9 @@ def test_preview_asks_for_the_password(hub):
     assert hub.get("/hub/public/offers").status_code == 401
     assert hub.get("/hub/public/offers", headers={"X-Hub-Preview": "wrong"}).status_code == 401
     assert hub.get("/hub/public/offers", headers=PUB).status_code == 200
-    # Admin needs the preview password and the admin credentials.
+    # Admin needs the admin credentials; the preview password is neither needed nor enough.
     assert hub.get("/hub/admin/offers", headers=PUB).status_code == 401
-    assert hub.get("/hub/admin/offers", headers={"Authorization": _basic(*ADMIN)}).status_code == 401
+    assert hub.get("/hub/admin/offers", headers={"Authorization": _basic(*ADMIN)}).status_code == 200
 
 
 def test_preview_is_closed_in_production_without_the_password_file(hub, monkeypatch, tmp_path):
@@ -165,6 +167,136 @@ def test_attention_engine_is_off_by_default_and_needs_the_password(hub):
     assert hub.get("/hub/public/offers").status_code == 200
     assert hub.get("/hub/pages/sitemap.xml").status_code == 401
     assert hub.post("/hub/public/submissions", json={}).status_code == 401
+
+
+# --- public release (deploy/site-release.json), no preview password ----------
+
+def release_hub(monkeypatch, tmp_path, production=True):
+    """The deployed state after a release: the release file says so, the
+    admin "Public release" setting is off and there is no preview password file."""
+    from app.config import get_settings
+    from app.hub import preview_auth, release
+
+    state = tmp_path / "deployed_hub_release.json"
+    state.write_text(json.dumps({"hub_release": True}))
+    monkeypatch.setattr(release, "RELEASE_FILE", state)
+    monkeypatch.setattr(preview_auth, "AUTH_FILE", tmp_path / "no_preview_auth.json")
+    if production:
+        monkeypatch.setenv("ENVIRONMENT", "production")
+        get_settings.cache_clear()
+
+
+def test_released_public_api_needs_no_password_in_production(hub, monkeypatch, tmp_path):
+    offer = create(hub, name="Open Plc", closing_date="2026-12-10", fields={"yield_pct": "20", "tenor_days": 90})
+    approve(hub, offer["id"])
+    draft = create(hub, name="Still Draft Plc", closing_date="2026-12-10")
+    hub.post("/hub/admin/test-data/load", headers=ADM)
+    release_hub(monkeypatch, tmp_path)
+    assert hub.get("/hub/admin/settings", headers=ADM).json()["public_release"] is False
+    for path in ("/hub/public/config", "/hub/public/schema", "/hub/public/offers", "/hub/public/closing-soon",
+                 "/hub/public/trends", "/hub/public/archive", f"/hub/public/offers/{offer['slug']}"):
+        r = hub.get(path)
+        assert r.status_code == 200, (path, r.status_code, r.text)
+    # Drafts and TEST DATA stay out of public view.
+    public = hub.get("/hub/public/offers").json()["offers"]
+    assert [o["slug"] for o in public] == [offer["slug"]]
+    assert not any(o["is_test_data"] for o in public)
+    assert hub.get(f"/hub/public/offers/{draft['slug']}").status_code == 404
+    # Sign-up, confirm and preferences answer without a password (no real email: Brevo is mocked, sending off).
+    body = {"name": "Ada", "email": "public.visitor@example.com", "investor_type": "individual",
+            "investment_size": "5m_25m", "weekly_consent": True}
+    assert hub.post("/hub/public/signup", json=body).status_code == 200
+    token = confirm_token(hub)
+    assert hub.post("/hub/public/confirm", json={"token": token}).status_code == 200
+    assert hub.get("/hub/public/preferences", params={"t": "not-a-real-token"}).status_code == 404
+    assert hub.post("/hub/public/unsubscribe", json={"token": "not-a-real-token"}).status_code == 404
+
+
+def test_released_missing_offer_form_is_public_saves_a_draft_and_sends_nothing(hub, monkeypatch, tmp_path):
+    settings = hub.get("/hub/admin/settings", headers=ADM).json()
+    assert settings["features"]["submissions"] is False  # the switch stays off; the release opens the form
+    release_hub(monkeypatch, tmp_path)
+    body = {"instrument_type": "commercial_paper", "name": "Public Missing Plc", "series": "Series 9", "tranche": "A",
+            "closing_date": "2026-12-05", "fields": {"yield_pct": "21"}}
+    r = hub.post("/hub/public/submissions", json=body)
+    assert r.status_code == 422 and "source" in r.text.lower()  # validation kept
+    r = hub.post("/hub/public/submissions", json={**body, "source_url": SOURCE})
+    assert r.status_code == 200, r.text
+    rows = [o for o in hub.get("/hub/admin/offers", headers=ADM).json()["offers"] if o["origin"] == "issuer_submission"]
+    assert len(rows) == 1 and rows[0]["stored_status"] == "Draft"
+    assert hub.get("/hub/public/offers").json()["offers"] == []
+    assert hub.post("/hub/public/submissions", json={**body, "name": "Bot Plc", "source_url": SOURCE, "website": "x"}).status_code == 200
+    assert not any(o["name"] == "Bot Plc" for o in hub.get("/hub/admin/offers", headers=ADM).json()["offers"])  # honeypot
+    assert hub.brevo.send_email.call_count == 0 and hub.brevo.upsert_contact.call_count == 0
+    for i in range(10):
+        hub.post("/hub/public/submissions", json={**body, "name": f"Rate {i} Plc", "source_url": SOURCE})
+    assert hub.post("/hub/public/submissions", json={**body, "source_url": SOURCE}).status_code == 429  # rate limit kept
+    assert hub.get("/hub/admin/settings", headers=ADM).json()["features"]["submissions"] is False
+
+
+def test_released_other_attention_engine_routes_stay_closed(hub, monkeypatch, tmp_path):
+    release_hub(monkeypatch, tmp_path)
+    # No preview password file in production: closed (503), never open.
+    for method, path in (("get", "/hub/pages/sitemap.xml"), ("get", "/hub/pages/offers/x/"), ("post", "/hub/public/forward/abc/visit")):
+        assert getattr(hub, method)(path).status_code in (401, 503), path
+    for method, path in (("get", "/hub/admin/export.json"), ("get", "/hub/admin/export.csv"),
+                         ("post", "/hub/admin/drafts/alerts"), ("get", "/hub/admin/forwarding"), ("get", "/hub/admin/drafts")):
+        assert getattr(hub, method)(path).status_code == 401, path
+
+
+def test_admin_api_works_with_admin_credentials_alone_and_is_never_open(hub, monkeypatch, tmp_path):
+    release_hub(monkeypatch, tmp_path)
+    admin_paths = [("get", "/hub/admin/offers"), ("get", "/hub/admin/settings"), ("post", "/hub/admin/import"),
+                   ("post", "/hub/admin/offers/x/approve"), ("get", "/hub/admin/outbox"), ("get", "/hub/admin/subscribers/summary")]
+    wrong = {"Authorization": _basic(ADMIN[0], "wrong")}
+    for method, path in admin_paths:
+        kwargs = {"json": []} if method == "post" else {}
+        assert getattr(hub, method)(path, **kwargs).status_code == 401, path
+        assert getattr(hub, method)(path, headers=wrong, **kwargs).status_code == 401, path
+        assert getattr(hub, method)(path, headers=PUB, **kwargs).status_code == 401, path
+    assert hub.get("/hub/admin/offers", headers=ADM).status_code == 200
+    assert hub.get("/hub/admin/settings", headers=ADM).status_code == 200
+    r = hub.post("/hub/admin/import", params={"dry_run": "true"}, json=[], headers=ADM)
+    assert r.status_code in (200, 422), r.text
+    offer = create(hub, name="Admin Only Plc", closing_date="2026-12-10")
+    assert approve(hub, offer["id"])["stored_status"] == "Approved"
+
+
+def test_admin_fails_closed_in_production_without_admin_credentials(hub, monkeypatch, tmp_path):
+    from app.config import get_settings
+
+    release_hub(monkeypatch, tmp_path)
+    monkeypatch.setenv("ADMIN_API_USERNAME", "")
+    monkeypatch.setenv("ADMIN_API_PASSWORD", "")
+    get_settings.cache_clear()
+    for headers in ({}, ADM, PUB):
+        assert hub.get("/hub/admin/offers", headers=headers).status_code == 503  # closed, never open
+    assert hub.get("/hub/public/offers").status_code == 200
+
+
+def test_release_file_other_than_true_keeps_the_hub_unreleased(hub, monkeypatch, tmp_path):
+    from app.hub import release
+
+    for content in ('{"hub_release": false}', '{"hub_release": "yes"}', "not json", "[]"):
+        (tmp_path / "hub_release.json").write_text(content)
+        assert release.released() is False
+        assert hub.get("/hub/public/offers").status_code == 401
+    (tmp_path / "hub_release.json").write_text('{"hub_release": true}')
+    assert release.released() is True
+    assert hub.get("/hub/public/offers").status_code == 200
+
+
+def test_no_lawyer_draft_text_in_public_output(hub, monkeypatch, tmp_path):
+    from app.hub import emails, exports, pages, service
+
+    assert not hasattr(service, "NOTICE_STATUS")
+    release_hub(monkeypatch, tmp_path)
+    cfg = hub.get("/hub/public/config").json()
+    assert "notice_status" not in cfg and cfg["notice"] == service.NOTICE
+    subject, text, html = emails.confirmation("Ada", "t" * 20, "m" * 20)
+    outputs = [json.dumps(cfg), text, html, json.dumps(exports.as_json([], date(2026, 11, 20))), pages._notice()]
+    for out in outputs:
+        assert "lawyer" not in out.lower() and "draft notice" not in out.lower()
 
 
 # --- approval and publication -------------------------------------------------
