@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Hub admin | Waterline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/tokens.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/assets/theme.css?v=__ASSET_VERSION__"><link rel="stylesheet" href="/assets/hub.css?v=__ASSET_VERSION__">
+<script src="/assets/config.js"></script>
+</head>
+<body class="hub-admin">
+<div class="hub-preview-bar" role="note"><div class="wrap">Private hub admin. Password preview. Nothing here sends, posts or schedules anything.</div></div>
+<nav aria-label="Admin"><div class="nav-inner"><a class="brand" href="../"><span class="brand-mark">W</span>Hub admin</a></div></nav>
+<main id="main"><div class="wrap">
+  <h1>Investment hub admin</h1>
+  <form id="login" class="hub-form hub-panel" hidden>
+    <p>Enter the preview password and the admin API credentials. They are kept for this browser tab only.</p>
+    <div><label for="lg-preview">Preview password</label><input id="lg-preview" type="password" required autocomplete="off"></div>
+    <div><label for="lg-user">Admin username</label><input id="lg-user" required autocomplete="username"></div>
+    <div><label for="lg-pass">Admin password</label><input id="lg-pass" type="password" required autocomplete="current-password"></div>
+    <div><button class="btn btn-primary" type="submit">Sign in</button></div>
+    <p class="hub-status" id="login-status" role="status"></p>
+  </form>
+  <div id="app" hidden>
+    <div class="hub-tabs" role="tablist" aria-label="Admin sections">
+      <button role="tab" data-tab="rows" aria-selected="true">Rows</button>
+      <button role="tab" data-tab="edit">Add a row</button>
+      <button role="tab" data-tab="import">Import offers</button>
+      <button role="tab" data-tab="edition">Weekly approval list</button>
+      <button role="tab" data-tab="measures">Weekly measures</button>
+      <button role="tab" data-tab="outbox">Email outbox</button>
+      <button role="tab" data-tab="drafts">Drafts</button>
+      <button role="tab" data-tab="exports">Exports</button>
+      <button role="tab" data-tab="settings">Settings</button>
+      <button role="tab" data-tab="fetchers">Daily fetchers</button>
+      <button role="tab" data-tab="log">Log</button>
+      <button type="button" id="signout">Sign out</button>
+    </div>
+    <section class="hub-panel" id="panel" role="tabpanel" aria-live="polite"></section>
+  </div>
+</div></main>
+<script src="/assets/hub-charts.js?v=__ASSET_VERSION__"></script>
+<script src="/assets/hub.js?v=__ASSET_VERSION__"></script>
+<script>
+(function () {
+  "use strict";
+  var H = WLHub, esc = H.esc, F = H.fmt, panel = document.getElementById("panel");
+  var CREDS = "wl-hub-admin", schema = null, settings = null, current = "rows";
+
+  function creds() { try { return JSON.parse(sessionStorage.getItem(CREDS) || "null"); } catch (e) { return null; } }
+  function call(path, opts) {
+    var c = creds() || {};
+    opts = Object.assign({ noGate: true }, opts || {});
+    opts.headers = Object.assign({ "X-Hub-Preview": c.preview || "", "Authorization": "Basic " + btoa((c.user || "") + ":" + (c.pass || "")) }, opts.headers || {});
+    return H.api(path, opts).catch(function (e) { if (e.status === 401) { showLogin("Sign in again."); } throw e; });
+  }
+  function download(path, name) {
+    var c = creds() || {};
+    fetch((window.WATERLINE_API_BASE || "http://localhost:8001") + path, { headers: { "X-Hub-Preview": c.preview, "Authorization": "Basic " + btoa(c.user + ":" + c.pass) } })
+      .then(function (r) { if (!r.ok) throw new Error("Export failed (" + r.status + ")"); var cd = r.headers.get("content-disposition") || ""; var m = cd.match(/filename="([^"]+)"/); return r.blob().then(function (b) { return [b, m ? m[1] : name]; }); })
+      .then(function (x) { var a = document.createElement("a"); a.href = URL.createObjectURL(x[0]); a.download = x[1]; a.click(); })
+      .catch(function (e) { alert(e.message); });
+  }
+  function showLogin(msg) {
+    document.getElementById("app").hidden = true;
+    var f = document.getElementById("login"); f.hidden = false;
+    document.getElementById("login-status").textContent = msg || "";
+  }
+  document.getElementById("login").addEventListener("submit", function (e) {
+    e.preventDefault();
+    sessionStorage.setItem(CREDS, JSON.stringify({ preview: document.getElementById("lg-preview").value,
+      user: document.getElementById("lg-user").value, pass: document.getElementById("lg-pass").value }));
+    start();
+  });
+  document.getElementById("signout").addEventListener("click", function () { sessionStorage.removeItem(CREDS); showLogin("Signed out."); });
+  document.querySelector(".hub-tabs").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-tab]"); if (!b) return;
+    document.querySelectorAll("[data-tab]").forEach(function (x) { x.setAttribute("aria-selected", String(x === b)); });
+    current = b.getAttribute("data-tab"); render(current);
+  });
+
+  function start() {
+    Promise.all([call("/hub/admin/schema"), call("/hub/admin/settings")]).then(function (r) {
+      schema = r[0]; settings = r[1];
+      document.getElementById("login").hidden = true; document.getElementById("app").hidden = false;
+      render(current);
+    }).catch(function (e) { showLogin(e.message); });
+  }
+  function typeOf(key) { return schema.types.filter(function (t) { return t.key === key; })[0]; }
+  function checksHtml(list) {
+    if (!list || !list.length) return '<ul class="hub-checklist"><li class="ok">All checks pass.</li></ul>';
+    return '<ul class="hub-checklist">' + list.map(function (c) { return '<li class="' + c.level + '">' + esc(c.level === "error" ? "Must fix: " : "Note: ") + esc(c.message) + "</li>"; }).join("") + "</ul>";
+  }
+  function yieldHtml(y) {
+    if (!y) return "";
+    return '<p class="hub-sub">Yield check: published ' + esc(y.published_yield_pct) + "%, implied by the discount rate and tenor " + esc(y.implied_yield_pct) + "%, difference " + esc(y.difference_pp) + " pp — " + (y.passes ? "passes" : "fails") + "</p>";
+  }
+  function rowHtml(o) {
+    var acts = [];
+    acts.push('<button class="btn btn-outline" data-act="edit" data-id="' + o.id + '">Edit</button>');
+    if (o.stored_status === "Draft") acts.push('<button class="btn btn-primary" data-act="approve" data-id="' + o.id + '"' + (o.can_approve ? "" : " disabled") + ">Approve</button>");
+    if (o.approved_at) {
+      acts.push('<button class="btn btn-outline" data-act="status" data-status="Closed" data-id="' + o.id + '">Mark closed</button>');
+      acts.push('<button class="btn btn-outline" data-act="status" data-status="Withdrawn" data-id="' + o.id + '">Withdraw</button>');
+      acts.push('<button class="btn btn-outline" data-act="status" data-status="Draft" data-id="' + o.id + '">Unpublish (back to Draft)</button>');
+    } else acts.push('<button class="btn btn-outline" data-act="delete" data-id="' + o.id + '">Delete draft</button>');
+    return '<div class="hub-row"><div class="hub-row-head"><div><p class="hub-type">' + esc(o.instrument_label) + (o.origin === "issuer_submission" ? " · issuer submission" : "") +
+      "</p><strong>" + esc(H.offerTitle(o)) + "</strong></div><div>" + '<span class="hub-badge">Stored: ' + esc(o.stored_status) + "</span>" + H.badges(o) +
+      (o.duplicate_of ? '<span class="hub-badge is-warn">Possible duplicate</span>' : "") + "</div></div>" +
+      checksHtml(o.checks) + yieldHtml(o.yield_check) + (o.notes ? '<p class="hub-sub">Notes: ' + esc(o.notes) + "</p>" : "") +
+      '<div class="hub-row-actions">' + acts.join("") + "</div></div>";
+  }
+  function fail(e) {
+    var d = e.data && e.data.detail;
+    var extra = d && d.checks ? checksHtml(d.checks) : "";
+    panel.insertAdjacentHTML("afterbegin", '<div class="hub-error" role="alert">' + esc(e.message) + extra + "</div>");
+  }
+
+  var views = {};
+  views.rows = function () {
+    call("/hub/admin/offers").then(function (d) {
+      panel.innerHTML = '<h2>Rows</h2><p class="hub-sub">Lagos date: ' + esc(F.fmtDate(d.today_lagos)) + '. Only approved rows appear on the site. Saving a change to a published row returns it to Draft.</p>' +
+        '<p><button class="btn btn-outline" data-act="testdata">Load the guide\'s test rows (as drafts, marked TEST DATA)</button></p>' +
+        (d.offers.length ? d.offers.map(rowHtml).join("") : '<p class="hub-empty">No rows yet.</p>');
+    }).catch(fail);
+  };
+  views.edit = function (row) {
+    row = row || null;
+    var opts = schema.types.map(function (t) { return '<option value="' + t.key + '"' + (row && row.instrument_type === t.key ? " selected" : "") + ">" + esc(t.label) + "</option>"; }).join("");
+    panel.innerHTML = "<h2>" + (row ? "Edit row" : "Add a row") + '</h2><p class="hub-sub">Enter figures exactly as published, with a source for every figure. Leave a field empty when it is not published. Private deals cannot be added.</p>' +
+      '<form id="row-form" class="hub-form">' +
+      '<div><label for="r-type">Instrument</label><select id="r-type" name="instrument_type"' + (row ? " disabled" : "") + ">" + opts + "</select></div>" +
+      '<div><label for="r-name" id="r-name-label">Name</label><input id="r-name" name="name" required value="' + esc(row ? row.name : "") + '"></div>' +
+      '<div id="r-series-wrap"><label for="r-series" id="r-series-label">Series</label><input id="r-series" name="series" value="' + esc(row && row.series || "") + '"></div>' +
+      '<div id="r-tranche-wrap"><label for="r-tranche" id="r-tranche-label">Tranche</label><input id="r-tranche" name="tranche" value="' + esc(row && row.tranche || "") + '"></div>' +
+      '<div><label for="r-open">Opening date (Lagos)</label><input id="r-open" name="opening_date" type="date" value="' + esc(row && row.opening_date || "") + '"></div>' +
+      '<div><label for="r-close">Closing date (Lagos)</label><input id="r-close" name="closing_date" type="date" value="' + esc(row && row.closing_date || "") + '"><span class="hub-sub">Required for time-limited offers.</span></div>' +
+      '<div id="r-fields"></div>' +
+      '<div><label for="r-source">Source link</label><input id="r-source" name="source_url" type="url" value="' + esc(row && row.source_url || "") + '"></div>' +
+      '<div><label for="r-checked">Date checked</label><input id="r-checked" name="source_checked_on" type="date" value="' + esc(row && row.source_checked_on || "") + '"></div>' +
+      '<div><label for="r-notes">Private notes</label><textarea id="r-notes" name="notes" rows="2">' + esc(row && row.notes || "") + "</textarea></div>" +
+      (row ? "" : '<label class="hub-check"><input type="checkbox" name="is_test_data"> This is test data</label>') +
+      '<div><button class="btn btn-primary" type="submit">Save as Draft</button></div><p class="hub-status" role="status"></p></form>';
+    var form = document.getElementById("row-form"), sel = form.elements.instrument_type;
+    function draw() {
+      var t = typeOf(sel.value);
+      document.getElementById("r-fields").innerHTML = H.fieldInputs(t, row && row.instrument_type === t.key ? row.fields : {}, schema.rating_owners);
+      document.getElementById("r-name-label").textContent = t.name_label;
+      document.getElementById("r-series-wrap").hidden = !t.series_label; document.getElementById("r-series-label").textContent = t.series_label || "";
+      document.getElementById("r-tranche-wrap").hidden = !t.tranche_label; document.getElementById("r-tranche-label").textContent = t.tranche_label || "";
+    }
+    sel.addEventListener("change", draw); draw();
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var t = typeOf(sel.value), el = form.elements;
+      var body = { instrument_type: sel.value, name: el.name.value, series: el.series.value, tranche: el.tranche.value,
+        opening_date: el.opening_date.value, closing_date: el.closing_date.value, fields: H.readFields(form, t),
+        source_url: el.source_url.value, source_checked_on: el.source_checked_on.value, notes: el.notes.value,
+        is_test_data: row ? row.is_test_data : el.is_test_data.checked };
+      call(row ? "/hub/admin/offers/" + row.id : "/hub/admin/offers", { method: row ? "PUT" : "POST", body: body })
+        .then(function (saved) { panel.innerHTML = "<h2>Saved as Draft</h2>" + rowHtml(saved); })
+        .catch(function (err) { form.querySelector(".hub-status").textContent = err.message; });
+    });
+  };
+  views.edition = function () {
+    call("/hub/admin/edition").then(function (d) {
+      panel.innerHTML = "<h2>Weekly approval list</h2><p>Edition for <strong>" + esc(d.weekday) + " " + esc(F.fmtDate(d.edition_date)) + "</strong>, published " + esc(d.timing) + ", and only after Richard approves it.</p>" +
+        '<p class="hub-sub">Edition status: ' + esc(d.status) + (d.approved_at ? " (approved " + esc(d.approved_at) + ")" : "") + ". Sending is switched off.</p>" +
+        "<h2>Published rows in this edition (" + d.published_rows.length + ")</h2>" +
+        (d.published_rows.map(function (o) { return '<div class="hub-row"><strong>' + esc(H.offerTitle(o)) + "</strong> " + H.badges(o) + "</div>"; }).join("") || '<p class="hub-empty">None.</p>') +
+        "<h2>Awaiting approval (" + d.awaiting_approval.length + ")</h2>" + (d.awaiting_approval.map(rowHtml).join("") || '<p class="hub-empty">None.</p>') +
+        '<div class="hub-row-actions"><button class="btn btn-primary" data-act="approve-edition">Record approval of this edition</button><button class="btn btn-outline" data-act="email-preview">Preview the weekly email</button></div><div id="email-preview"></div>';
+    }).catch(fail);
+  };
+  views.measures = function () {
+    call("/hub/admin/measures").then(function (m) {
+      function groups(g) { return g.length ? g.map(function (x) { return "<li>" + esc(x.group) + ": " + esc(x.count) + "</li>"; }).join("") : "<li>None yet</li>"; }
+      panel.innerHTML = "<h2>Weekly measures</h2><p class=\"hub-sub\">Week " + esc(F.fmtDate(m.week.from)) + " to " + esc(F.fmtDate(m.week.to)) + " (Lagos), for the edition of " + esc(F.fmtDate(m.edition_date)) + ". Groups under five are combined.</p>" +
+        '<div class="hub-kv">' + [["Confirmed subscribers", m.confirmed_subscribers], ["Usually invest ₦5m or more", m.confirmed_5m_plus], ["New confirmed this week", m.new_confirmed_this_week],
+          ["Unsubscribes this week", m.unsubscribes_this_week], ["Forwarded-link visits", m.forwarded_link_visits_this_week], ["Confirmed from forwarded links", m.confirmed_from_forwarded_links_this_week],
+          ["Opens and clicks", m.opens_and_clicks], ["Target", m.target.confirmed + " confirmed, " + m.target.confirmed_5m_plus + " at ₦5m+"]]
+          .map(function (kv) { return '<div class="stat"><div class="lbl">' + esc(kv[0]) + '</div><div class="num" style="font-size:18px">' + esc(kv[1]) + "</div></div>"; }).join("") + "</div>" +
+        "<h2>By investor type</h2><ul>" + groups(m.by_investor_type) + "</ul><h2>By usual investment size</h2><ul>" + groups(m.by_size_band) + "</ul>";
+    }).catch(fail);
+  };
+  views.outbox = function () {
+    call("/hub/admin/outbox").then(function (d) {
+      panel.innerHTML = "<h2>Email outbox</h2><p class=\"hub-sub\">What Brevo would have been asked to do. Sending is switched off in code, so every item is marked not sent and no call was made.</p>" +
+        (d.items.map(function (i) { return '<div class="hub-row"><strong>' + esc(i.action) + (i.kind ? " · " + esc(i.kind) : "") + '</strong> <span class="hub-badge">' + esc(i.status) + "</span>" +
+          (i.subject ? "<p>" + esc(i.subject) + "</p>" : "") + (i.body_text ? '<div class="hub-pre">' + esc(i.body_text) + "</div>" : "") + "</div>"; }).join("") || '<p class="hub-empty">Nothing yet.</p>');
+    }).catch(fail);
+  };
+  views.drafts = function () {
+    var f = settings.features;
+    if (!f.drafts && !f.alerts) { panel.innerHTML = '<h2>Drafts</h2><p class="hub-empty">Drafts and alerts are switched off. Turn them on in Settings.</p>'; return; }
+    call("/hub/admin/drafts").then(function (d) {
+      panel.innerHTML = "<h2>Drafts</h2><p class=\"hub-sub\">Drafts are never published or sent from here.</p>" +
+        (f.drafts ? '<form id="draft-form" class="hub-form"><div><label for="d-kind">Kind</label><select id="d-kind" name="kind"><option value="learn">Learn page</option><option value="monthly_recap">Monthly data recap</option></select></div><div><label for="d-title">Title</label><input id="d-title" name="title" required></div><div><label for="d-body">Text <span class="hub-sub">Leave empty for a recap to start from the current data</span></label><textarea id="d-body" name="body" rows="5"></textarea></div><div><button class="btn btn-primary" type="submit">Save draft</button></div></form>' : "") +
+        (f.alerts ? '<p><button class="btn btn-outline" data-act="alert-drafts">Prepare alert email drafts for published rows</button></p>' : "") +
+        (d.drafts.map(function (x) { return '<div class="hub-row"><strong>' + esc(x.title) + '</strong> <span class="hub-badge">' + esc(x.kind) + "</span>" +
+          (x.recipient_count != null ? '<span class="hub-badge">' + esc(x.recipient_count) + " matching subscribers with alert consent</span>" : "") + '<div class="hub-pre">' + esc(x.body) + "</div></div>"; }).join("") || '<p class="hub-empty">No drafts yet.</p>');
+      var df = document.getElementById("draft-form");
+      if (df) df.addEventListener("submit", function (e) { e.preventDefault(); call("/hub/admin/drafts", { method: "POST", body: { kind: df.elements.kind.value, title: df.elements.title.value, body: df.elements.body.value } }).then(function () { views.drafts(); }).catch(fail); });
+    }).catch(fail);
+  };
+  views.exports = function () {
+    if (!settings.features.exports) { panel.innerHTML = '<h2>Exports</h2><p class="hub-empty">Exports are switched off. Turn them on in Settings.</p>'; return; }
+    panel.innerHTML = "<h2>Exports for social posts</h2><p>Approved rows in this week's edition only, with the notice. No drafts and no subscriber data. Exports that include test data are marked TEST DATA. Every export is logged. Nothing is posted or scheduled.</p>" +
+      '<div class="hub-row-actions"><button class="btn btn-primary" data-act="export-json">Download JSON</button><button class="btn btn-outline" data-act="export-csv">Download CSV</button></div>' +
+      (settings.features.forwarding ? '<h2>Forwarding links</h2><div id="fwd"></div>' : "");
+    if (settings.features.forwarding) call("/hub/admin/forwarding").then(function (d) { document.getElementById("fwd").innerHTML = "<p>Visits: " + d.visits + ". Confirmed sign-ups: " + d.confirmed_signups + ".</p>"; });
+  };
+  views.settings = function () {
+    call("/hub/admin/settings").then(function (s) {
+      settings = s;
+      panel.innerHTML = '<h2>Settings</h2><form id="set-form" class="hub-form"><fieldset><legend>Attention engine (all off by default, all behind the preview password)</legend>' +
+        Object.keys(s.feature_labels).map(function (k) { return '<label class="hub-check"><input type="checkbox" name="f-' + k + '"' + (s.features[k] ? " checked" : "") + "> " + esc(s.feature_labels[k]) + "</label>"; }).join("") + "</fieldset>" +
+        '<div><label for="s-sender">Sender address on waterline.ng <span class="hub-sub">Set later by Richard</span></label><input id="s-sender" name="sender_email" type="email" value="' + esc(s.sender_email) + '" placeholder="name@waterline.ng"></div>' +
+        '<div><label for="s-name">Sender name</label><input id="s-name" name="sender_name" value="' + esc(s.sender_name) + '"></div>' +
+        '<div><label for="s-list">Brevo list id</label><input id="s-list" name="brevo_list_id" inputmode="numeric" value="' + esc(s.brevo_list_id) + '"></div>' +
+        '<fieldset><legend>Public release</legend><label class="hub-check"><input type="checkbox" name="public_release"' + (s.public_release ? " checked" : "") + "> Core tracker API answers without the preview password. Only after Richard approves a release and the lawyer's clearance is on record.</label></fieldset>" +
+        '<p class="hub-sub">Sending email: <strong>' + (s.sending_enabled ? "on" : "off (set in code)") + "</strong>. The Brevo API key is read only from the server variable " + esc(s.brevo_api_key_env) + " and is never entered here.</p>" +
+        '<div><button class="btn btn-primary" type="submit">Save settings</button></div><p class="hub-status" role="status"></p></form>';
+      var form = document.getElementById("set-form");
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var feats = {}; Object.keys(s.feature_labels).forEach(function (k) { feats[k] = form.elements["f-" + k].checked; });
+        call("/hub/admin/settings", { method: "PUT", body: { features: feats, sender_email: form.elements.sender_email.value, sender_name: form.elements.sender_name.value,
+          brevo_list_id: form.elements.brevo_list_id.value, public_release: form.elements.public_release.checked } })
+          .then(function (n) { settings = n; form.querySelector(".hub-status").textContent = "Saved."; })
+          .catch(function (err) { form.querySelector(".hub-status").textContent = err.message; });
+      });
+    }).catch(fail);
+  };
+  function val(v) { return v == null || v === "" ? "(empty)" : typeof v === "object" ? JSON.stringify(v) : String(v); }
+  function diffHtml(changes) {
+    if (!changes || !changes.length) return "";
+    return '<table class="hub-diff"><thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>' +
+      changes.map(function (c) { return "<tr><th scope=\"row\">" + esc(c.field) + '</th><td class="before">' + esc(val(c.before)) + '</td><td class="after">' + esc(val(c.after)) + "</td></tr>"; }).join("") + "</tbody></table>";
+  }
+  function importReport(r) {
+    function item(x, extra) {
+      return "<li><strong>" + esc(x.title) + "</strong> " + (x.instrument_label ? '<span class="hub-sub">' + esc(x.instrument_label) + "</span> " : "") +
+        (x.is_test_data ? '<span class="hub-badge is-test">TEST DATA</span>' : "") + (extra || "") + (x.checks ? checksHtml(x.checks) : "") + diffHtml(x.changes) + "</li>";
+    }
+    function block(title, rows, fn) { return "<h2>" + esc(title) + " (" + rows.length + ")</h2>" + (rows.length ? '<ul class="hub-import-list">' + rows.map(fn).join("") + "</ul>" : '<p class="hub-sub">None.</p>'); }
+    return "<p><strong>" + (r.dry_run ? "Check only: nothing was saved." : "Imported. Every row is a Draft; nothing is public until approved.") + "</strong> " + r.total + " records in the file.</p>" +
+      block("New drafts", r.created, function (x) { return item(x); }) +
+      block("Drafts updated", r.updated, function (x) { return item(x); }) +
+      block("Changes to approved rows (saved as new drafts; approved rows untouched)", r.drafts_for_approved, function (x) { return item(x, ' <span class="hub-sub">approved row: ' + esc(x.approved_slug) + "</span>"); }) +
+      block("Unchanged", r.unchanged, function (x) { return "<li>" + esc(x.title) + ' <span class="hub-sub">' + esc(x.note) + "</span></li>"; }) +
+      block("Rejected", r.rejected, function (x) { return '<li class="hub-error">Record ' + x.index + ": " + esc(x.title) + " — " + esc(x.reason) + "</li>"; }) +
+      (r.status_notes.length ? block("Notes", r.status_notes, function (x) { return "<li>Record " + x.index + ": " + esc(x.note) + "</li>"; }) : "");
+  }
+  views.import = function () {
+    panel.innerHTML = '<h2>Import offers</h2><p class="hub-sub">A JSON array of records: instrument_type, its fields, source_url, date_checked and status Draft. Everything lands as a Draft.</p>' +
+      '<form id="import-form" class="hub-form"><div><label for="im-file">Offers file (.json)</label><input id="im-file" type="file" accept=".json,application/json" required></div>' +
+      '<div class="hub-row-actions"><button class="btn btn-outline" type="submit" data-dry="1">Check file</button><button class="btn btn-primary" type="submit" data-dry="0">Import as Drafts</button></div>' +
+      '<p class="hub-status" role="status"></p></form><div id="import-result" aria-live="polite"></div>';
+    var form = document.getElementById("import-form"), dry = true;
+    form.addEventListener("click", function (e) { var b = e.target.closest("[data-dry]"); if (b) dry = b.getAttribute("data-dry") === "1"; });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var file = document.getElementById("im-file").files[0], status = form.querySelector(".hub-status");
+      if (!file) { status.textContent = "Choose a file first."; return; }
+      file.text().then(function (text) {
+        var data;
+        try { data = JSON.parse(text); } catch (err) { throw new Error("This file is not valid JSON."); }
+        status.textContent = dry ? "Checking…" : "Importing…";
+        return call("/hub/admin/import" + (dry ? "?dry_run=true" : ""), { method: "POST", body: data });
+      }).then(function (r) { status.textContent = ""; document.getElementById("import-result").innerHTML = importReport(r); })
+        .catch(function (err) { status.textContent = err.message; });
+    });
+  };
+  views.fetchers = function () {
+    call("/hub/admin/fetchers").then(function (s) {
+      var keys = Object.keys(s.labels);
+      panel.innerHTML = '<h2>Daily fetchers</h2><p class="hub-sub">Off by default. Each fetch makes Draft rows only, at most once a day, and respects robots.txt.</p>' +
+        '<form id="fetch-form" class="hub-form"><label class="hub-check"><input type="checkbox" name="enabled"' + (s.enabled ? " checked" : "") + "> Fetchers switched on (master switch)</label>" +
+        keys.map(function (k) {
+          var last = s.last_run[k];
+          return '<fieldset><legend>' + esc(s.labels[k]) + '</legend><label class="hub-check"><input type="checkbox" name="on-' + k + '"' + (s.switches[k] ? " checked" : "") + "> Switched on</label>" +
+            '<div><label for="fu-' + k + '">Page address (on https://' + esc(s.hosts[k]) + ')</label><input id="fu-' + k + '" name="url-' + k + '" type="url" value="' + esc(s.urls[k]) + '" placeholder="https://"></div>' +
+            '<div><label for="ft-' + k + '">Date the site\'s terms were checked</label><input id="ft-' + k + '" name="terms-' + k + '" type="date" value="' + esc(s.terms_checked_on[k]) + '"></div>' +
+            '<p class="hub-sub">Last run: ' + (last ? esc(last.date + " (" + last.result + ")") : "never") + "</p></fieldset>";
+        }).join("") +
+        '<p class="hub-sub">User agent: ' + esc(s.user_agent) + '</p><p class="hub-sub">Cron command (named, <strong>not installed</strong>): <code>' + esc(s.cron_command) + "</code></p>" +
+        '<div class="hub-row-actions"><button class="btn btn-primary" type="submit">Save</button><button class="btn btn-outline" type="button" id="fetch-run">Run switched-on fetchers now</button></div><p class="hub-status" role="status"></p></form>';
+      var form = document.getElementById("fetch-form"), st = form.querySelector(".hub-status");
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var on = {}, urls = {}, terms = {};
+        keys.forEach(function (k) { on[k] = form.elements["on-" + k].checked; urls[k] = form.elements["url-" + k].value; terms[k] = form.elements["terms-" + k].value; });
+        call("/hub/admin/settings", { method: "PUT", body: { fetchers_enabled: form.elements.enabled.checked, fetchers: on, fetcher_urls: urls, fetcher_terms_checked_on: terms } })
+          .then(function () { st.textContent = "Saved."; }).catch(function (err) { st.textContent = err.message; });
+      });
+      document.getElementById("fetch-run").addEventListener("click", function () {
+        st.textContent = "Running…";
+        call("/hub/admin/fetchers/run", { method: "POST" }).then(function (d) {
+          st.textContent = d.results.map(function (r) { return s.labels[r.fetcher] + ": " + r.result + (r.reason ? " (" + r.reason + ")" : "") + (r.created != null ? ", " + r.created + " new, " + r.updated + " updated" : ""); }).join(" · ");
+        }).catch(function (err) { st.textContent = err.message; });
+      });
+    }).catch(fail);
+  };
+  views.log = function () {
+    call("/hub/admin/events").then(function (d) {
+      panel.innerHTML = "<h2>Log</h2>" + (d.events.map(function (e) { return '<div class="hub-row"><strong>' + esc(e.action) + '</strong> <span class="hub-sub">' + esc(e.created_at) + '</span><div class="hub-pre">' + esc(JSON.stringify(e.detail)) + "</div></div>"; }).join("") || '<p class="hub-empty">Nothing yet.</p>');
+    }).catch(fail);
+  };
+  function render(tab) { panel.innerHTML = '<p class="hub-empty">Loading…</p>'; views[tab](); }
+
+  panel.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]"); if (!b) return;
+    var id = b.getAttribute("data-id"), act = b.getAttribute("data-act");
+    if (act === "edit") { call("/hub/admin/offers").then(function (d) { views.edit(d.offers.filter(function (o) { return o.id === id; })[0]); }); return; }
+    if (act === "approve") { call("/hub/admin/offers/" + id + "/approve", { method: "POST" }).then(function () { render(current); }).catch(fail); return; }
+    if (act === "status") { call("/hub/admin/offers/" + id + "/status", { method: "POST", body: { status: b.getAttribute("data-status") } }).then(function () { render(current); }).catch(fail); return; }
+    if (act === "delete") { if (confirm("Delete this draft?")) call("/hub/admin/offers/" + id, { method: "DELETE" }).then(function () { render(current); }).catch(fail); return; }
+    if (act === "testdata") { call("/hub/admin/test-data/load", { method: "POST" }).then(function () { render("rows"); }).catch(fail); return; }
+    if (act === "approve-edition") { call("/hub/admin/edition/approve", { method: "POST" }).then(function (d) { alert(d.message); render("edition"); }).catch(fail); return; }
+    if (act === "email-preview") { call("/hub/admin/edition/email-preview").then(function (d) { document.getElementById("email-preview").innerHTML = "<h2>" + esc(d.subject) + '</h2><div class="hub-pre">' + esc(d.text) + "</div>"; }).catch(fail); return; }
+    if (act === "alert-drafts") { call("/hub/admin/drafts/alerts", { method: "POST" }).then(function () { views.drafts(); }).catch(fail); return; }
+    if (act === "export-json") { download("/hub/admin/export.json", "waterline-weekly.json"); return; }
+    if (act === "export-csv") { download("/hub/admin/export.csv", "waterline-weekly.csv"); return; }
+  });
+
+  if (creds()) start(); else showLogin();
+})();
+</script>
+</body>
+</html>

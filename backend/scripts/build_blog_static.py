@@ -272,11 +272,25 @@ def _post_lastmod(post: BlogPost) -> str:
     return dt.date().isoformat() if dt else ""
 
 
+def _hub_lenders_path() -> str | None:
+    """The former homepage's address after an investment hub release, or None
+    while the release switch (deploy/site-release.json) is off."""
+    try:
+        cfg = json.loads((REPO_ROOT / "deploy" / "site-release.json").read_text())
+    except (FileNotFoundError, ValueError):
+        return None
+    return (cfg.get("lenders_path") or "/lenders/") if cfg.get("hub_release") else None
+
+
 def _build_sitemap(posts: list[BlogPost], base_url: str) -> str:
     post_entries = [(f"{base_url}/blog/{p.slug}/", _post_lastmod(p)) for p in posts]
     blog_lastmod = max((lm for _, lm in post_entries if lm), default=STATIC_PAGE_LASTMOD["/"])
     lastmods = {**STATIC_PAGE_LASTMOD, "/blog/": blog_lastmod}
     paths = ["/", "/blog/", "/collections/", "/collections/schools/", "/collections/estates/", "/collections/recovery-cost/"]
+    lenders = _hub_lenders_path()
+    if lenders:
+        paths.insert(1, lenders)
+        lastmods[lenders] = STATIC_PAGE_LASTMOD["/"]
     urls = [(f"{base_url}{p}", lastmods[p]) for p in paths] + post_entries
     entries = "".join(
         f"<url><loc>{_escape(u)}</loc>" + (f"<lastmod>{lm}</lastmod>" if lm else "") + "</url>" for u, lm in urls
@@ -289,6 +303,7 @@ def _build_robots(base_url: str) -> str:
 Allow: /
 Allow: /blog/
 Disallow: /preview/
+Disallow: /hub/
 Disallow: /admin.html
 Disallow: /collections/app/
 Disallow: /collections/ops/

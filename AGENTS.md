@@ -45,6 +45,17 @@ A loan-book structured-finance platform for Nigerian lenders, in three parts:
    website asks for an email before the download (ops → Leads → Fee tracker
    downloads). Full reference: `docs/fee-tracker.md`.
 
+7. **Investment hub, phase 1 preview** (`/hub/`, password preview, not
+   live) — an information-only tracker of open Nigerian investment offers and
+   a weekly email list. Own tables (`hub_*`), own API (`backend/app/hub/`).
+   Brevo is mocked and sending is off in code. The live homepage is unchanged
+   until `deploy/site-release.json` says `"hub_release": true` (only with
+   Richard's approval), which moves the former homepage to `/lenders/` at
+   deploy. Phase 1b adds charts (inline SVG, approved rows only), an admin
+   JSON import (Drafts only; approved rows never touched) and optional
+   fetchers that are off by default (cron named, not installed). Full
+   reference: `docs/investment-hub.md`.
+
 ## Architecture
 
 - **Frontend**: plain static HTML + vanilla JS, no build step, no framework.

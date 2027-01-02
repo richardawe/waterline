@@ -2,6 +2,7 @@ User-agent: *
 Allow: /
 Allow: /blog/
 Disallow: /preview/
+Disallow: /hub/
 Disallow: /admin.html
 Disallow: /collections/app/
 Disallow: /collections/ops/

@@ -1,0 +1,386 @@
+"""Investment hub (phase 1 preview): the static pages, the release switch and
+the move of the former homepage to /lenders/. No database needed."""
+
+import json
+import re
+from html.parser import HTMLParser
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+HUB = ROOT / "hub"
+HUB_PAGES = sorted(HUB.rglob("*.html"))
+PUBLIC_PAGES = [p for p in HUB_PAGES if "admin" not in p.parts]
+OFFER_PAGES = [HUB / "index.html", HUB / "offers" / "index.html", HUB / "offer" / "index.html", HUB / "archive" / "index.html"]
+NOTICE = ("Waterline publishes information only. We do not sell securities, take investments or give investment advice. "
+          "Check the official offer documents and speak to a licensed adviser before investing.")
+NODE = shutil.which("node")
+
+sys.path.insert(0, str(ROOT / "scripts"))
+import site_release  # noqa: E402
+
+
+def _text(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def _site_text() -> str:
+    """Every hub page plus the strings in hub.js and hub-charts.js (comments removed)."""
+    js = "".join(re.sub(r"/\*.*?\*/|^\s*//.*$", "", _text(ROOT / "assets" / name), flags=re.S | re.M)
+                 for name in ("hub.js", "hub-charts.js"))
+    return "\n".join(_text(p) for p in HUB_PAGES) + js
+
+
+def _visible(html: str) -> str:
+    html = re.sub(r"<script.*?</script>|<style.*?</style>", " ", html, flags=re.S)
+    return re.sub(r"<[^>]+>", " ", html)
+
+
+def test_pages_exist():
+    names = {p.relative_to(HUB).as_posix() for p in HUB_PAGES}
+    for page in ("index.html", "offers/index.html", "offer/index.html", "archive/index.html", "learn/index.html",
+                 "about/index.html", "privacy/index.html", "terms/index.html", "admin/index.html",
+                 "missing-offer/index.html", "confirm/index.html", "preferences/index.html", "trends/index.html"):
+        assert page in names
+
+
+def test_home_starts_with_the_agreed_headline():
+    html = _text(HUB / "index.html")
+    assert "<h1>Nigerian investment offers, in one place.</h1>" in html
+    assert "Get the weekly list" in html
+
+
+@pytest.mark.parametrize("page", OFFER_PAGES, ids=lambda p: p.relative_to(HUB).as_posix())
+def test_notice_on_every_offer_page_marked_as_draft(page):
+    html = _text(page)
+    assert NOTICE in html
+    assert "Draft notice: awaiting approval by a lawyer." in html
+
+
+@pytest.mark.parametrize("page", HUB_PAGES, ids=lambda p: p.relative_to(HUB).as_posix())
+def test_preview_pages_are_noindex_and_load_the_api_config_first(page):
+    html = _text(page)
+    assert '<meta name="robots" content="noindex,nofollow,noarchive">' in html
+    assert html.index("/assets/config.js") < html.index("/assets/hub.js")
+    assert "clarity.js" not in html  # no session recording on the preview
+
+
+def test_no_fee_partner_or_referral_links():
+    for page in HUB_PAGES:
+        for href in re.findall(r'href="([^"]+)"', _text(page)):
+            assert not re.search(r"[?&](utm_|ref=|referral|aff|partner|promo)", href, re.I), (page, href)
+            assert not re.search(r"(affiliate|referral|partner|sponsor)", href, re.I), (page, href)
+    visible = _visible(_site_text()).lower()
+    for word in ("referral fee", "affiliate", "sponsored", "our partner", "partner offer", "commission"):
+        assert word not in visible
+
+
+def test_no_payment_reservation_or_invest_action():
+    text = _site_text()
+    visible = _visible(text)
+    assert not re.search(r">\s*(Invest|Invest now|Buy|Buy now|Pay|Pay now|Reserve|Subscribe now|Apply now)\s*<", text, re.I)
+    for phrase in ("pay now", "make a payment", "reserve your", "reservation", "expression of interest", "bank details",
+                   "account number:", "wallet", "checkout", "paystack", "flutterwave"):
+        assert phrase not in visible.lower(), phrase
+    assert not re.search(r'<form[^>]+action=', text)  # forms only post to the hub API from script
+
+
+def test_no_advice_or_pressure_words():
+    visible = _visible(_site_text()).lower()
+    for word in (r"\bbest\b", r"\bsafe\b", r"\bsafest\b", r"\bguaranteed\b", r"top pick", r"\bscore", r"selling fast",
+                 r"countdown", r"hurry", r"don't miss", r"limited time", r"only \d+ left", r"recommended"):
+        assert not re.search(word, visible), word
+
+
+def test_collections_stays_out_of_the_main_navigation_but_linked():
+    for page in PUBLIC_PAGES:
+        html = _text(page)
+        nav = re.search(r'<nav aria-label="Main">.*?</nav>', html, re.S).group(0)
+        assert "collections" not in nav.lower()
+        assert 'href="/collections/"' in html  # footer link keeps it reachable
+
+
+def test_signup_form_has_the_agreed_fields_and_unticked_consent():
+    html = _text(HUB / "index.html")
+    for name in ("name", "email", "investor_type", "organisation_role", "investment_size", "preferred_tenor", "weekly_consent", "alert_consent"):
+        assert f'name="{name}"' in html
+    for box in re.findall(r'<input type="checkbox"[^>]*>', html):
+        assert "checked" not in box
+    for banned in ("bvn\"", "nin\"", "account_number", "id_document"):
+        assert f'name="{banned}' not in html.lower()
+    assert "partner" not in _visible(html).lower()  # partner consent stays hidden until a partner is confirmed
+
+
+def test_issuer_submission_page_is_free_and_needs_a_source():
+    html = _text(HUB / "missing-offer" / "index.html")
+    assert "free" in html and "nothing to pay" in html
+    assert 'name="source_url" type="url" required' in html
+    assert 'name="email"' not in html and 'name="phone"' not in html  # offer facts and a source link only
+
+
+def test_homepage_fragment_map_matches_the_release_script():
+    html = _text(HUB / "index.html")
+    mapping = json.loads(re.search(r"var m=(\{.*?\});", html).group(1))
+    assert mapping == site_release.FRAGMENT_REDIRECTS
+    assert "access" in mapping and mapping["access"] == "#access"
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_hub_formatting_suite_passes():
+    files = sorted(str(p) for p in (Path(__file__).parent / "js" / "hub").glob("*.test.mjs"))
+    run = subprocess.run([NODE, "--test", "--test-reporter=tap", *files], capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stdout[-4000:] + run.stderr[-2000:]
+    assert int(re.search(r"^# pass (\d+)", run.stdout, re.M).group(1)) >= 6
+
+
+# --- release switch and the former homepage ----------------------------------
+
+def _copy_site(tmp_path: Path, release: bool, lenders_path: str = "/lenders/") -> Path:
+    site = tmp_path / "site"
+    site.mkdir()
+    for name in ("index.html", "sitemap.xml", "robots.txt"):
+        shutil.copy(ROOT / name, site / name)
+    shutil.copytree(HUB, site / "hub")
+    shutil.copytree(ROOT / "collections", site / "collections")
+    (site / "deploy").mkdir()
+    (site / "deploy" / "site-release.json").write_text(json.dumps({"hub_release": release, "lenders_path": lenders_path}))
+    shutil.copy(ROOT / "deploy" / ".htaccess.preview.template", site / ".htaccess")
+    return site
+
+
+def _tree(root: Path) -> dict:
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def test_release_switch_is_off_in_the_repository():
+    cfg = site_release.load_config(ROOT)
+    assert cfg == {"hub_release": False, "lenders_path": "/lenders/"}
+
+
+def test_release_off_changes_nothing(tmp_path):
+    site = _copy_site(tmp_path, release=False)
+    before = _tree(site)
+    assert site_release.apply(site) == []
+    assert _tree(site) == before
+
+
+def test_release_moves_the_former_homepage_to_lenders_unchanged(tmp_path):
+    site = _copy_site(tmp_path, release=True)
+    original = _text(ROOT / "index.html")
+    collections_before = _tree(site / "collections")
+    site_release.apply(site)
+    lenders = _text(site / "lenders" / "index.html")
+    # Only the asset paths (one folder down) and the canonical link change.
+    normalised = lenders.replace('href="/assets/', 'href="assets/').replace(
+        '<link rel="canonical" href="https://waterline.ng/lenders/">', '<link rel="canonical" href="https://waterline.ng/">')
+    assert normalised == original
+    body = lambda h: h[h.index("<body"):]  # noqa: E731
+    assert body(lenders) == body(original)  # wording, layout and links untouched
+    assert 'id="access"' in lenders and 'href="/collections/"' in lenders
+    for href in re.findall(r'(?:href|src)="([^"#]+)', lenders):
+        assert href.startswith(("/", "https://", "mailto:")), href  # nothing relative left to break
+    # The new homepage is at /, without the preview-only parts.
+    home = _text(site / "index.html")
+    assert "Nigerian investment offers, in one place." in home
+    assert "preview-only" not in home and "noindex" not in home
+    assert '<meta name="wl-lenders-path" content="/lenders/">' in home
+    for page in site_release.PUBLIC_HUB_PAGES:
+        assert (site / page / "index.html").exists()
+    assert not (site / "admin").exists() and not (site / "missing-offer").exists()  # stay behind the password
+    # Redirects, sitemap, and /collections/ untouched.
+    ht = _text(site / ".htaccess")
+    assert "RewriteRule ^waterline\\.html$ /lenders/ [R=301,L]" in ht
+    assert "RewriteRule ^lenders/index\\.html$ /lenders/ [R=301,L]" in ht
+    assert not re.search(r"RewriteRule \^\$", ht)  # / itself is never redirected
+    assert "collections" not in ht.split(site_release.HTACCESS_BEGIN)[1]
+    assert "<loc>https://waterline.ng/lenders/</loc>" in _text(site / "sitemap.xml")
+    assert "<loc>https://waterline.ng/collections/</loc>" in _text(site / "sitemap.xml")
+    assert _tree(site / "collections") == collections_before
+    # Applying twice does not duplicate the redirects.
+    site_release.apply(site)
+    assert _text(site / ".htaccess").count(site_release.HTACCESS_BEGIN) == 1
+
+
+def test_lenders_address_changes_in_one_place(tmp_path):
+    site = _copy_site(tmp_path, release=True, lenders_path="/for-lenders/")
+    site_release.apply(site)
+    assert (site / "for-lenders" / "index.html").exists() and not (site / "lenders").exists()
+    assert "/for-lenders/ [R=301,L]" in _text(site / ".htaccess")
+    assert '<meta name="wl-lenders-path" content="/for-lenders/">' in _text(site / "index.html")
+    assert "<loc>https://waterline.ng/for-lenders/</loc>" in _text(site / "sitemap.xml")
+    redirects = site_release.redirect_list("/for-lenders/")
+    assert ("/#access", "/for-lenders/#access") in [(a, b) for a, b, _ in redirects]
+
+
+@pytest.mark.parametrize("bad", ["/collections/", "/hub/", "/", "lenders", "/Lenders/", "/offers/", "/../x/"])
+def test_lenders_path_cannot_take_an_existing_address(tmp_path, bad):
+    site = _copy_site(tmp_path, release=True, lenders_path=bad)
+    with pytest.raises(SystemExit):
+        site_release.load_config(site)
+
+
+def test_release_script_refuses_to_force_a_release_in_the_repository():
+    assert site_release.main(["--force-release"]) == 2
+
+
+def test_blog_build_keeps_hub_out_of_robots_and_adds_lenders_only_after_release(tmp_path, monkeypatch):
+    from scripts import build_blog_static
+
+    robots = build_blog_static._build_robots("https://waterline.ng")
+    assert "Disallow: /hub/" in robots and "Disallow: /preview/" in robots
+    assert "Disallow: /hub/" in _text(ROOT / "robots.txt")
+    off = build_blog_static._build_sitemap([], "https://waterline.ng")
+    assert "/lenders/" not in off and "<loc>https://waterline.ng/collections/</loc>" in off
+    (tmp_path / "deploy").mkdir()
+    (tmp_path / "deploy" / "site-release.json").write_text(json.dumps({"hub_release": True, "lenders_path": "/lenders/"}))
+    monkeypatch.setattr(build_blog_static, "REPO_ROOT", tmp_path)
+    on = build_blog_static._build_sitemap([], "https://waterline.ng")
+    assert "<loc>https://waterline.ng/lenders/</loc>" in on
+    for path in ("/", "/blog/", "/collections/", "/collections/schools/", "/collections/estates/", "/collections/recovery-cost/"):
+        assert f"<loc>https://waterline.ng{path}</loc>" in on  # nothing public is removed
+
+
+# --- phase 1b: visual-first pages ---------------------------------------------
+
+class _Outline(HTMLParser):
+    """Collects the body text under each heading of <main>, skipping what is
+    not body text: "More" toggles (<details>), figures and diagrams (<svg>,
+    <figure>), forms, the required notice (<aside>), chips and step lists."""
+
+    SKIP = {"details", "figure", "svg", "form", "aside", "script", "style", "ol"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.in_main = False
+        self.skip = []  # stack of tags we are skipping
+        self.sections = []  # [heading, [blocks]]
+        self.block = None  # [tag, classes, text]
+        self.stack = []
+
+    def handle_startendtag(self, tag, attrs):
+        pass  # self-closing (<path/>, <input/>): no text, no nesting
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "main":
+            self.in_main = True
+        if not self.in_main:
+            return
+        if self.skip:
+            if tag not in ("br", "img", "input", "path", "rect", "circle", "line", "meta", "link"):
+                self.skip.append(tag)
+            return
+        cls = a.get("class") or ""
+        # Icon lists, link rows and loading/empty placeholders (replaced by script) are not body text.
+        if tag in self.SKIP or "hub-iconlist" in cls or "hub-links" in cls or "hub-empty" in cls:
+            self.skip.append(tag)
+            return
+        if re.fullmatch(r"h[1-3]", tag):
+            self.sections.append(["", []])
+            self.block = ["heading", "", ""]
+        elif tag in ("p", "li") and self.block is None:
+            parent = self.stack[-1] if self.stack else ("", "")
+            self.block = [tag, parent[1] if tag == "li" else cls, ""]
+        if tag not in ("br", "img", "input", "meta", "link"):
+            self.stack.append((tag, cls))
+
+    def handle_endtag(self, tag):
+        if not self.in_main:
+            return
+        if tag == "main":
+            self.in_main = False
+            return
+        if self.skip:
+            self.skip.pop()
+            return
+        if self.stack:
+            self.stack.pop()
+        if self.block and (re.fullmatch(r"h[1-3]", tag) and self.block[0] == "heading"):
+            self.sections[-1][0] = self.block[2].strip()
+            self.block = None
+        elif self.block and tag == self.block[0]:
+            if self.sections and self.block[2].strip():
+                self.sections[-1][1].append((self.block[0], self.block[1], self.block[2].strip()))
+            self.block = None
+
+    def handle_data(self, data):
+        if self.in_main and not self.skip and self.block is not None:
+            self.block[2] += data
+
+
+def _outline(page: Path):
+    o = _Outline()
+    o.feed(_text(page))
+    return o.sections
+
+
+def _words(text: str) -> int:
+    return len([w for w in text.split() if re.search(r"\w", w)])
+
+
+@pytest.mark.parametrize("page", PUBLIC_PAGES, ids=lambda p: p.relative_to(HUB).as_posix())
+def test_no_more_than_one_short_line_under_each_heading(page):
+    """Outside "More" toggles: at most one line (one paragraph of 16 words or
+    fewer) under each heading. Learn adds its 3 short bullets per explainer."""
+    learn = page.parent.name == "learn"
+    sections = _outline(page)
+    assert sections or page.parent.name == "offer", "no headings found"  # the offer page's heading comes from the API
+    for heading, blocks in sections:
+        lines = [b for b in blocks if not (learn and b[0] == "li" and "hub-bullets" in b[1])]
+        bullets = [b for b in blocks if learn and b[0] == "li" and "hub-bullets" in b[1]]
+        assert len(lines) <= 1, (heading, lines)
+        for b in lines:
+            assert _words(b[2]) <= 16, (heading, b[2])
+        assert len(bullets) <= 3, (heading, bullets)
+        for b in bullets:
+            assert _words(b[2]) <= 10, (heading, b[2])
+
+
+def test_learn_explainers_are_a_diagram_plus_three_bullets_with_more():
+    html = _text(HUB / "learn" / "index.html")
+    sections = re.findall(r'<section aria-labelledby="([^"]+)">(.*?)</section>', html, re.S)
+    assert len(sections) == 6
+    for sid, body in sections:
+        assert '<details class="hub-more"><summary>More</summary>' in body, sid
+        if sid != "other-instruments":
+            svg = re.search(r'<svg class="hub-diagram"[^>]*role="img"[^>]*aria-labelledby="([^" ]+) ([^"]+)"', body)
+            assert svg, sid
+            assert f'id="{svg.group(1)}"' in body and f'id="{svg.group(2)}"' in body  # title and desc
+            assert body.count("<li>", body.index('class="hub-bullets"')) >= 3
+    yd = dict(sections)["yield-and-discount"]
+    assert "yield = d ÷ (1 − d × days ÷ 365)" in yd
+
+
+def test_chart_sections_start_hidden_and_fill_only_from_the_trends_api():
+    home = _text(HUB / "index.html")
+    trends = _text(HUB / "trends" / "index.html")
+    for html, ids in ((home, ("yield-section", "mix-section")), (trends, ("tbill-section", "savings-section", "funds-section"))):
+        for sid in ids:
+            assert re.search(rf'<section[^>]+id="{sid}"[^>]*\bhidden\b', html), sid
+    assert re.search(r'<div class="wrap" id="headline" hidden>', home)
+    js = _text(ROOT / "assets" / "hub.js")
+    assert '"/hub/public/trends"' in js  # approved rows only (see test_hub_phase1b)
+
+
+def test_no_cdn_or_new_third_party_script():
+    """Charts are inline SVG from our own assets; no chart library or CDN."""
+    allowed_links = ("https://fonts.googleapis.com", "https://fonts.gstatic.com")  # the existing site fonts
+    for page in HUB_PAGES:
+        html = _text(page)
+        for src in re.findall(r'<script[^>]+src="([^"]+)"', html):
+            assert src.startswith("/assets/"), (page, src)
+        for href in re.findall(r'<link[^>]+href="(https?://[^"]+)"', html):
+            assert href.startswith(allowed_links) or "waterline.ng" in href, (page, href)
+    for name in ("hub.js", "hub-charts.js"):
+        assert not re.search(r"(https?:)?//(cdn|unpkg|jsdelivr|cdnjs)", _text(ROOT / "assets" / name)), name
+
+
+def test_trends_page_is_in_the_release_and_the_nav():
+    assert "trends" in site_release.PUBLIC_HUB_PAGES
+    for page in PUBLIC_PAGES:
+        nav = re.search(r'<nav aria-label="Main">.*?</nav>', _text(page), re.S).group(0)
+        assert "trends/" in nav, page

@@ -16,6 +16,8 @@ from app.collections.api import public as collections_public
 from app.collections.api import whatsapp_webhook as collections_whatsapp
 from app.collections.errors import CollectionsErrorMiddleware
 from app.config import get_settings
+from app.hub import api_admin as hub_admin
+from app.hub import api_public as hub_public
 
 settings = get_settings()
 is_production = settings.environment.lower() == "production"
@@ -69,6 +71,13 @@ app.include_router(collections_debtor.router)
 app.include_router(collections_files.router)
 app.include_router(collections_jobs.router)
 app.include_router(collections_whatsapp.router)
+
+# Investment hub (phase 1 preview) — behind the preview password; see
+# app/hub/preview_auth.py and docs/investment-hub.md.
+app.include_router(hub_public.router)
+app.include_router(hub_public.engine_router)
+app.include_router(hub_public.pages_router)
+app.include_router(hub_admin.router)
 
 
 @app.get("/health")
