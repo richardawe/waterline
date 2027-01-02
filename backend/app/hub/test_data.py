@@ -3,8 +3,8 @@
 as test data, and never published as open (they closed in Nov/Dec 2026).
 
 Only the figures in the guide are entered. Everything else stays empty and
-shows "Not published". The guide gives no link to the round-up, so the source
-link is left empty: add the real link in admin before approving a test row.
+shows "Not published". The source is Proshare's round-up (link below, checked
+2 Jan 2027). The rows stay marked TEST DATA whatever their source.
 """
 
 from datetime import date
@@ -15,7 +15,9 @@ from sqlalchemy.orm import Session
 from app.hub import service
 from app.hub.models import HubOffer, OfferStatus
 
-SOURCE_NOTE = "TEST DATA. Source: Proshare round-up of 25 November 2026 (add the link before approving)."
+SOURCE_URL = "https://proshare.co/articles/nigerias-financial-market-offerings-this-week-from-november-25-2026"
+SOURCE_CHECKED_ON = date(2027, 1, 2)
+SOURCE_NOTE = "TEST DATA. Source: Proshare round-up of 25 November 2026 (checked 2 Jan 2027)."
 
 ROWS = [
     {
@@ -61,6 +63,7 @@ def load(db: Session) -> list[HubOffer]:
         offer = HubOffer(
             instrument_type=row["instrument_type"], name=row["name"], series=row["series"], tranche=row["tranche"],
             closing_date=row["closing_date"], fields=dict(row["fields"]), status=OfferStatus.DRAFT,
+            source_url=SOURCE_URL, source_checked_on=SOURCE_CHECKED_ON,
             is_test_data=True, origin="test_data", notes=SOURCE_NOTE,
         )
         with db.no_autoflush:

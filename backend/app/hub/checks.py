@@ -174,9 +174,14 @@ def clean_fields(itype: ins.InstrumentType, raw: dict) -> dict:
     return out
 
 
+# Types identified by their identity fields alone, whatever name the source
+# gives the issuer: a Treasury bill is the same auction date and tenor.
+NAME_FREE_IDENTITY = ("treasury_bill",)
+
+
 def identity_key(instrument_type: str, name: str, series, tranche, fields: dict) -> tuple:
     itype = ins.get_type(instrument_type)
-    parts = [instrument_type, (name or "").strip().lower()]
+    parts = [instrument_type] + ([] if instrument_type in NAME_FREE_IDENTITY else [(name or "").strip().lower()])
     for key in (itype.identity_fields if itype else ("series", "tranche")):
         if key == "series":
             parts.append((series or "").strip().lower())

@@ -3,6 +3,7 @@ the move of the former homepage to /lenders/. No database needed."""
 
 import json
 import re
+from html.parser import HTMLParser
 import shutil
 import subprocess
 import sys
@@ -28,8 +29,9 @@ def _text(path: Path) -> str:
 
 
 def _site_text() -> str:
-    """Every hub page plus the strings in hub.js (its comments removed)."""
-    js = re.sub(r"/\*.*?\*/|^\s*//.*$", "", _text(ROOT / "assets" / "hub.js"), flags=re.S | re.M)
+    """Every hub page plus the strings in hub.js and hub-charts.js (comments removed)."""
+    js = "".join(re.sub(r"/\*.*?\*/|^\s*//.*$", "", _text(ROOT / "assets" / name), flags=re.S | re.M)
+                 for name in ("hub.js", "hub-charts.js"))
     return "\n".join(_text(p) for p in HUB_PAGES) + js
 
 
@@ -42,7 +44,7 @@ def test_pages_exist():
     names = {p.relative_to(HUB).as_posix() for p in HUB_PAGES}
     for page in ("index.html", "offers/index.html", "offer/index.html", "archive/index.html", "learn/index.html",
                  "about/index.html", "privacy/index.html", "terms/index.html", "admin/index.html",
-                 "missing-offer/index.html", "confirm/index.html", "preferences/index.html"):
+                 "missing-offer/index.html", "confirm/index.html", "preferences/index.html", "trends/index.html"):
         assert page in names
 
 
@@ -240,3 +242,145 @@ def test_blog_build_keeps_hub_out_of_robots_and_adds_lenders_only_after_release(
     assert "<loc>https://waterline.ng/lenders/</loc>" in on
     for path in ("/", "/blog/", "/collections/", "/collections/schools/", "/collections/estates/", "/collections/recovery-cost/"):
         assert f"<loc>https://waterline.ng{path}</loc>" in on  # nothing public is removed
+
+
+# --- phase 1b: visual-first pages ---------------------------------------------
+
+class _Outline(HTMLParser):
+    """Collects the body text under each heading of <main>, skipping what is
+    not body text: "More" toggles (<details>), figures and diagrams (<svg>,
+    <figure>), forms, the required notice (<aside>), chips and step lists."""
+
+    SKIP = {"details", "figure", "svg", "form", "aside", "script", "style", "ol"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.in_main = False
+        self.skip = []  # stack of tags we are skipping
+        self.sections = []  # [heading, [blocks]]
+        self.block = None  # [tag, classes, text]
+        self.stack = []
+
+    def handle_startendtag(self, tag, attrs):
+        pass  # self-closing (<path/>, <input/>): no text, no nesting
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "main":
+            self.in_main = True
+        if not self.in_main:
+            return
+        if self.skip:
+            if tag not in ("br", "img", "input", "path", "rect", "circle", "line", "meta", "link"):
+                self.skip.append(tag)
+            return
+        cls = a.get("class") or ""
+        # Icon lists, link rows and loading/empty placeholders (replaced by script) are not body text.
+        if tag in self.SKIP or "hub-iconlist" in cls or "hub-links" in cls or "hub-empty" in cls:
+            self.skip.append(tag)
+            return
+        if re.fullmatch(r"h[1-3]", tag):
+            self.sections.append(["", []])
+            self.block = ["heading", "", ""]
+        elif tag in ("p", "li") and self.block is None:
+            parent = self.stack[-1] if self.stack else ("", "")
+            self.block = [tag, parent[1] if tag == "li" else cls, ""]
+        if tag not in ("br", "img", "input", "meta", "link"):
+            self.stack.append((tag, cls))
+
+    def handle_endtag(self, tag):
+        if not self.in_main:
+            return
+        if tag == "main":
+            self.in_main = False
+            return
+        if self.skip:
+            self.skip.pop()
+            return
+        if self.stack:
+            self.stack.pop()
+        if self.block and (re.fullmatch(r"h[1-3]", tag) and self.block[0] == "heading"):
+            self.sections[-1][0] = self.block[2].strip()
+            self.block = None
+        elif self.block and tag == self.block[0]:
+            if self.sections and self.block[2].strip():
+                self.sections[-1][1].append((self.block[0], self.block[1], self.block[2].strip()))
+            self.block = None
+
+    def handle_data(self, data):
+        if self.in_main and not self.skip and self.block is not None:
+            self.block[2] += data
+
+
+def _outline(page: Path):
+    o = _Outline()
+    o.feed(_text(page))
+    return o.sections
+
+
+def _words(text: str) -> int:
+    return len([w for w in text.split() if re.search(r"\w", w)])
+
+
+@pytest.mark.parametrize("page", PUBLIC_PAGES, ids=lambda p: p.relative_to(HUB).as_posix())
+def test_no_more_than_one_short_line_under_each_heading(page):
+    """Outside "More" toggles: at most one line (one paragraph of 16 words or
+    fewer) under each heading. Learn adds its 3 short bullets per explainer."""
+    learn = page.parent.name == "learn"
+    sections = _outline(page)
+    assert sections or page.parent.name == "offer", "no headings found"  # the offer page's heading comes from the API
+    for heading, blocks in sections:
+        lines = [b for b in blocks if not (learn and b[0] == "li" and "hub-bullets" in b[1])]
+        bullets = [b for b in blocks if learn and b[0] == "li" and "hub-bullets" in b[1]]
+        assert len(lines) <= 1, (heading, lines)
+        for b in lines:
+            assert _words(b[2]) <= 16, (heading, b[2])
+        assert len(bullets) <= 3, (heading, bullets)
+        for b in bullets:
+            assert _words(b[2]) <= 10, (heading, b[2])
+
+
+def test_learn_explainers_are_a_diagram_plus_three_bullets_with_more():
+    html = _text(HUB / "learn" / "index.html")
+    sections = re.findall(r'<section aria-labelledby="([^"]+)">(.*?)</section>', html, re.S)
+    assert len(sections) == 6
+    for sid, body in sections:
+        assert '<details class="hub-more"><summary>More</summary>' in body, sid
+        if sid != "other-instruments":
+            svg = re.search(r'<svg class="hub-diagram"[^>]*role="img"[^>]*aria-labelledby="([^" ]+) ([^"]+)"', body)
+            assert svg, sid
+            assert f'id="{svg.group(1)}"' in body and f'id="{svg.group(2)}"' in body  # title and desc
+            assert body.count("<li>", body.index('class="hub-bullets"')) >= 3
+    yd = dict(sections)["yield-and-discount"]
+    assert "yield = d ÷ (1 − d × days ÷ 365)" in yd
+
+
+def test_chart_sections_start_hidden_and_fill_only_from_the_trends_api():
+    home = _text(HUB / "index.html")
+    trends = _text(HUB / "trends" / "index.html")
+    for html, ids in ((home, ("yield-section", "mix-section")), (trends, ("tbill-section", "savings-section", "funds-section"))):
+        for sid in ids:
+            assert re.search(rf'<section[^>]+id="{sid}"[^>]*\bhidden\b', html), sid
+    assert re.search(r'<div class="wrap" id="headline" hidden>', home)
+    js = _text(ROOT / "assets" / "hub.js")
+    assert '"/hub/public/trends"' in js  # approved rows only (see test_hub_phase1b)
+
+
+def test_no_cdn_or_new_third_party_script():
+    """Charts are inline SVG from our own assets; no chart library or CDN."""
+    allowed_links = ("https://fonts.googleapis.com", "https://fonts.gstatic.com")  # the existing site fonts
+    for page in HUB_PAGES:
+        html = _text(page)
+        for src in re.findall(r'<script[^>]+src="([^"]+)"', html):
+            assert src.startswith("/assets/"), (page, src)
+        for href in re.findall(r'<link[^>]+href="(https?://[^"]+)"', html):
+            assert href.startswith(allowed_links) or "waterline.ng" in href, (page, href)
+    for name in ("hub.js", "hub-charts.js"):
+        assert not re.search(r"(https?:)?//(cdn|unpkg|jsdelivr|cdnjs)", _text(ROOT / "assets" / name)), name
+
+
+def test_trends_page_is_in_the_release_and_the_nav():
+    assert "trends" in site_release.PUBLIC_HUB_PAGES
+    for page in PUBLIC_PAGES:
+        nav = re.search(r'<nav aria-label="Main">.*?</nav>', _text(page), re.S).group(0)
+        assert "trends/" in nav, page

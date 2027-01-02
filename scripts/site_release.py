@@ -39,7 +39,7 @@ CONFIG = Path("deploy") / "site-release.json"
 SITE = "https://waterline.ng"
 
 # Public hub pages copied to the site root at release (folder names under hub/).
-PUBLIC_HUB_PAGES = ["offers", "offer", "archive", "learn", "about", "privacy", "terms", "confirm", "preferences"]
+PUBLIC_HUB_PAGES = ["offers", "offer", "trends", "archive", "learn", "about", "privacy", "terms", "confirm", "preferences"]
 # Never used as the lenders path: existing or reserved site folders.
 RESERVED = {"/", "/hub/", "/collections/", "/blog/", "/preview/", "/assets/", "/fee-tracker/", "/admin/",
             "/deploy/", "/backend/", "/docs/", "/data/", "/standards/", "/scripts/"} | {f"/{p}/" for p in PUBLIC_HUB_PAGES}
