@@ -300,9 +300,9 @@ def _build_sitemap(posts: list[BlogPost], base_url: str) -> str:
 
 # Public investment hub pages copied to the site root at release; keep in step
 # with PUBLIC_HUB_PAGES in scripts/site_release.py. /hub/ itself stays
-# disallowed: after release it holds only the password-protected pages.
+# disallowed: after release it holds only the password-protected copies and admin.
 HUB_PUBLIC_ROUTES = ["/offers/", "/offer/", "/trends/", "/archive/", "/learn/", "/about/", "/privacy/", "/terms/",
-                     "/confirm/", "/preferences/"]
+                     "/confirm/", "/preferences/", "/missing-offer/"]
 
 
 def _build_robots(base_url: str) -> str:

@@ -16,7 +16,6 @@ NOTICE = (
     "Waterline publishes information only. We do not sell securities, take investments or give "
     "investment advice. Check the official offer documents and speak to a licensed adviser before investing."
 )
-NOTICE_STATUS = "Draft notice: awaiting approval by a lawyer."
 NOT_PUBLISHED = "Not published"
 TEST_DATA_LABEL = "TEST DATA"
 

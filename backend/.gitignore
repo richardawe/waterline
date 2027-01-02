@@ -6,3 +6,4 @@ __pycache__/
 *.egg-info/
 docker-compose.override.yml
 hub_preview_auth.json
+hub_release.json

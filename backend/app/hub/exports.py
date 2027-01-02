@@ -47,7 +47,6 @@ def as_json(offers: list[dict], edition_date: date) -> dict:
         "edition_date": edition_date.isoformat(),
         "contains_test_data": any(o["is_test_data"] for o in offers),
         "notice": service.NOTICE,
-        "notice_status": service.NOTICE_STATUS,
         "rows": data,
     }
 

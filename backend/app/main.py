@@ -72,9 +72,11 @@ app.include_router(collections_files.router)
 app.include_router(collections_jobs.router)
 app.include_router(collections_whatsapp.router)
 
-# Investment hub (phase 1 preview) — behind the preview password; see
-# app/hub/preview_auth.py and docs/investment-hub.md.
+# Investment hub. Public tracker and missing-offer form are open once released
+# (deploy/site-release.json); admin needs the admin API credentials. See
+# app/hub/release.py, app/hub/preview_auth.py and docs/investment-hub.md.
 app.include_router(hub_public.router)
+app.include_router(hub_public.submissions_router)
 app.include_router(hub_public.engine_router)
 app.include_router(hub_public.pages_router)
 app.include_router(hub_admin.router)

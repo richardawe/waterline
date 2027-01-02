@@ -12,6 +12,10 @@ search pages accept HTTP Basic instead, so the browser can prompt for it.
 
 Without that file the gate is closed in production (503) and open in
 development, like `require_admin`.
+
+Once the hub is released (deploy/site-release.json, see app/hub/release.py)
+the public tracker and the missing-offer form need no password at all. Admin
+does not use this gate: it needs the admin API credentials only.
 """
 
 import base64
@@ -25,7 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.hub import settings_store
+from app.hub import release, settings_store
 
 AUTH_FILE = Path(__file__).resolve().parents[2] / "hub_preview_auth.json"
 HEADER = "X-Hub-Preview"
@@ -86,7 +90,20 @@ def require_preview_html(request: Request) -> None:
 
 
 def require_preview_unless_released(request: Request, db: Session = Depends(get_db)) -> None:
-    """Core tracker pages: behind the preview password until a release."""
-    if settings_store.get(db, "public_release"):
+    """Core tracker API: open to everyone once the deployed site is released
+    (hub_release in deploy/site-release.json). Before that, open only if the
+    admin "Public release" setting is on, else behind the preview password."""
+    if release.released() or settings_store.get(db, "public_release"):
         return
     _check(request, basic_prompt=False)
+
+
+def require_submissions_open(request: Request, db: Session = Depends(get_db)) -> None:
+    """"Is your offer missing?": open to everyone once released (a submission
+    is only saved as a Draft and sends nothing). Before that, behind the
+    preview password and the "submissions" feature switch."""
+    if release.released():
+        return
+    _check(request, basic_prompt=False)
+    if not settings_store.feature_on(db, "submissions"):
+        raise HTTPException(404, "This preview feature is switched off.")

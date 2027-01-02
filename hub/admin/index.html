@@ -17,8 +17,7 @@
 <main id="main"><div class="wrap">
   <h1>Investment hub admin</h1>
   <form id="login" class="hub-form hub-panel" hidden>
-    <p>Enter the preview password and the admin API credentials. They are kept for this browser tab only.</p>
-    <div><label for="lg-preview">Preview password</label><input id="lg-preview" type="password" required autocomplete="off"></div>
+    <p>Enter the admin API credentials. They are kept for this browser tab only.</p>
     <div><label for="lg-user">Admin username</label><input id="lg-user" required autocomplete="username"></div>
     <div><label for="lg-pass">Admin password</label><input id="lg-pass" type="password" required autocomplete="current-password"></div>
     <div><button class="btn btn-primary" type="submit">Sign in</button></div>
@@ -53,13 +52,13 @@
   function creds() { try { return JSON.parse(sessionStorage.getItem(CREDS) || "null"); } catch (e) { return null; } }
   function call(path, opts) {
     var c = creds() || {};
-    opts = Object.assign({ noGate: true }, opts || {});
-    opts.headers = Object.assign({ "X-Hub-Preview": c.preview || "", "Authorization": "Basic " + btoa((c.user || "") + ":" + (c.pass || "")) }, opts.headers || {});
+    opts = Object.assign({}, opts || {});
+    opts.headers = Object.assign({ "Authorization": "Basic " + btoa((c.user || "") + ":" + (c.pass || "")) }, opts.headers || {});
     return H.api(path, opts).catch(function (e) { if (e.status === 401) { showLogin("Sign in again."); } throw e; });
   }
   function download(path, name) {
     var c = creds() || {};
-    fetch((window.WATERLINE_API_BASE || "http://localhost:8001") + path, { headers: { "X-Hub-Preview": c.preview, "Authorization": "Basic " + btoa(c.user + ":" + c.pass) } })
+    fetch((window.WATERLINE_API_BASE || "http://localhost:8001") + path, { headers: { "Authorization": "Basic " + btoa(c.user + ":" + c.pass) } })
       .then(function (r) { if (!r.ok) throw new Error("Export failed (" + r.status + ")"); var cd = r.headers.get("content-disposition") || ""; var m = cd.match(/filename="([^"]+)"/); return r.blob().then(function (b) { return [b, m ? m[1] : name]; }); })
       .then(function (x) { var a = document.createElement("a"); a.href = URL.createObjectURL(x[0]); a.download = x[1]; a.click(); })
       .catch(function (e) { alert(e.message); });
@@ -71,7 +70,7 @@
   }
   document.getElementById("login").addEventListener("submit", function (e) {
     e.preventDefault();
-    sessionStorage.setItem(CREDS, JSON.stringify({ preview: document.getElementById("lg-preview").value,
+    sessionStorage.setItem(CREDS, JSON.stringify({
       user: document.getElementById("lg-user").value, pass: document.getElementById("lg-pass").value }));
     start();
   });
@@ -216,12 +215,12 @@
   views.settings = function () {
     call("/hub/admin/settings").then(function (s) {
       settings = s;
-      panel.innerHTML = '<h2>Settings</h2><form id="set-form" class="hub-form"><fieldset><legend>Attention engine (all off by default, all behind the preview password)</legend>' +
+      panel.innerHTML = '<h2>Settings</h2><form id="set-form" class="hub-form"><fieldset><legend>Attention engine (all off by default; issuer submissions are open once the site is released)</legend>' +
         Object.keys(s.feature_labels).map(function (k) { return '<label class="hub-check"><input type="checkbox" name="f-' + k + '"' + (s.features[k] ? " checked" : "") + "> " + esc(s.feature_labels[k]) + "</label>"; }).join("") + "</fieldset>" +
         '<div><label for="s-sender">Sender address on waterline.ng <span class="hub-sub">Set later by Richard</span></label><input id="s-sender" name="sender_email" type="email" value="' + esc(s.sender_email) + '" placeholder="name@waterline.ng"></div>' +
         '<div><label for="s-name">Sender name</label><input id="s-name" name="sender_name" value="' + esc(s.sender_name) + '"></div>' +
         '<div><label for="s-list">Brevo list id</label><input id="s-list" name="brevo_list_id" inputmode="numeric" value="' + esc(s.brevo_list_id) + '"></div>' +
-        '<fieldset><legend>Public release</legend><label class="hub-check"><input type="checkbox" name="public_release"' + (s.public_release ? " checked" : "") + "> Core tracker API answers without the preview password. Only after Richard approves a release and the lawyer's clearance is on record.</label></fieldset>" +
+        '<fieldset><legend>Public release</legend><label class="hub-check"><input type="checkbox" name="public_release"' + (s.public_release ? " checked" : "") + "> Before a site release only: core tracker API answers without the preview password. Once deploy/site-release.json says hub_release, the public hub is open whatever this says.</label></fieldset>" +
         '<p class="hub-sub">Sending email: <strong>' + (s.sending_enabled ? "on" : "off (set in code)") + "</strong>. The Brevo API key is read only from the server variable " + esc(s.brevo_api_key_env) + " and is never entered here.</p>" +
         '<div><button class="btn btn-primary" type="submit">Save settings</button></div><p class="hub-status" role="status"></p></form>';
       var form = document.getElementById("set-form");
