@@ -202,6 +202,8 @@ def test_release_moves_the_former_homepage_to_lenders_unchanged(tmp_path):
     assert (site / "missing-offer" / "index.html").exists()
     assert "noindex" not in _text(site / "missing-offer" / "index.html")
     for page in ["index.html"] + [f"{p}/index.html" for p in site_release.PUBLIC_HUB_PAGES]:
+        assert "preview-only" not in _text(site / page) and "hub-preview-bar" not in _text(site / page), page
+    for page in ["index.html"] + [f"{p}/index.html" for p in site_release.PUBLIC_HUB_PAGES]:
         assert "/hub/missing-offer/" not in _text(site / page), page
     # Redirects, sitemap, and /collections/ untouched.
     ht = _text(site / ".htaccess")
@@ -436,10 +438,13 @@ def test_deploy_bundles_the_release_state_into_the_backend():
 
 def test_public_pages_never_ask_for_a_password():
     js = _text(ROOT / "assets" / "hub.js")
-    secret_input = re.compile(r"type=.pass" + "word", re.I)  # an input that hides what is typed
-    for gone in ("X-Hub-Preview", "askPassword", "hub-gate", "Password preview", "sessionStorage"):
+    # No prompt, no stored secret, no hidden-text input, no preview header.
+    secret_input = re.compile(r"type=.pass" + "word", re.I)
+    for gone in ("X-Hub-Preview", "hub-gate", "sessionStorage", "prompt("):
         assert gone not in js, gone
     assert not secret_input.search(js)
+    js_code = re.sub(r"/\*.*?\*/|^\s*//.*$", "", js, flags=re.S | re.M)
+    assert "pass" + "word" not in js_code.lower()  # the word appears only in comments
     for page in PUBLIC_PAGES:
         html = _text(page)
         assert not secret_input.search(html) and "/hub/missing-offer/" not in html, page
